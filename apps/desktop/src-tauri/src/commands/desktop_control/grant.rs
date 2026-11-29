@@ -80,6 +80,13 @@ pub struct Grant {
     pub window: Option<Window>,
     /// Remembered grant used instead of asking, if any.
     pub remembered: Option<String>,
+    /// A window the person attached for reading only: observe actions work, input does not.
+    pub read_only: bool,
+    /// The agent's display name, for the control bar.
+    pub agent: String,
+    /// The person already clicked Resume (on an attached window's badge), so control
+    /// starts without asking again.
+    pub resume: bool,
 }
 
 impl Grant {
@@ -91,6 +98,9 @@ impl Grant {
                 label: app_label(&window),
                 window: Some(window),
                 remembered: None,
+                read_only: false,
+                agent: String::new(),
+                resume: false,
             },
             Choice::App {
                 key,
@@ -103,6 +113,9 @@ impl Grant {
                 label,
                 window: Some(primary),
                 remembered: None,
+                read_only: false,
+                agent: String::new(),
+                resume: false,
             },
             Choice::Desktop => Self {
                 scope: Scope::Desktop,
@@ -110,6 +123,9 @@ impl Grant {
                 label: "your computer".into(),
                 window: None,
                 remembered: None,
+                read_only: false,
+                agent: String::new(),
+                resume: false,
             },
         }
     }
@@ -155,7 +171,7 @@ pub fn question(scope: Scope, project: &str, reason: Option<&str>, portal: bool)
     let control = if portal {
         "Your desktop then asks you to approve remote control, and its sharing indicator shows while control is active. Stopping the share there, Stop or Revoke ends access at once; on this desktop your own mouse and keyboard input does not pause the agent."
     } else {
-        "A frame and bar show while control is active. Escape, Stop or Revoke ends access at once; moving the mouse or typing pauses it until you click Resume."
+        "A frame and bar show while control is active. Stop or Revoke ends access at once; pressing Escape or stepping in while it works pauses it until you click Resume."
     };
     format!("Allow desktop control in {project}?{reason} {what} {control} Input can change files or send data, so do not choose anything showing secrets.")
 }
@@ -453,6 +469,43 @@ const BROWSERS: &[&str] = &[
 
 pub fn is_browser(app: &str) -> bool {
     BROWSERS.contains(&app.to_lowercase().as_str())
+}
+
+/// Apps whose windows ignore pointer and keyboard input sent to them where they are:
+/// Safari's and the Firefox family's web content, by bundle ID on macOS and image name on
+/// Windows. Their raw input waits for the window to come forward.
+const NO_BACKGROUND_INPUT: &[&str] = &[
+    "com.apple.safari",
+    "com.apple.safaritechnologypreview",
+    "org.mozilla.firefox",
+    "org.mozilla.firefoxdeveloperedition",
+    "org.mozilla.nightly",
+    "app.zen-browser.zen",
+    "io.gitlab.librewolf-community",
+    "net.waterfox.waterfox",
+    "one.ablaze.floorp",
+    "org.torproject.torbrowser",
+    "firefox",
+    "zen",
+    "librewolf",
+    "waterfox",
+    "floorp",
+];
+
+/// Window classes of UWP and WinUI apps, which read input only from the system's queue.
+const NO_BACKGROUND_INPUT_CLASSES: &[&str] = &[
+    "applicationframewindow",
+    "windows.ui.core.corewindow",
+    "winuidesktopwin32windowclass",
+];
+
+/// Whether pointer and keyboard input can reach this window while it stays behind the
+/// person's work. The helpers still send it through the system when the window's app is
+/// the one in front.
+pub fn background_input(window: &Window) -> bool {
+    cfg!(any(windows, target_os = "macos"))
+        && !NO_BACKGROUND_INPUT.contains(&app_key(window).as_str())
+        && !NO_BACKGROUND_INPUT_CLASSES.contains(&window.class.to_lowercase().as_str())
 }
 
 /// The host a site decision applies to, from a URL or bare address-bar text.

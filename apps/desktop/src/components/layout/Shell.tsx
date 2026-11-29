@@ -1,6 +1,14 @@
 import { describeError } from '@jackalope/contracts/errors';
 import { InlineNotice, LoadingState, SearchIcon, Tooltip } from '@jackalope/ui';
-import { Inbox, PanelLeftClose, PanelLeftOpen, Plus, Settings2 } from 'lucide-react';
+import {
+  Images,
+  Inbox,
+  LayoutDashboard,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plus,
+  Settings2,
+} from 'lucide-react';
 import {
   type CSSProperties,
   lazy,
@@ -11,20 +19,28 @@ import {
   useRef,
   useState,
 } from 'react';
+import {
+  type KeybindingHandler,
+  useKeybindingHandlers,
+  useResolvedKeybindings,
+} from '../../hooks/useKeybindings';
 import { useTauriEvent } from '../../hooks/useTauriEvent';
 import { navigateWorkspace, useAppEvent } from '../../lib/app-events';
 import { unreadBotConversations } from '../../lib/bot-conversations';
 import { needsYou, useBotHubStore } from '../../lib/bot-hub';
 import { observeBots } from '../../lib/bot-hub-sync';
 import { editorName, openProjectInEditor } from '../../lib/editor';
+import { openGeneralProject } from '../../lib/general-project';
 import { helperTheme } from '../../lib/helper-actions';
+import { displayBinding, type KeybindingId, withShortcut } from '../../lib/keybindings';
 import type { LiveSession } from '../../lib/live-session';
 import { fileManagerName, isTauriEnvironment, revealInFileManager } from '../../lib/native/env';
 import { planningDraft } from '../../lib/planning';
-import { displayShortcut, matchesShortcut, resolveShortcuts } from '../../lib/shortcuts';
 import { swarmConnection } from '../../lib/swarm';
 import { useFeatureTelemetry } from '../../lib/use-feature-telemetry';
 import { useSavedActionsMigration } from '../../lib/use-saved-actions-migration';
+import { useWorktreeRetention } from '../../lib/use-worktree-retention';
+import { ATTACH_OPEN_DRAFT_EVENT } from '../../lib/window-attach';
 import { WindowGlass } from '../../lib/window-glass';
 import { openConversation, openRun, selectWork } from '../../lib/work-selection';
 import { observeWorkbenchPerformance } from '../../lib/workbench-performance';
@@ -35,6 +51,7 @@ import { useExecutionStore } from '../../stores/executionStore';
 import { observeExternalSessions } from '../../stores/externalSessionStore';
 import { observeHelper, useHelperStore } from '../../stores/helperStore';
 import { useHostContextStore } from '../../stores/hostContextStore';
+import { observeImportedConversations } from '../../stores/importedConversationStore';
 import { observeLiveSessions, useLiveSessionStore } from '../../stores/liveSessionStore';
 import { observeManagedTasks, useManagedTaskStore } from '../../stores/managedTaskStore';
 import { useOnboardingStore } from '../../stores/onboardingStore';
@@ -45,15 +62,15 @@ import {
   useProjectStore,
 } from '../../stores/projectStore';
 import { observePullRequests } from '../../stores/pullRequestStore';
-import { useSettingsStore } from '../../stores/settingsStore';
 import { useTaskStore } from '../../stores/taskStore';
 import { useThemeStore } from '../../stores/themeStore';
 import { observeWorkbenchPreferences } from '../../stores/workbenchStore';
 import { useWorkViewStore } from '../../stores/workViewStore';
 import { AccessNoticeSlot } from '../account/AccessBoundary';
+import { ConnectAccountEntry } from '../account/AccountPrompts';
 import { useTrackOpenWork } from '../tasks/WorkSignals';
 import { ShortcutSheet } from './ShortcutSheet';
-import { WelcomeDialog } from './WelcomeDialog';
+import { WelcomeDialog, welcomePending } from './WelcomeDialog';
 import { WhatsNewDialog } from './WhatsNewDialog';
 import { CollapsedProjects, NeedsYouCount, WorkSidebar } from './WorkSidebar';
 import { WorkspaceStatusBar } from './WorkspaceStatusBar';
@@ -75,7 +92,9 @@ import {
   type SettingsCategory,
 } from '../../lib/settings-categories';
 import { CompanionSources } from '../mascot/CompanionSources';
+import { FindProjectsHost } from '../projects/FindProjectsDialog';
 import { ScheduleNotice } from '../schedules/ScheduleNotice';
+import { HistoryImportHost } from '../sessions/ImportHistoryDialog';
 import type { ComposerSeed } from '../sessions/SessionStart';
 import { UpdateNotice } from '../settings/UpdateNotice';
 import { HistoryRecoveryNotice } from '../tasks/HistoryRecoveryNotice';
@@ -102,6 +121,7 @@ const CommandPalette = lazy(() =>
 const RemoveProjectAction = lazy(() =>
   import('../projects/RemoveProjectAction').then((m) => ({ default: m.RemoveProjectAction })),
 );
+const InboxPage = lazy(() => import('../inbox/InboxPage').then((m) => ({ default: m.InboxPage })));
 
 /** Swarm is a beta Cloudflare integration; its project tab appears once it is connected. */
 function useSwarmConfigured() {
@@ -140,6 +160,8 @@ export function Shell({
 } = {}) {
   useEffect(observeLiveSessions, []);
   useEffect(observeExternalSessions, []);
+  useEffect(observeImportedConversations, []);
+  const [welcomed, setWelcomed] = useState(() => !welcomePending());
   useEffect(observeBots, []);
   const botsWaiting = useBotHubStore((state) => needsYou(state).count);
   const { botSessions, botRuns } = useLiveSessionStore(
@@ -183,6 +205,14 @@ export function Shell({
       }
     },
   );
+  // An attached window's badge asks to show the new-work composer it was attached from.
+  useTauriEvent<string>(ATTACH_OPEN_DRAFT_EVENT, (projectId) => {
+    if (!useProjectStore.getState().projects.some((project) => project.id === projectId)) return;
+    useProjectStore.getState().selectProject(projectId);
+    useWorkViewStore.getState().setScope('project');
+    selectWork();
+    setActiveTab('kanban');
+  });
   useTauriEvent<string>('live-session-open', async (payload) => {
     await useLiveSessionStore.getState().refresh(payload);
     const session = useLiveSessionStore.getState().sessions.find((item) => item.id === payload);
@@ -220,6 +250,7 @@ export function Shell({
   const [composerFocus, setComposerFocus] = useState(0);
   const focusComposer = useCallback(() => {
     selectWork();
+    useWorkViewStore.getState().closeInbox();
     setActiveTab('kanban');
     setComposerFocus((value) => value + 1);
   }, []);
@@ -272,6 +303,12 @@ export function Shell({
   // Helpers, conversation topics and lesson checks prepare a draft, then open it here.
   useAppEvent('helper-draft', (key) => {
     if (useExecutionStore.getState().drafts[key]) openInComposer({ draftKey: key });
+  });
+  useAppEvent('new-work', (projectId) => {
+    const projects = useProjectStore.getState();
+    if (projectId !== projects.activeProjectId && projects.projects.some((p) => p.id === projectId))
+      projects.selectProject(projectId);
+    focusComposer();
   });
   const { projects, activeProjectId, selectProject } = useProjectStore(
     useShallow((s) => ({
@@ -327,6 +364,7 @@ export function Shell({
   };
   useTrackOpenWork();
   useSavedActionsMigration();
+  useWorktreeRetention();
   const selectedTaskId = useExecutionStore((state) => state.selectedId);
   const selectedSessionId = useLiveSessionStore((state) => state.selectedId);
   const selectedManagedId = useManagedTaskStore((state) => state.selectedId);
@@ -402,13 +440,17 @@ export function Shell({
       return reached;
     },
   );
-  const shortcutSettings = useSettingsStore((state) => state.shortcuts);
-  const shortcuts = resolveShortcuts(shortcutSettings);
+  const shortcuts = useResolvedKeybindings();
   const navCollapsed = useWorkViewStore((state) => state.navCollapsed);
   const toggleNav = useWorkViewStore((state) => state.toggleNav);
   const navWidth = useWorkViewStore((state) => state.sizes.sidebar);
-  const workScope = useWorkViewStore((state) => state.scope);
-  const shortcut = displayShortcut(shortcuts.search);
+  const inboxOpen =
+    useWorkViewStore((state) => state.inbox) &&
+    activeTab === 'kanban' &&
+    !selectedTaskId &&
+    !selectedSessionId &&
+    !selectedManagedId;
+  const shortcut = shortcuts.search ? displayBinding(shortcuts.search) : '';
   const remoteHost = useHostContextStore((state) => state.host);
   const toggleSettings = () =>
     activeTab === 'preferences' ? setActiveTab(previousView.current) : navigate('preferences');
@@ -416,6 +458,7 @@ export function Shell({
     focusComposer,
     setSearchOpen: setCommandsOpen,
     openSettings: () => navigate('preferences'),
+    openOverview: () => navigate('overview'),
     toggleSettings,
     toggleSidebar: () => useWorkViewStore.getState().toggleNav(),
     terminalProject: remoteHost ? undefined : project,
@@ -434,23 +477,26 @@ export function Shell({
     const command = findCommand(action);
     if (command) commandRef.current.runCommand(command);
   });
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      const bindings = resolveShortcuts(shortcutSettings);
-      const { commandContext, runCommand } = commandRef.current;
-      const command = COMMANDS.find(
-        (item) =>
-          item.shortcut &&
-          matchesShortcut(event, bindings[item.shortcut]) &&
-          (item.available?.(commandContext) ?? true),
-      );
-      if (!command) return;
-      event.preventDefault();
-      runCommand(command, true);
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [shortcutSettings]);
+  useKeybindingHandlers({
+    ...Object.fromEntries(
+      COMMANDS.flatMap((command) =>
+        command.shortcut
+          ? [
+              [
+                command.shortcut,
+                () => {
+                  const { commandContext, runCommand } = commandRef.current;
+                  if (!(command.available?.(commandContext) ?? true)) return false;
+                  runCommand(command, true);
+                },
+              ],
+            ]
+          : [],
+      ),
+    ),
+    // With no composer on screen, focusing one starts new work.
+    focusComposer: () => commandRef.current.commandContext.focusComposer(),
+  } as Partial<Record<KeybindingId, KeybindingHandler>>);
 
   const page = VIEW_PAGES[view.settings ? 'preferences' : (activeTab as PageTab)];
   const subnavigation = groupViews(view.group, activeTab, swarmConfigured);
@@ -531,11 +577,10 @@ export function Shell({
         history={history}
         settings={{
           open: toggleSettings,
-          shortcut: displayShortcut(shortcuts.settings),
           current: activeTab === 'preferences',
         }}
         center={
-          <Tooltip content={`Search work, projects and commands (${shortcut})`}>
+          <Tooltip content={withShortcut('Search work, projects and commands', shortcuts.search)}>
             <button
               type="button"
               onClick={() => setCommandsOpen(true)}
@@ -546,7 +591,7 @@ export function Shell({
             >
               <SearchIcon className="app-titlebar-search-icon" />
               <span>Search or jump to…</span>
-              <kbd>{shortcut}</kbd>
+              {shortcut && <kbd>{shortcut}</kbd>}
             </button>
           </Tooltip>
         }
@@ -564,7 +609,7 @@ export function Shell({
           }
         >
           <div className="workspace-navigation-top">
-            <Tooltip side="right" content={`New work (${displayShortcut(shortcuts.newWork)})`}>
+            <Tooltip side="right" content={withShortcut('New work', shortcuts.newWork)}>
               <button
                 type="button"
                 className="ui-button workspace-new-work"
@@ -579,7 +624,10 @@ export function Shell({
             </Tooltip>
             <Tooltip
               side="right"
-              content={`${navCollapsed ? 'Expand' : 'Collapse'} sidebar (${displayShortcut(shortcuts.sidebar)})`}
+              content={withShortcut(
+                `${navCollapsed ? 'Expand' : 'Collapse'} sidebar`,
+                shortcuts.sidebar,
+              )}
             >
               <button
                 type="button"
@@ -593,31 +641,46 @@ export function Shell({
             </Tooltip>
           </div>
           <nav aria-label="Workspace" className="workspace-nav-list">
-            {/* Inbox is the cross-project scope: everything waiting on the person. A project row
-                scopes Work to that project; the page header names the scope either way. */}
+            {/* Inbox gathers what waits on the person across every project, with app alerts.
+                A project row scopes Work to that project; "All projects" lists everything. */}
             <button
               type="button"
               onClick={() => {
                 selectWork();
-                useWorkViewStore.getState().openList('attention');
+                useWorkViewStore.getState().openInbox();
                 setActiveTab('kanban');
               }}
-              aria-current={
-                activeTab === 'kanban' &&
-                !selectedTaskId &&
-                !selectedSessionId &&
-                !selectedManagedId &&
-                workScope === 'all'
-                  ? 'page'
-                  : undefined
-              }
+              aria-current={inboxOpen ? 'page' : undefined}
               aria-label="Inbox"
-              title="Inbox: work across every project that needs you"
+              title="Inbox: what needs you across every project"
               className="workspace-nav-item"
             >
               <Inbox aria-hidden="true" />
               <span>Inbox</span>
               <NeedsYouCount />
+            </button>
+            <Tooltip side="right" content={withShortcut('Overview', shortcuts.overview)}>
+              <button
+                type="button"
+                onClick={() => setActiveTab('overview')}
+                aria-current={view.group === 'overview' ? 'page' : undefined}
+                aria-label="Overview"
+                className="workspace-nav-item"
+              >
+                <LayoutDashboard aria-hidden="true" />
+                <span>Overview</span>
+              </button>
+            </Tooltip>
+            <button
+              type="button"
+              onClick={() => setActiveTab('library')}
+              aria-current={view.group === 'library' ? 'page' : undefined}
+              aria-label="Library"
+              title="Library: screenshots, images and files your work created"
+              className="workspace-nav-item"
+            >
+              <Images aria-hidden="true" />
+              <span>Library</span>
             </button>
           </nav>
           {navCollapsed ? (
@@ -628,6 +691,17 @@ export function Shell({
               activeTab={activeTab}
               onOpen={() => setActiveTab('kanban')}
               onAddProject={openProjectSetup}
+              onOpenGeneral={() => {
+                setCommandError('');
+                void openGeneralProject()
+                  .then(() => {
+                    useWorkViewStore.getState().setScope('project');
+                    focusComposer();
+                  })
+                  .catch((cause) =>
+                    setCommandError(`Could not open General: ${describeError(cause)}`),
+                  );
+              }}
             />
           )}
           <nav aria-label="Setup" className="workspace-nav-list workspace-setup">
@@ -665,7 +739,8 @@ export function Shell({
               </button>
             ))}
           </nav>
-          <Tooltip side="right" content={`Settings (${displayShortcut(shortcuts.settings)})`}>
+          <ConnectAccountEntry />
+          <Tooltip side="right" content={withShortcut('Settings', shortcuts.settings)}>
             <button
               type="button"
               className="workspace-nav-item workspace-settings"
@@ -732,7 +807,7 @@ export function Shell({
                 </WorkspacePage>
               }
             >
-              {page(viewContext)}
+              {inboxOpen ? <InboxPage onNewWork={focusComposer} /> : page(viewContext)}
             </Suspense>
           </PageErrorBoundary>
         </main>
@@ -780,7 +855,9 @@ export function Shell({
           />
         )}
       </Suspense>
-      <WelcomeDialog />
+      <WelcomeDialog onClose={() => setWelcomed(true)} />
+      <HistoryImportHost ready={welcomed} />
+      <FindProjectsHost />
       <WhatsNewDialog />
       <ShortcutSheet />
     </div>

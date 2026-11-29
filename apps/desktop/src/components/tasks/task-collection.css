@@ -81,6 +81,35 @@
 .work-cleanup {
   margin-bottom: 16px;
 }
+/* A list row highlights as one inset pill that holds the archive button too, kept clear of
+   the hairlines between rows. */
+.work-list .work-item-row {
+  position: relative;
+  gap: 4px;
+  padding: 2px 6px 2px 0;
+}
+.work-list .work-item-row::before {
+  content: "";
+  position: absolute;
+  inset: 2px 0;
+  border-radius: var(--radius-lg);
+  background: transparent;
+  transition: background 150ms;
+  pointer-events: none;
+}
+.work-list .work-item-row:hover::before {
+  background: var(--color-surface-hover);
+}
+.work-list .work-item-row > * {
+  position: relative;
+}
+.work-list .work-archive {
+  min-width: var(--control-height-compact, 32px);
+  width: var(--control-height-compact, 32px);
+  min-height: var(--control-height-compact, 32px);
+  height: var(--control-height-compact, 32px);
+  border-color: transparent;
+}
 .work-board .work-item-row {
   position: relative;
   border-radius: var(--radius-lg);
@@ -112,9 +141,6 @@
   .work-archive {
     transition: none;
   }
-}
-.work-item:hover {
-  background: var(--color-surface-hover);
 }
 .work-item-content {
   flex: 1;
@@ -227,11 +253,14 @@
   border-top: 1px solid var(--color-border-subtle);
 }
 .work-group + .work-group {
-  margin-top: 12px;
+  margin-top: 8px;
 }
+/* The first row's hover pill sits as far below the divider as the last row ends above the
+   next group, so a group's spacing reads the same at the top and bottom. */
 .work-group h2,
 .work-finished > summary {
   min-height: 32px;
+  margin-bottom: 6px;
   padding: 6px 10px;
   font-size: var(--text-sm);
   font-weight: 500;
@@ -279,7 +308,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 16px;
+  /* Text lines up with the group headings and row content below. */
+  padding-left: 10px;
+  margin-bottom: 8px;
   color: var(--color-text-secondary);
   font-size: var(--text-xs);
 }
@@ -300,7 +331,8 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .work-item {
+  .work-item,
+  .work-list .work-item-row::before {
     transition: none;
   }
 }

@@ -20,8 +20,8 @@ direct installers only, with the endpoint examples describing the legacy R2 path
 Use [Cloud configuration](CRABNEBULA-RELEASE.md) for active Mac/Linux release feeds.
 
 Both feeds use the same trusted updater key and app identity. Numeric versions must
-increase: a user leaving beta waits until the stable feed offers a higher version.
-Settings → Help & community persists the selection in the native profile. A channel
+increase, so a user leaving beta waits until the stable feed offers a higher version.
+Settings → Updates persists the selection in the native profile. A channel
 change clears the offered update and is blocked during checking/installation; the
 native install command also rechecks the chosen channel and version. The telemetry
 channel comes from the installed binary, not the selected feed.
@@ -39,7 +39,8 @@ The hosted candidate workflow supplies both update URLs. Set its
 beta and stable clients at the same accepted service if you want one dashboard to
 compare them; release artifacts remain isolated in staging/production feeds. Forks
 can supply their own endpoints. Rehearsals strip community endpoints and channel
-switching, so they cannot accidentally send real usage data.
+switching, so they cannot accidentally send real usage data. Cloud builds and
+submitted Store packages ship the public service origin.
 
 Server deployment follows beta → staging and manual master → production. If using
 Cloudflare native Builds, change the staging build's watched production branch to
@@ -56,9 +57,9 @@ and task/Chat workflow; older reports retain unknown dimensions.
 Operation results cover task launch/retry/stop, verification, outcome review,
 previews, recovery, Chat, queues, integration, schedules, knowledge, MCP connections,
 worktrees, agent setup and Ask Jackalope. The closed command inventory lives in
-`apps/desktop/src/lib/telemetry.ts`; `operation-telemetry.ts` maps explicit commands
+`packages/contracts/src/telemetry.ts`; `operation-telemetry.ts` maps explicit commands
 and semantic results. Polling and draft autosaves are excluded. Accepted means a
-native acknowledgement: a queued message or accepted launch has not necessarily
+native acknowledgement. A queued message or accepted launch has not necessarily
 finished execution. Failed checks/probes, blocked integration, canceled recovery
 dialogs and applied merges with incomplete cleanup have distinct results.
 
@@ -66,9 +67,30 @@ Error categories distinguish history read/write, discovery, checkpoint,
 verification execution, failed checks, updates, task failures, page rendering,
 unhandled JavaScript errors/rejections and failed operations. Operation errors carry
 the fixed operation name; caught page-rendering errors carry the fixed page category.
-These are triage signals, not exception traces or evidence that every failed task
+Unhandled errors, rejections and failed operations also carry a broad kind (type,
+reference, range, syntax, network, timeout, permission, not found, aborted or other),
+chosen on the device from the error's type, code or message; the message itself never
+leaves the device. These are triage signals, not exception traces or evidence that every failed task
 is an application bug. One failure can contribute to both task/error and operation
 counts; do not sum them as independent incidents.
+
+Feature counts cover the rest of the product. `work_sent` records each successful Send
+from the new-work composer as conversation, plan (interview), comparison or planned work,
+with the lead agent's allowlisted type, an attached-file bucket (`0`, `1`, `2_plus`) and
+whether a window was attached. `action_used` counts attaching a window, starting
+dictation, reading a reply aloud, a device newly paired to this computer, connecting to
+another computer, pairing a cloud machine and creating a bot. `setting_changed` names an
+allowlisted preference whose value changed; paths, addresses, model names and the values
+themselves are never sent. All three follow the usage choice. Settings → Privacy → See
+what's sent lists this session's reports exactly as queued, with whether each was sent;
+the list stays in memory on the device.
+
+The admin Usage & releases page summarises the daily counts over 7, 14 or 30 days:
+opens, work sent, finished runs and errors with their change between the window's
+halves, daily activity, version adoption, feature, work and platform breakdowns, run
+outcomes per agent, error groups with the versions and first and last days they were
+seen, and a list of operations, agents, pages and error groups whose failures stand out.
+Every figure is an event count, and the page says so.
 
 Use operation results to compare activity and failures among participating clients.
 Use view visits to identify discoverability, and task states to distinguish agents
@@ -101,7 +123,7 @@ or stacks are accepted. The server atomically increments daily totals and saves 
 an event UUID/hash/expiry receipt for retry deduplication. Default retention is 30 days;
 daily buckets expire at UTC day boundaries. Legacy v1 event rows expire through the
 old cleanup path; v1 ingestion returns 410. D1/application logs exclude raw IPs and
-headers. Cloudflare still processes network addresses and login identities: configure
+headers. Cloudflare still processes network addresses and login identities. Configure
 edge, security, Access and backup retention separately. Do not claim that transport
 infrastructure never sees identifying data.
 
@@ -112,7 +134,7 @@ and every `/admin/*` path. Permit only the owner's verified email with an approp
 identity provider. Restrict the origin's alternate hostnames as well; the Worker
 independently verifies the signed assertion, exact issuer/audience and owner email,
 so an unprotected workers.dev URL cannot bypass the application check. Protect only
-admin paths: desktop ingestion and updater downloads do not use browser Access.
+admin paths. Desktop ingestion and updater downloads do not use browser Access.
 
 Set deployment configuration, never app source:
 
@@ -170,7 +192,7 @@ the request's background task tries delivery, and the five-minute cron retries w
 a lease and backoff, up to five attempts. Provider failures never discard feedback.
 The dashboard displays delivery state. After resolving a persistent delivery fault,
 an operator can reset `email_attempts=0, email_next=0, email_state='pending'` for a
-confirmed report ID in private D1. Delivery is at least once: a process failure after
+confirmed report ID in private D1. Delivery is at least once. A process failure after
 send but before acknowledgement may duplicate email. Use the report UUID to recognize it.
 Mail copies and Cloudflare backups have separate retention from D1; handle deletions
 in all of them. Do not forward private reports into public issues automatically.

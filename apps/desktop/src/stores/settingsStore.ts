@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { BuiltinAgentId } from '../lib/agent-catalog';
 import { createPersistStorage } from '../lib/persist-storage.ts';
+import { trackSettingChanges } from '../lib/setting-telemetry.ts';
 
 type DefaultRunnerId = BuiltinAgentId;
 export type NotificationLevel = 'all' | 'failures-only' | 'none';
@@ -24,6 +25,8 @@ export interface SettingsState {
   shortcuts: Record<string, string>;
   dictationEndpoint: string;
   dictationModel: string;
+  /** The local voice model used for dictation; empty until one is installed. */
+  voiceModel: string;
 
   // Runners & execution
   defaultRunner: DefaultRunnerId;
@@ -75,6 +78,7 @@ const DEFAULT_SETTINGS: Omit<
   shortcuts: {},
   dictationEndpoint: '',
   dictationModel: 'whisper-1',
+  voiceModel: '',
 
   defaultRunner: 'codex' as const,
   concurrencyLimit: 2,
@@ -102,9 +106,13 @@ export const useSettingsStore = create<SettingsState>()(
     (set, get) => ({
       ...DEFAULT_SETTINGS,
 
-      setUseMcpMarketplace: (enabled: boolean) => set({ useMcpMarketplace: enabled }),
+      setUseMcpMarketplace: (enabled: boolean) => {
+        trackSettingChanges(get(), { useMcpMarketplace: enabled });
+        set({ useMcpMarketplace: enabled });
+      },
 
       updateSettings: (partial) => {
+        trackSettingChanges(get(), partial);
         set((state) => ({ ...state, ...partial }));
       },
 

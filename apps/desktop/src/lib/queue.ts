@@ -1,3 +1,4 @@
+import type { PlannedCommit } from './commit-split.ts';
 import { invokeNative } from './native/transport.ts';
 
 export interface QueueItem {
@@ -89,7 +90,13 @@ export interface QueueView {
   items: QueueItem[];
   messages: QueueMessage[];
   enabledProjects: string[];
+  /** Agents that may run at once on this device. */
   concurrency: number;
+  /** Whether `concurrency` follows `recommendedConcurrency`. */
+  automaticConcurrency?: boolean;
+  /** What this device's CPUs and memory can run at once. */
+  recommendedConcurrency?: number;
+  maxConcurrency?: number;
   /** Agents that may run at once on project computers, apart from `concurrency`. */
   remoteConcurrency?: number;
   bridgeUrl: string | null;
@@ -123,6 +130,8 @@ export interface IntegrationPlan {
   commitPolicy?: import('./project-git').CommitPolicy;
   cleanupRequested?: boolean;
   cleanupResults?: { workspace: string; removed: boolean; error: string | null }[];
+  /** The approved split, oldest first; empty or absent for a single commit. */
+  commits?: PlannedCommit[];
 }
 
 export type QueueCommand =

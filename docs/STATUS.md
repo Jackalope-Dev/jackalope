@@ -1,7 +1,8 @@
 # Current capabilities and limits
 
-Jackalope is prerelease software. This page describes source behavior, not a record
-of completed trials or deployed environments. See [contributor priorities](TODO.md)
+Jackalope is publicly available for Windows, macOS and Linux, with open signup.
+This page describes source behavior, not a record of completed trials or deployed
+environments. See [contributor priorities](TODO.md)
 and [release requirements](RELEASE.md) for outstanding acceptance work.
 
 Provider connections retain per-account models. Private runner settings support
@@ -11,8 +12,9 @@ evidence; catalog facts do not prove quality, credit or upstream freshness.
 Experiment settings share a versioned registry. Optional DeepSeek request metering,
 quality-study feasibility planning and isolated warm API helpers support screening;
 representative benefit and installed-platform acceptance remain open.
-OpenCode tasks locally compact recognized passing-test output by default while
-retaining exact recovery files and diagnostics. Other adapters retain their native
+OpenCode tasks locally compact recognized passing test and build output (pytest,
+Node TAP, Jest, Vitest, Playwright, Cargo, Go, TypeScript) by default while
+retaining exact recovery files and diagnostics; failing or flaky runs stay whole. Other adapters retain their native
 shell output. Fresh-profile setup costs and representative task benefits need
 separate acceptance; smaller responses do not establish general cost or speed gains.
 
@@ -20,9 +22,29 @@ separate acceptance; smaller responses do not establish general cost or speed ga
 
 - Work is the shared entry point for conversations, tasks and plans. The sidebar
   lists projects as a tree of their work, needs-you first, then running and recent;
-  a project row opens that project's work and its menu opens project pages. The title
-  bar holds command search; the bottom bar shows the focused project, branch, local
-  activity and visual account allowances with freshness and reset times.
+  a project row opens that project's work and its menu opens project pages, including
+  Appearance. Favorites sit above the tree as tiles sized by how many there are; pinned
+  work stays at the top of its project and folders group a project's work, all saved
+  locally. A project with no work leads with a launchpad of starting points and project
+  pages; a project with work shows it below the work list, where it can be hidden per
+  project and brought back from the list's menu.
+  The sidebar and the Work project switcher offer General, a place without a project for
+  work such as operating a web page or checking a connection; the sidebar lists it above
+  the projects, and once added it holds work like any project.
+  Inbox gathers work that needs the person, new results, app alerts (including low
+  allowances), running work and pull requests waiting on others across projects.
+  Overview (sidebar, Mod+Shift+O) shows running work across projects, each project's
+  status with PRs, checks and previews, accounts at or near their limits with resets, and
+  recent results. Library
+  shows task screenshots, files agents saved under `.jackalope/artifacts`, pasted
+  attachments and images or PDFs a task's latest workspace changed, filtered by project
+  and kind. Items Jackalope saved can be moved to the system Trash one at a time or
+  selected in bulk; images and PDFs a task changed stay with the repository.
+  The title bar holds command search; the bottom bar shows the focused project,
+  branch, local activity and visual account allowances with freshness and reset times.
+  The branch menu switches the project checkout to a local or remote branch or creates
+  one at the current commit; switching needs a clean checkout and waits for tasks working
+  in it, and a branch held by a task worktree opens that task.
   Settings → Editor & terminal holds sleep prevention, owned terminals and preview ports.
   Settings groups account and support details.
 - Claude Code and Codex conversations people had outside Jackalope (a terminal, another
@@ -30,17 +52,40 @@ separate acceptance; smaller responses do not establish general cost or speed ga
   those CLIs' session files for the accounts Jackalope uses; Jackalope's own attempts are
   left out. Continue in Jackalope starts a conversation that resumes the CLI's session
   directly in the checkout or worktree it ran in. Settings → Privacy turns reading off.
+  Import Claude and Codex history (command search, Settings → Data & reset, and offered
+  once after setup) copies those conversations into Jackalope by project, in the
+  background with progress, cancel and idempotent updates. Imported conversations open
+  read-only in an Imported group under their project and continue by resuming the CLI
+  session. Checked with fixtures and a read-only local trial; installed acceptance is open.
+  First-run setup and command search (Find projects on this computer) list repositories
+  found from Claude Code and Codex session folders, common code folders and recent VS Code,
+  Cursor and Windsurf folders, reading only Git metadata. Desktop, Documents, Downloads,
+  ~/Library, iCloud and volumes are never opened, here or when listing and importing
+  sessions; chosen repositories are added with detected commands.
   See [conversations from outside Jackalope](CORE-WORKFLOW.md#conversations-from-outside-jackalope).
+- Non-code work (a short request to read or operate a web page or a connection, work on an
+  attached window that names no code, and everything in General) runs in the project folder as it is: no
+  worktree, preparation, automatic checks or planning check, and the agent is told not to
+  edit files unless asked. It does not reserve the checkout. Options → Treat as code work
+  overrides the guess. General is a plain folder in Jackalope's data directory, never a
+  Git repository. See [capture and context](CORE-WORKFLOW.md#capture-and-context).
 - The window is frosted on Windows 11 (Acrylic) and macOS (vibrancy) by default, keeping
   text on tinted panes; Settings → Appearance → Frosted window turns it off, and Windows 10,
   Linux and reduced-transparency settings keep the opaque look. New installs use the Auto
   theme in Jackalope Violet, which follows the system's light or dark setting. Native macOS acceptance remains
   open.
 - Desktop preferences include interface zoom, editor and shell selection, terminal
-  font size, HTTP links and editable search, new-work and settings shortcuts. Saved
+  font size and HTTP links. Every app shortcut, including tabs, Back/Forward, `?` and the
+  composer's agent, effort, plan and branch pickers, is a named action that can be searched,
+  recorded (including two-key chords), cleared, reset, swapped on a clash, and imported or
+  exported as JSON in Settings → Keyboard shortcuts; the `?` sheet and command search show
+  the person's keys. Saved
   prompts and commands can apply to all projects or one project; commands require an
-  explicit Run action. Optional dictation inserts editable text through a separately
-  configured loopback transcription service and never sends the task automatically.
+  explicit Run action. Voice to text inserts editable text at the cursor and never sends
+  the task automatically. It transcribes on the computer with a downloaded Whisper model
+  (base, small or large-v3-turbo, pinned and checksum-verified, Metal on macOS); a
+  configured loopback transcription service remains an option. Native microphone and
+  download acceptance remain open.
 - Idle-sleep prevention supports off, active-work and app-open modes using native
   Windows, macOS and Linux APIs, and starts on active work, so an agent run is not cut
   short by the computer idling to sleep. macOS retains native traffic lights and application
@@ -55,6 +100,17 @@ separate acceptance; smaller responses do not establish general cost or speed ga
   before the existing preparation command. Both checkouts must ignore each file;
   links, parent paths and overwrites are refused. Worktree size inspection counts
   bounded logical file sizes, labels partial results and retains existing cleanup guards.
+- A new task worktree with a preparation command first clones the checkout's installed
+  `node_modules` folders copy-on-write (APFS `clonefile`, Linux `FICLONE`) when both
+  checkouts' dependency manifests match; the command still runs. Other volumes and
+  Windows install in full, never by byte copy. Native acceptance remains open.
+- A project's `.worktreeinclude` (gitignore syntax) copies matching Git-ignored files into
+  each new task worktree, copy-on-write where the volume allows, bounded and never
+  following links out. Saved terminal commands can run when a worktree is created or stop
+  their terminal when the task is merged or archived. Remove finished worktrees (off by
+  default) removes merged or archived task worktrees after a chosen period through the
+  existing cleanup guards; worktrees with local files, a running process or unmerged work
+  are kept and logged. Native acceptance remains open.
 - The workspace has one layout: a collapsible project sidebar beside the open
   item, with review, preview, terminal or activity next to its conversation. The work
   list offers list and board views, and its filters save per project.
@@ -103,7 +159,7 @@ separate acceptance; smaller responses do not establish general cost or speed ga
   suggestions use headings and opening lines; a saved topic can prepare a separate task
   draft without launching it. Original conversations remain intact.
 - Live-session snapshots transfer changed records and preserve unchanged renderer
-  objects. Older replies retain searchable text with formatting on demand. Usage & quota
+  objects. Long conversations render only nearby rows, follow new replies only at the end with Jump to latest, and Mod+F finds text across the whole conversation; the open conversation loads its newest 40 replies over IPC and fetches older ones as they scroll into view, with older runs sent as compact summaries. Usage & quota
   can record and export bounded local UI/native timings without uploading content.
   Installed multi-window acceptance and comparative workflow measurements remain open.
 
@@ -130,7 +186,13 @@ separate acceptance; smaller responses do not establish general cost or speed ga
   The composer shows its agent choice beside Send: Automatic, one agent, or up to four
   agents that each receive the prompt as a separate isolated task. Compared tasks link to
   each other and show status, time, check, changed lines and reported tokens side by side;
-  keeping one archives the other finished attempts. Composers accept pasted images, dropped
+  keeping one archives the other finished attempts. Composers (new work, conversations and
+  follow-ups) offer `/` commands (/model, /effort, /plan, /clear, /btw and Claude skills),
+  `@` file mentions, prompt history, large pastes saved as text attachments, a per-send
+  effort picker limited to levels the run uses, and a context meter shown only when the
+  provider reports its window. `/btw` asks a read-only, unsaved fork of a Claude Code or
+  Codex session without touching the main conversation. Real-provider and installed
+  acceptance remain open. Composers accept pasted images, dropped
   files and picked files as editable path lines. Pasted images are saved under the
   project's Git-excluded `.jackalope/attachments` and copied into each task workspace that
   names them, worktree or computer alike; project files are referenced relative to the
@@ -186,13 +248,21 @@ separate acceptance; smaller responses do not establish general cost or speed ga
 - Requirement assessments and an optional safety fact carry an evidence level (stated,
   cited, reasoned, ran, reproduced) that Jackalope checks locally and lowers when cited
   files, command output or captures are missing; Review shows each checked level and the
-  weakest. Bridged tasks report a short goal restatement, shown as Understood as.
+  weakest. Bridged tasks report a short goal restatement, shown as Understood as, except
+  small, fully specified requests.
 - Review's **Challenge this change** runs one or two reviewers, preferring a different
   model family, in worktrees at a snapshot of the result. Only findings proven by a
   command count; Checks shows each command, its output, the expected output and dropped
   counts, with Run again in a disposable worktree (its latest output per command is kept
   across reloads) and Send to the author into the follow-up draft. Agent review and a
   plan's combined review also default to a reviewer from another model family.
+- The opt-in Turn advisor in Project settings has an installed agent, preferably from
+  another model family, read each finished task attempt without tools and leave up to
+  five graded notes. Asides stay with the person; concerns and blockers return to the
+  working agent as a follow-up it may push back on, at most two in a row. Per-task review
+  limits, low quota and busy execution slots skip the review with a recorded reason. The
+  task's Result tab shows the notes under each reply. Advisor runs with installed agents
+  remain to be accepted on Windows and macOS.
 - Compared attempts can start a read-only judge, defaulting to a different agent family,
   that scores them against criteria taken from the request, recommends a base and lists
   parts worth porting. Keep and combine drafts a follow-up on the kept attempt and holds
@@ -215,6 +285,12 @@ separate acceptance; smaller responses do not establish general cost or speed ga
   are recorded. Project settings, the bot editor and `/browser` open, clear and delete
   profiles.
 - Delivery inspects local Git state and optionally reads PR/CI through the GitHub CLI.
+  Delivery, pull request following, issue import and workflow starters also work with
+  GitLab (gitlab.com and self-managed, through the person's glab sign-in, as merge requests
+  and pipelines; a fork's merge request targets the parent project unless kept in the fork)
+  and Bitbucket Cloud (through an API token in protected storage). Merges are pinned to the
+  reviewed commit on GitLab and checked against it on Bitbucket. GitHub is unchanged. Not
+  yet accepted against live GitLab or Bitbucket repositories.
   PR, CI and deployment preparation carry evidence into editable drafts. Failing PR
   checks are listed openly with a draft asking the agent to reproduce and fix them.
   Create pull request drafts an editable title and description from the branch's diff alone
@@ -275,18 +351,29 @@ separate acceptance; smaller responses do not establish general cost or speed ga
   starts once as a new conversation in the same workspace with the earlier progress (Codex
   and Grok before launch, Claude Code, Kimi, ACP agents and OpenCode's server after they
   refuse it). Continuations of sessions from outside Jackalope fail instead.
+  Local Codex conversations run in one warm `codex app-server` session (falling back to
+  `codex exec` with the reason shown). Requests to leave its sandbox follow the project's
+  permission settings, Stop interrupts the turn, and Send now adds a message to a running
+  Codex turn. A real smoke run passed; installed acceptance on each platform is open.
 - Project-scoped agent lists, task defaults and account choices; app-wide limits
   remain explicit. The terminal follows saved project accents, including live updates.
 - Agent accounts, model choices, reported usage, capacity-aware routing and bounded
   quota handoff. Explicit assignments and continuation identities remain pinned.
+  Provider refusals never trigger handoff. Retrying a quota-stopped attempt continues
+  its worktree changes with an optional focus line; the handoff context sent is kept
+  on the attempt.
+  Usage, rate and billing limits are typed with the reset time the provider reports.
+  Stopped tasks and conversations show a usage-limit banner with a reset countdown and
+  can resume at the reset; tasks can also switch to another allowed account or agent.
+  Not yet accepted against live provider limits in an installed app.
   The Agents page connects API providers directly, including DeepSeek and OpenRouter,
   using protected OpenCode account keys and discovered models. A local OpenAI-compatible
   server on this computer can be saved the same way after its model list is read.
   An ACP CLI can be added by its executable path and arguments; sign-in stays with that CLI.
   Add agent lists known ACP CLIs by name (Cursor, GitHub Copilot CLI, Goose, Qwen Code,
-  Auggie, Kiro, Hermes Agent and Command Code), marks the ones found on this computer and
-  fills in their path and arguments, which stay editable. None of these has been run
-  through Jackalope in an installed app.
+  Auggie, Kiro, Hermes Agent, Command Code and Oh My Pi), marks the ones found on this
+  computer and fills in their path and arguments, which stay editable. None of these has
+  been run through Jackalope in an installed app.
   First connection can
   prepare a pinned private runner with progress and retry; no separate OpenCode
   installation is needed. Local AI setup shares that runner. It also supports local
@@ -317,6 +404,9 @@ separate acceptance; smaller responses do not establish general cost or speed ga
   automatic checkpoint commits and have no merge step; a new branch stays for review
   or a pull request. Parallel subtasks, comparisons, schedules and coordinated work
   keep isolated worktrees.
+  A ready review can be split into up to 12 ordered commits the default agent proposes
+  and the person approves; Jackalope applies the split only when the rebuilt commits reach
+  exactly the reviewed tree. Installed-app acceptance of the split remains open.
   Agents can report
   all requirement assessments in one call; review shows their justifications and
   evidence separately from human acceptance.
@@ -324,17 +414,27 @@ separate acceptance; smaller responses do not establish general cost or speed ga
   checks gate dependent work and integration. Running agents can read and adopt other
   tasks' live unintegrated files, are told when their work stops merging with another
   task's, and can split off subtasks with the user's consent; planned tasks show
-  whether their assignments' current work merges cleanly and how the work was split. Projects can opt into agent reconciliation
+  whether their assignments' current work merges cleanly and how the work was split. Projects can opt into agent reconciliation,
+  which resolves diff3 conflict blocks one block at a time through hash-guarded bridge tools,
   and verified local merging; a committed `.jackalope/autonomy.json` limits which paths
   and change sizes merge automatically, can accept outcomes agents proved by running
   them, and lets ready planned and swarm results merge too. Such projects push each
   merged branch head to their linked Artifacts repository and, when the policy has a
   `deploy` section, deploy it from a clean checkout with an optional check and rollback;
-  a failed deploy pauses automatic merging. Source worktrees remain
+  a failed deploy pauses automatic merging. Before an automatic merge is applied, the
+  saved check runs on the combined result in a temporary worktree unless a task's own
+  passing check already covers exactly that tree; a failing combination is not merged
+  and waits for the person with the output on each task. Merging from Review & merge by
+  hand does not run it, the running check is not shown, and installed-app acceptance
+  of the combined check remains open. Source worktrees remain
   available. See
   [coordination contracts](ORCHESTRATION-CAPABILITIES.md).
 - Repository-aware plans, optional verified predecessor snapshots, dependency-aware
   scheduling, structured coordination reports and workspace verification reservations.
+- The queue's limit on agents at once on this device is Automatic by default: one per two
+  CPUs and per 4 GiB of memory, whichever allows fewer, from 1 to 16, marked as
+  recommended in the menu. A chosen number (1 to 16) is saved and kept, with a note
+  above the recommendation; swarm placement and plan size use the effective limit.
 - New tasks can assess focused work, investigation or a plan through the project's
   Decisions preference. Substantial requests are split into subtasks that start
   without a review click by default; a project setting or Review before starting
@@ -345,6 +445,12 @@ separate acceptance; smaller responses do not establish general cost or speed ga
   Plan, Work, Check and Review lead to one result, preview, combined diff and outcome
   review before explicit application. Focused review and elapsed integration time remain
   distinct local measurements. Installed-provider and cost/quality acceptance remain open.
+- Edit from here rewinds a Claude Code or Codex conversation or task in a Jackalope worktree
+  to an earlier turn: files return from a hidden per-turn checkpoint, the agent's own
+  conversation resumes from the turn before (Claude `--resume-session-at --fork-session`,
+  Codex app-server thread fork), current files are kept in a safety snapshot, undone turns
+  stay in history collapsed, and Undo works until the next turn. Real Claude and Codex trial
+  runs passed; installed acceptance remains open.
 - Plan mode is explicit: **Plan with me** in the composer or beside a plan or
   investigation assessment, `/plan` in the terminal or `jackalope plan`. A read-only
   planning attempt explores, asks at most the project's question cap (default 5) and
@@ -392,7 +498,9 @@ separate acceptance; smaller responses do not establish general cost or speed ga
   exports and [archive management](HISTORY-RECOVERY.md).
 - Project guidance, editable lessons and codebase maps. Context
   previews and saved receipts explain lesson selection with revision/source evidence;
-  Chat supports per-request lesson opt-outs. Automatic review lessons require a later
+  Chat supports per-request lesson opt-outs. Cursor, Windsurf, Cline and GitHub Copilot
+  rule files in the project are offered as paused lessons that tasks receive only after
+  being turned on. Automatic review lessons require a later
   accepted revision and a successful check of the accepted tree; unresolved notes
   remain visible without entering task context.
 - Per-project background learning, on by default: local reflection every 50 reported
@@ -413,7 +521,12 @@ separate acceptance; smaller responses do not establish general cost or speed ga
   lesson, especially one agents keep missing, into an architecture, type, lint or test
   check proven against a past instance; accepting it marks the lesson enforced and
   retires learned lessons, and a check that later disappears restores or flags the
-  lesson. On by default per project: agent
+  lesson. A person can give a lesson a **tool rule** (a regular expression over a shell
+  command or written text and/or a path glob) that warns or blocks: Claude Code
+  persistent sessions check shell commands, writes and edits through `PreToolUse`, and
+  OpenCode and ACP permission requests are refused on a block; every match is recorded
+  in the attempt's activity. Codex calls, Claude Code without persistent sessions and
+  agents on a computer are not checked. On by default per project: agent
   reflection with the default agent after work ends (bounded to 4 an hour and 20 a
   day, on that account's quota, through the same gate). Off by default: mirroring
   active lessons into a marked `AGENTS.md` section and a Claude Code skill. Opt-in account sync of learned lessons,
@@ -428,6 +541,10 @@ separate acceptance; smaller responses do not establish general cost or speed ga
   apps and the user's logged-in browser with a one-window, one-app or full-desktop
   grant; window and app grants can be remembered per project, browser sites are asked
   once each, and actions target accessibility element refs through a resident helper.
+  On Windows and macOS window and app grants keep working while the person uses other
+  apps: reads, captures and element actions continue in the background, input that
+  needs the window in front waits for it, and only the person's clicks, scrolls or keys
+  in the granted window pause control. Paused calls wait for Resume instead of failing.
 - Connected apps link the user's own Composio project. The project key and Composio
   identifiers stay in protected storage; apps connect through Composio's hosted sign-in
   in the user's browser, and one managed on-demand connection delivers them to every
@@ -472,7 +589,11 @@ separate acceptance; smaller responses do not establish general cost or speed ga
   (Rust, TypeScript, JavaScript, Python and Go) the way this device ranks its symbol
   map, then plain text matches.
   Control tools reach this device through a relay that keeps the bridge credential here;
-  desktop control acts on that computer. An image on protocol 3 or older keeps the
+  desktop control acts on that computer. With **Keep API keys on this device** (Settings
+  → Computers, off by default) an Anthropic or OpenAI API key stays here too: the agent
+  gets a per-attempt token and reaches only the provider's model routes through that
+  relay, which adds the key and streams the answer back; a Claude Code sign-in token still
+  goes to the computer. An image on protocol 3 or older keeps the
   earlier tools: browser tools only on a local sandbox with networking and
   workspace-reading tools only for read-only attempts. `peer_adopt` and
   `browser_open_profile` are unavailable. Selected on-demand HTTP connections, and every on-demand connection of a
@@ -516,6 +637,9 @@ separate acceptance; smaller responses do not establish general cost or speed ga
   save times. Their values and managed keys given to an agent are redacted from the
   attempt's saved and displayed record; the agent itself can still use or send them.
   See [project secrets](AGENT-ACCOUNTS.md#project-secrets).
+- Feedback reports, companion responses, Jev requests and exported plans mask known
+  secret values and common credential shapes before they leave the app; local
+  history and agent input are unchanged. See [SECURITY.md](../SECURITY.md).
 - Task and chat Screen views poll the attempt's existing task browser viewport and
   desktop grant state without opening a browser, requesting access or saving an
   artifact. They list recent desktop actions with small after-action captures. People
@@ -577,6 +701,13 @@ separate acceptance; smaller responses do not establish general cost or speed ga
   Grok and OpenCode; an attempt that ends without the agent's final total (stopped,
   failed or interrupted) keeps the sum of the calls it observed, without a cost, and
   says so in its activity.
+- Finished tasks have a Report tab: total time, the agent's session, checks, setup,
+  waiting on the person, tokens, cost and changes, with the agent's working time split
+  by activity (thinking and writing, reading, tests and builds, trying the app, other
+  work) and per-tool calls and durations. Usage & quota compares the same split across
+  agents. Activity is timed for Codex, Claude Code, Grok, OpenCode, Gemini CLI and
+  Antigravity attempts started from this version; ACP agents and earlier attempts show
+  stages and tool counts only.
 - Failed attempts keep the agent's own message with a typed kind (authentication,
   quota, rate limit, provider refusal, unavailable model, context length or exit),
   and a next step for sign-in, model and context-length failures. Requested and served models are compared;
@@ -627,7 +758,12 @@ separate acceptance; smaller responses do not establish general cost or speed ga
   output assigned to a variable are not parsed as commands. Agents are asked to edit
   files with their edit tools so each edit is checked, and `record_decision` replies
   flag evidence pointers that resolve to nothing. Each automatic approval and escalation is recorded in the
-  task's activity. Saved always-allow rules still apply; a chained command (`&&`,
+  task's activity. ACP requests are read the way tool rules read them: Kimi's carry no kind or
+  input, so its earlier streamed arguments stand in. A command argument is checked
+  whatever kind the request claims, and connected tools named for deleting, deploying or
+  publishing ask with or without an `mcp__` prefix. A shell request with no readable
+  command, a file change with no readable path, and a request with neither a kind nor
+  any input ask. Saved always-allow rules still apply; a chained command (`&&`,
   `;`, `|`) is allowed when every command in it has a rule, and choosing always
   allow saves one for each, except chains through shells, interpreters or `sudo`. Codex keeps its workspace-write sandbox; Gemini
   CLI, Grok and Antigravity follow their own CLI approval policies.
@@ -646,27 +782,60 @@ separate acceptance; smaller responses do not establish general cost or speed ga
 - Shared appearance, guided onboarding, task notifications, optional settings sync
   and opt-in learned-lesson sync.
   Project setup has three steps: project, agents and an optional first task. Theme editors open directly; existing saved app/project choices remain compatible.
+- Skill Sync on the Skills page in Agents: it lists personal and project agent skills
+  (folders with a `SKILL.md` in the Claude Code, Codex and shared `.agents` skill
+  folders) and syncs the ones the person chooses through their account. It is off by
+  default, needs settings sync, matches project skills by repository root commits instead
+  of paths, never writes into tracked files and adds new project skills to the
+  repository's local exclude file. Committed, oversized, binary or credential-like
+  skills stay local. Edits on two computers become a conflict the person resolves. Synced
+  skill text is not end-to-end encrypted. Two-desktop acceptance in the installed app is
+  pending. There is no skills directory: **Export a copy** writes a folder to share, and
+  Browse is marked Coming later. See [settings sync](SETTINGS-SYNC.md#skills).
 - Review views save optional local usefulness ratings and reported review minutes with
   each task. These self-reported values do not establish product retention or quality gains.
+- iOS projects on a Mac ([iOS development](IOS-DEVELOPMENT.md)): Jackalope resolves an
+  installed Xcode when `xcode-select` names the Command Line Tools and gives it to agents,
+  setup, checks, previews and terminals. Project setup recognises Xcode workspaces and
+  projects, XcodeGen, Tuist, CocoaPods and Swift packages and suggests setup and
+  `xcodebuild test` on the task's Simulator. Each iOS task workspace gets its own headless
+  Simulator (reused by follow-ups, a bounded pool, shut down when idle and deleted with the
+  workspace; only devices Jackalope created are touched). Agents read and drive apps there
+  with `simulator_*` tools through a bundled XCUITest driver, and the Screen view shows the
+  device. Preview builds, installs and launches the app on that Simulator with a live screen
+  the person can tap, type into, rotate, switch to dark mode or larger text, open links in
+  and select elements from for follow-up notes. Finished work that changes the app gets
+  light, dark and large-text review screenshots before and after, and feature-map entries
+  can name deep links. New worktrees reuse CocoaPods, Carthage and resolved Swift packages as
+  copy-on-write clones, and projects can lengthen setup and check time limits.
+  `project.pbxproj` files merge object by object, so concurrent file, target and package
+  additions do not conflict. A person can attach a paired iPhone or iPad to a conversation
+  for `device_app` and `device_logs` and Run on device, upload a task's app to TestFlight
+  with a project App Store Connect key after confirming the build, and pair a Mac they own
+  as a computer that iOS work is placed on. Project secrets can be files given to local
+  agents as private per-attempt paths.
 
 ## Services and distribution
 
-The website download page lists Windows, macOS and Linux availability, prioritizes
+The website download page lists Windows, macOS and Linux downloads, prioritizes
 the visitor's likely desktop platform and explains free signup with email
-confirmation. With the service's open-signup switch on, confirming the email
-approves the account and signs the person in; with it off, owner approval and
-friend passes still apply. Acceptance emails lead through explicit email confirmation on that page.
-Unconfigured platforms remain Coming soon; page visits never start a download.
+confirmation. The service's `OPEN_SIGNUP` switch is on in the tracked production
+configuration: confirming the email approves the account and signs the person in.
+With it off (waitlist mode), owner approval and friend passes apply instead.
+Acceptance emails lead through explicit email confirmation on that page. A platform
+without a configured download shows Coming soon; page visits never start a download.
 
-Verified waitlist members can connect the desktop to see their queue position,
-referral progress and share link, with website and tour links before approval.
-Connections persist across restarts and detect approval; offline progress remains
-labeled and cannot authorize execution. Installed and deployed acceptance remain open.
+In waitlist mode, verified waitlist members can connect the desktop to see their
+queue position, referral progress and share link, with website and tour links before
+approval. Connections persist across restarts and detect approval; offline progress
+remains labeled and cannot authorize execution. Installed and deployed acceptance of
+waitlist mode remain open.
 
-New execution requires approved account access in every desktop build. Previously
-verified accounts retain bounded offline access; saved work remains reviewable after
-expiry. Feedback, reporting and settings sync have separate controls. See
-[account access](DESKTOP-ACCOUNT.md) and [service boundaries](BACKEND.md).
+The Jackalope account is optional: local work runs without one in every desktop build,
+and only account features such as settings, lesson and skill sync, invitations and the
+Store beta program need it. Previously verified accounts keep those features for a
+bounded offline period. Feedback, reporting and settings sync have separate controls. See
+[account connection](DESKTOP-ACCOUNT.md) and [service boundaries](BACKEND.md).
 
 The website provides setup and workflow guides, compatibility tables, sample-workspace
 media and account flows. Its content is shared with bundled native help through
@@ -753,6 +922,8 @@ Which product scopes Connect Cloudflare grants, and provisioning against a live 
 not yet accepted.
 
 Trusted hosts and a responsive phone companion are implemented for native validation.
+Devices opens on a map of this computer with the phones and computers paired to use it, the
+computers it uses and its cloud machines, each leading to its setup below.
 Devices → Let devices use this one scopes paired devices to selected projects. Before it is on, every
 project starts selected and Pair a phone turns access on and creates the code in one step. A separate loopback
 API supports task status, questions, follow-ups, new isolated sessions and change review.
@@ -787,8 +958,25 @@ RemoteDesktop portal (KDE Plasma 5.27+, GNOME 44+) offer app and desktop grants 
 AT-SPI element actions, portal input and Screenshot-portal captures; physical input
 does not pause control there, and wlroots desktops without RemoteDesktop remain
 unavailable. The portal client compiles only in Linux CI and has no real-portal
-fixture. XWayland alone is insufficient. Worktrees separate Git changes; agent processes and
+fixture. XWayland alone is insufficient. A person can attach a window to a conversation, or
+to new work before Send, by dragging its agent onto it (Windows and macOS) or picking it
+from a list, choosing see-only or see-and-control; the agent's window requests use it without asking
+for the rest of the conversation, until it is detached. On Windows and macOS the window wears a badge and edge while it waits, and a
+turn that ends while its grant is paused leaves a Resume button there that continues the
+conversation. Pointer and keyboard input reach a granted window in the background on
+Windows and macOS, except Safari, Firefox-family and UWP/WinUI windows and, on Windows,
+key chords. The cross-app drag, badge and background control have unit and
+browser-fixture coverage, plus an opt-in macOS native trial of background input; the
+Windows background path has no native run yet. Worktrees separate Git changes; agent processes and
 configured tools still run with local OS privileges.
+
+iOS support has unit coverage and opt-in native tests that create, boot, drive and delete
+real Simulators, archive a generic iOS build and merge real XcodeGen projects; no agent task
+has run it end to end in the installed app. Install, launch and console capture on a
+physical device, signed device builds, a TestFlight upload and App Store Connect
+processing, a LaunchAgent-installed Mac computer behind HTTPS, simulators for agents on a
+computer are unverified or unsupported. Builds of packages with Swift macros or plugins
+need them trusted once in Xcode; Jackalope explains how and never skips the check. Mac computers have no desktop control or browser tools.
 
 Bot computers have unit coverage and an opt-in Docker trial; no image build, container,
 viewer or cloud machine has been accepted in an installed app on any platform. A bot's
@@ -798,8 +986,9 @@ stop are covered by unit tests only. Agents on a computer are covered by unit te
 agent's POSIX run, relay and runner tests and the opt-in Docker trial with a stand-in agent;
 attempts on this device and on a computer share one runner path, which a unit test drives
 with a real local agent process and a stand-in computer runner;
-real Claude Code or Codex runs there, bridge, desktop and browser tools used by a real
-agent, the runner's local bridge and agent-browser in a built image, planning there, lost-contact
+real Claude Code or Codex runs there (including through Keep API keys on this device,
+which is covered by unit and runner tests with a stand-in provider only), bridge, desktop
+and browser tools used by a real agent, the runner's local bridge and agent-browser in a built image, planning there, lost-contact
 recovery against a real computer, Git-synced workspaces and artifacts against a built
 image from Windows and macOS hosts, the template build and instances on a live Agent37
 account, and gVisor support for the image's desktop are unverified, and Agent37

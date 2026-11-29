@@ -4,6 +4,8 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::path::Path;
 
+mod rules;
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct LearningSource {
@@ -109,6 +111,7 @@ fn candidate(
         }),
         stale: None,
         enforced: None,
+        tool_rule: None,
         source_run_id: run.map(|r| r.id.clone()),
         source_head: run.map(|r| r.base_head.clone()).filter(|s| !s.is_empty()),
         revision: 1,
@@ -139,7 +142,7 @@ fn reusable(text: &str) -> bool {
         .any(|s| lower.contains(s))
 }
 
-pub(super) fn objective(prompt: &str) -> &str {
+pub(crate) fn objective(prompt: &str) -> &str {
     prompt
         .strip_prefix("### 🎯 Objective\n")
         .map(|text| text.split("\n\n### ").next().unwrap_or(text))
@@ -450,6 +453,11 @@ fn repository_candidates(project_id: &str, path: &str) -> Result<Vec<KnowledgeEn
     Ok(entries)
 }
 
+/// Lessons read from repository files, paused when their file disappears.
+fn from_files(kind: &str) -> bool {
+    matches!(kind, "repository" | "rules")
+}
+
 impl KnowledgeStore {
     pub(super) fn learn(
         &self,
@@ -463,11 +471,12 @@ impl KnowledgeStore {
         let mut entries = self.read()?;
         let mut candidates = repository_candidates(project_id, &path)?;
         candidates.extend(test_conventions(project_id, &path));
+        candidates.extend(rules::candidates(project_id, &path));
         candidates.extend(task_candidates(project_id, &path, runs));
         candidates.extend(verified_checks(project_id, &path, runs));
         let repo_ids: HashSet<_> = candidates
             .iter()
-            .filter(|e| e.automatic.as_ref().is_some_and(|a| a.kind == "repository"))
+            .filter(|e| e.automatic.as_ref().is_some_and(|a| from_files(&a.kind)))
             .map(|e| e.id.clone())
             .collect();
         let mut merged: BTreeMap<String, KnowledgeEntry> = BTreeMap::new();
@@ -493,7 +502,7 @@ impl KnowledgeStore {
                 && old
                     .automatic
                     .as_ref()
-                    .is_some_and(|a| a.kind == "repository" && a.managed)
+                    .is_some_and(|a| from_files(&a.kind) && a.managed)
                 && !repo_ids.contains(&old.id)
                 && old.enabled
             {

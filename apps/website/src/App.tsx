@@ -47,12 +47,16 @@ const faqs = [
     'Jackalope is a desktop workspace for AI coding agents, including Codex, Claude Code, Gemini CLI, Grok, OpenCode, Kimi Code and Antigravity. Run tasks in parallel, each in its own Git worktree, keep their project context together, and review the changes in one place.',
   ],
   [
+    'Who makes Jackalope?',
+    'Jackalope is made by Jackalope Digital LLC, a software company based in Colorado, United States. It is an independent product: you bring your own agent CLIs and provider accounts, and Jackalope is not affiliated with the companies behind them.',
+  ],
+  [
     'How do I get access?',
-    'Sign up with your email and confirm the link we send. Your account is ready as soon as you confirm; then sign in to the desktop app with the same address. No payment is needed.',
+    'Download the app and start right away with your own agent CLIs. An account is optional and free: sign up with your email, confirm the link we send, then connect the app to sync settings, lessons and skills across computers. No payment is needed.',
   ],
   [
     'Can I download Jackalope now?',
-    `Yes. Builds for ${platforms} are on the download page. Signing in to the app needs a free account with a confirmed email.`,
+    `Yes. Builds for ${platforms} are on the download page. You can use the app without an account; a free account adds sync across your computers, invitations and the Microsoft Store beta.`,
   ],
   [
     'Why use it instead of more terminal tabs?',
@@ -135,15 +139,14 @@ export function App({ path = '/' }: { path?: string }) {
           <div className="header-actions">
             {path !== '/access/' && (
               <a className="member-entry" href="/access/">
-                Member access
+                Sign in
               </a>
             )}
-            <a
-              className="icon-button github-link"
-              href={GITHUB_URL}
-              aria-label="Jackalope on GitHub"
-            >
-              <GitHubIcon size={18} />
+            <a className="github-star" href={GITHUB_URL} aria-label="Star on GitHub">
+              <GitHubIcon size={16} />
+              <span className="github-star-label">
+                Star<span className="github-star-suffix"> on GitHub</span>
+              </span>
             </a>
             <IconButton
               className="icon-button appearance-toggle"
@@ -182,15 +185,14 @@ export function App({ path = '/' }: { path?: string }) {
                   </Menu.Item>
                   {[
                     ['Download Jackalope', '/download/'],
-                    ['Your account', '/access/'],
-                    ['Member access', '/access/'],
+                    ['Sign in', '/access/'],
                     ['Compare workflows', '/compare/'],
                     ['Product tour', '/tour/'],
                     ['Knowledgebase & Guides', '/knowledge/'],
                     ['Parallel coding agents', '/parallel-coding-agents/'],
                     ['Git worktrees for agents', '/git-worktrees-for-ai-agents/'],
                     ['Supported agents', '/agents/'],
-                    ['Review AI-generated code', '/guides/review-ai-generated-code/'],
+                    ['Review AI-generated code', '/blog/review-ai-generated-code-checklist/'],
                     ['Questions', '/#questions'],
                     ['Changelog', '/changelog/'],
                     ['Roadmap', '/roadmap/'],
@@ -200,6 +202,9 @@ export function App({ path = '/' }: { path?: string }) {
                       <a href={href}>{label}</a>
                     </Menu.Item>
                   ))}
+                  <Menu.Item asChild>
+                    <a href={GITHUB_URL}>Star on GitHub</a>
+                  </Menu.Item>
                 </Menu.Content>
               </Menu.Portal>
             </Menu.Root>

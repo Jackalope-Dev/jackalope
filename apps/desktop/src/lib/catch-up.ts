@@ -8,6 +8,7 @@ import type { ScreenshotArtifact, TaskRun } from './run-types.ts';
 import type { WorkItem } from './task-collection.ts';
 import { requirementAssessment } from './task-outcomes.ts';
 import { looksLikePlan, taskDecision } from './task-workflow.ts';
+import { limitHeadline, usageLimitOf } from './usage-limit.ts';
 import { signalKey } from './work-signals.ts';
 
 /** How long without input or focus before a return counts as coming back. */
@@ -292,6 +293,23 @@ function decisionFor(
     !!item.session?.error ||
     !!managed?.error ||
     item.statusLabel === 'Needs attention';
+  const limit = usageLimitOf(run);
+  if (stopped && item.stage === 'attention' && limit) {
+    const message = firstLine(limit.message);
+    return {
+      kind: 'stopped',
+      decision: `${limitHeadline(limit, Date.now())}. ${
+        limit.kind === 'billing'
+          ? 'Add credit or switch to another account.'
+          : 'Resume it at the reset, switch account or set it aside.'
+      }`,
+      changes: 'Resuming or switching continues in the same workspace with the work so far.',
+      evidence: [...(message ? [`Provider: ${message}`] : []), ...evidenceFor(run, changedFiles)],
+      risk: inProjectFolder(run)
+        ? { level: 'medium', reason: 'It may have left partial changes in your project folder.' }
+        : { level: 'low', reason: 'Nothing was merged into your project.' },
+    };
+  }
   if (stopped && item.stage === 'attention') {
     const error = firstLine(item.session?.error ?? managed?.error ?? run?.error);
     return {
@@ -400,6 +418,8 @@ function eventFor(
     return { ...base, outcome: 'Interrupted before finishing', tone: 'warning' };
   if (run?.status === 'stopped')
     return { ...base, outcome: 'Stopped before finishing', tone: 'warning' };
+  const limit = usageLimitOf(run);
+  if (limit) return { ...base, outcome: limitHeadline(limit, Date.now()), tone: 'warning' };
   const error = firstLine(item.session?.error ?? item.managed?.error ?? run?.error);
   if (error || run?.status === 'failed' || item.statusLabel === 'Needs attention')
     return {
@@ -433,7 +453,7 @@ const kindNames: Record<CatchUpDecision['kind'], [string, string]> = {
   stopped: ['a stopped task', 'stopped tasks'],
   paused: ['a paused plan', 'paused plans'],
   review: ['a review', 'reviews'],
-  other: ['another item', 'other items'],
+  other: ['one more', 'more'],
 };
 
 /** One sentence naming what waits on the person, or saying nothing does. */
@@ -451,9 +471,10 @@ export function catchUpHeadline(waiting: CatchUpDecision[]): string {
   }
   const counts = new Map<CatchUpDecision['kind'], number>();
   for (const item of waiting) counts.set(item.kind, (counts.get(item.kind) ?? 0) + 1);
-  const parts = [...counts].map(([kind, count]) =>
-    count === 1 ? kindNames[kind][0] : `${count} ${kindNames[kind][1]}`,
-  );
+  // Unnamed kinds read as "and one more", so they always come last.
+  const parts = [...counts]
+    .sort(([a], [b]) => Number(a === 'other') - Number(b === 'other'))
+    .map(([kind, count]) => (count === 1 ? kindNames[kind][0] : `${count} ${kindNames[kind][1]}`));
   const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0];
   return `${waiting.length} things need you: ${list}.`;
 }

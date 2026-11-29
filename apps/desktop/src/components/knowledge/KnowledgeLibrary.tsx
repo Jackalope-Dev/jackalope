@@ -24,7 +24,7 @@ import { invokeNative } from '../../lib/native/transport';
 import { useExecutionStore } from '../../stores/executionStore';
 import type { Project } from '../../stores/projectStore';
 import { WorkspaceSectionHeading } from '../ui/WorkspaceSectionHeading';
-import { KnowledgeEditor, newKnowledge } from './KnowledgeEditor';
+import { KnowledgeEditor, newKnowledge, newToolRule, toolRuleSummary } from './KnowledgeEditor';
 import { LearnedHistory } from './LearnedHistory';
 import { LearningMetrics } from './LearningMetrics';
 
@@ -70,6 +70,15 @@ export function KnowledgeLibrary({ project }: { project: Project }) {
     setActionError('');
     try {
       await prepareLessonCheck(project, entry);
+    } catch (cause) {
+      setActionError(describeError(cause));
+    }
+  };
+  const turnOnRule = async (entry: KnowledgeEntry) => {
+    setActionError('');
+    try {
+      await invokeNative('knowledge_save', { entry: { ...entry, enabled: true } });
+      await refresh();
     } catch (cause) {
       setActionError(describeError(cause));
     }
@@ -160,6 +169,8 @@ export function KnowledgeLibrary({ project }: { project: Project }) {
             const attention = lessonAttention(entry);
             const checkOffer = lessonCheckOffer(entry);
             const enforcedBy = entry.enforced && !entry.enforced.missing ? entry.enforced : null;
+            const suggested =
+              entry.automatic?.kind === 'rules' && entry.automatic.managed && !entry.enabled;
             return (
               <article key={entry.id} className="context-knowledge-card">
                 <div className="context-knowledge-type">
@@ -172,11 +183,13 @@ export function KnowledgeLibrary({ project }: { project: Project }) {
                   )}
                   {status
                     ? 'Learned'
-                    : entry.automatic
-                      ? 'Automatically learned'
-                      : entry.kind === 'memory'
-                        ? 'Lesson'
-                        : 'Workflow'}
+                    : entry.automatic?.kind === 'rules'
+                      ? 'Rule from another tool'
+                      : entry.automatic
+                        ? 'Automatically learned'
+                        : entry.kind === 'memory'
+                          ? 'Lesson'
+                          : 'Workflow'}
                   {status && (
                     <Badge
                       variant={
@@ -191,6 +204,13 @@ export function KnowledgeLibrary({ project }: { project: Project }) {
                     </Badge>
                   )}
                   {enforcedBy && <Badge variant="success">Enforced</Badge>}
+                  {entry.toolRule && (
+                    <Badge variant="outline">
+                      {entry.toolRule.action === 'deny'
+                        ? 'Blocks tool calls'
+                        : 'Warns on tool calls'}
+                    </Badge>
+                  )}
                   {attention && (
                     <Badge variant="warning">
                       {entry.stale
@@ -201,6 +221,19 @@ export function KnowledgeLibrary({ project }: { project: Project }) {
                     </Badge>
                   )}
                 </div>
+                {suggested && (
+                  <InlineNotice
+                    role="note"
+                    action={
+                      <Button variant="outline" onClick={() => void turnOnRule(entry)}>
+                        Use in tasks
+                      </Button>
+                    }
+                  >
+                    Found in this project and not used yet. Turn it on to give it to tasks whose
+                    request matches its words.
+                  </InlineNotice>
+                )}
                 {attention && (
                   <InlineNotice
                     tone="warning"
@@ -280,6 +313,14 @@ export function KnowledgeLibrary({ project }: { project: Project }) {
                         Make it a check
                       </Button>
                     )}
+                    {entry.kind === 'memory' && !entry.toolRule && (
+                      <Button
+                        variant="ghost"
+                        onClick={() => setEditing({ ...entry, toolRule: newToolRule(entry) })}
+                      >
+                        Add tool rule
+                      </Button>
+                    )}
                     {status && (
                       <Button
                         variant="ghost"
@@ -325,6 +366,24 @@ export function KnowledgeLibrary({ project }: { project: Project }) {
                   </div>
                   {entry.keywords.length > 0 && (
                     <p className="task-muted mt-2">Matches: {entry.keywords.join(', ')}</p>
+                  )}
+                  {entry.toolRule && (
+                    <p className="task-muted mt-2 break-words">
+                      Tool rule: {toolRuleSummary(entry.toolRule)}
+                      {entry.toolRule.pattern && (
+                        <>
+                          {' '}
+                          matching <code>{entry.toolRule.pattern}</code>
+                        </>
+                      )}
+                      {entry.toolRule.path && (
+                        <>
+                          {' '}
+                          in <code>{entry.toolRule.path}</code>
+                        </>
+                      )}
+                      .
+                    </p>
                   )}
                 </div>
                 {entry.automatic && (
@@ -394,6 +453,7 @@ export function KnowledgeLibrary({ project }: { project: Project }) {
             value={query}
             maxLength={200}
             placeholder="Search instructions and results…"
+            busy={searching}
             onValueChange={(value) => setQuery(value)}
             containerClassName="context-history-field"
           />

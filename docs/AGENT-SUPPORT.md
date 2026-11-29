@@ -24,7 +24,7 @@ reaching review; an error the CLI retried past keeps the later answer. Beside th
 message, `tasks/failure.rs` records a kind (authentication, quota exhausted, rate
 limited, provider refused, model unavailable, context too long or agent exited).
 Authentication is judged on the message's first line only. Claude Code's rejected
-`rate_limit_event` means a five-hour, weekly or extra-usage window is used up: it is
+`rate_limit_event` means a five-hour, weekly or extra-usage window is used up. It is
 recorded as quota exhausted, naming the window and, when the event carries `resetsAt`,
 when it resets. A 429 or "too many requests" stays rate limited. The kind is descriptive;
 quota handoff still requires a provider quota event.
@@ -61,6 +61,9 @@ saved tool permission rules remain in force. A repeated request containing the s
 denied permission name and pattern stops the attempt without asking again, including
 requests from owned child sessions. Eight denied requests also stop the attempt.
 This guard compares provider-reported scopes, not semantic equivalence between commands.
+A request a project [tool rule](PROJECT-KNOWLEDGE.md#tool-rules) blocks is rejected
+with the rule's message, which OpenCode returns to the model, and counts toward the
+eight denials.
 Unanswered and unrecognized responses stop the attempt after rejecting the action.
 Structured questions retain their choices and descriptions. Stop terminates the
 owned server/process tree. Continuation requires the original idle session and
@@ -161,10 +164,15 @@ only; it does not copy or relocate the CLI's credentials. A completed sign-in ca
 be selected for new tasks without rebinding existing attempts. Interactive
 two-account acceptance remains required before claiming provider login coverage.
 
+Local Codex turns run in a warm `codex app-server` session per live conversation and fall
+back to `codex exec` when the app-server cannot run the turn; Codex asks before leaving its
+sandbox, and those requests follow the project's permission settings (see
+[Codex app-server sessions](AGENT-QUALITY.md#codex-app-server-sessions)).
+
 Codex uses `CODEX_HOME`, Claude uses `CLAUDE_CONFIG_DIR`, and Grok uses `GROK_HOME`.
 OpenCode uses `XDG_DATA_HOME` for credentials and session data. Named OpenCode
-profiles additionally redirect XDG config, cache and state directories; the
-default profile preserves the user's existing CLI configuration. Use OpenCode’s `debug paths` command to inspect the selected profile.
+profiles also redirect XDG config, cache and state directories; the
+default profile preserves the user's existing CLI configuration. Use OpenCode's `debug paths` command to inspect the selected profile.
 The temporary-directory path remains controlled by OpenCode and the OS.
 
 A continuation resumes the agent's own session from these directories. When the
@@ -182,7 +190,7 @@ themselves. On this device the attempt then starts once more as a new conversati
 the same earlier request and progress; activity keeps the CLI's own refusal and says so.
 It starts over at most once, and a failure of the new conversation fails the attempt
 with its own error. A continuation of a session from outside Jackalope never starts
-over: a lost session fails it as a lost conversation. Gemini CLI and Antigravity fail
+over. A lost session fails it as a lost conversation. Gemini CLI and Antigravity fail
 when a different session comes back. Continuations on a computer rely on the CLI there.
 
 Gemini account setup uses `GEMINI_CLI_HOME` as the parent of `.gemini` and
@@ -211,12 +219,12 @@ All seven native adapters can use connections configured for
 [on-demand discovery](MCP-DISCOVERY.md) through the HTTP bridge.
 Their own CLI configuration can still supply tools.
 The common coordination bridge is available to agents through task instructions;
-Codex, Claude, OpenCode and Kimi additionally receive direct bridge MCP tools. Do not claim that every
+Codex, Claude, OpenCode and Kimi also receive direct bridge MCP tools. Do not claim that every
 agent has passed real browser, question or third-party OAuth tool trials.
 
 ## Capability boundaries
 
-This table describes Jackalope’s adapter interfaces. Missing integration does not
+This table describes Jackalope's adapter interfaces. Missing integration does not
 imply that the provider lacks the underlying capability.
 
 Jackalope coordinates installed agent harnesses; it does not own every model turn
@@ -230,7 +238,7 @@ give Jackalope control of the model's conversation history or built-in tools.
 | Task instructions, selected context, workspace ownership and final saved checks | Shared task runtime across native adapters. Required user/repository checks still apply. |
 | Model reasoning effort | Native flags for Codex and Claude Code, clamped to the levels measured for the selected model and omitted for models the CLI runs without effort. OpenCode requests only enabled low/medium/high variants advertised for the selected provider/model; DeepSeek Balanced requests high. Unsupported variants and absent effort preserve provider defaults. Requested effort is not proof of provider behavior. |
 | Exact result selection and recovery | Shared broker for selected on-demand connections. Codex, Claude, OpenCode and Kimi use native MCP; Grok, Antigravity and Gemini use the HTTP bridge. Explicit selections retain the captured original. These do not intercept the agent's own shell or file tools. |
-| Optional browser, desktop and coordination schemas loaded during execution | Opt-in lean OpenCode discovery, using MCP list-changed notifications. Other adapters retain existing catalogs until client refresh and permission behavior are verified. |
+| Optional browser, desktop, device, simulator and coordination schemas loaded during execution | Opt-in lean OpenCode discovery, using MCP list-changed notifications. Other adapters retain existing catalogs until client refresh and permission behavior are verified. |
 | Source-range reads | Experimental native MCP tool for Codex, Claude, OpenCode and Kimi; no equivalent new HTTP endpoints are supplied. |
 | Claude Code sessions and hooks | Claude Code streams partial text by default. Warm per-conversation processes, overload fallback, shared prompt caching, and SDK hooks for edit checks, stop-time saved checks, context delivery, permission decisions and tool timing are evaluation settings ([agent quality](AGENT-QUALITY.md#claude-code-sessions-and-hooks)). A project can turn off **Use my Claude Code setup** to skip personal settings, plugins, hooks and global MCP servers. |
 | Native test-output filtering | OpenCode shell results can omit recognized passing-test detail after saving the complete original. Failed, truncated or unsupported output remains unchanged. Native file reads and tool permissions remain intact. |
@@ -283,11 +291,21 @@ Add agent offers known ACP CLIs by name from `lib/acp-presets.ts`, with the comm
 arguments each CLI's own documentation gives: Cursor (`cursor-agent acp`), GitHub Copilot
 CLI (`copilot --acp`, 1.0.93 or newer), Goose (`goose acp`), Qwen Code (`qwen --acp`,
 0.16 or newer), Auggie (`auggie --acp`), Kiro (`kiro-cli acp`), Hermes Agent
-(`hermes acp`) and Command Code (`cmd acp`, `cmdc acp` on Windows). `agent_locate_executables`
+(`hermes acp`), Command Code (`cmd acp`, `cmdc acp` on Windows) and Oh My Pi
+(`omp acp`). `agent_locate_executables`
 looks for those commands on PATH and in the usual install folders without running them, and
-a preset found there fills in its path. A preset is only a starting point for the form: it
+a preset found there fills in its path. A preset is only a starting point for the form. It
 runs as a generic ACP agent, with the same permission, question and session handling, and
 has not been accepted with each CLI.
+
+When the session reports a `model` config option and the agent refuses
+`session/set_model`, as Oh My Pi does, a chosen model is set once more through
+`session/set_config_option`. Agent questions are answered when every required field is a
+choice; optional free-text fields, such as Oh My Pi's "Other" answer, are left out, and
+plain `enum` choices are offered like `oneOf` ones. Oh My Pi asks for permission for
+shell commands and destructive file changes unless its own `tools.approvalMode` is
+explicitly `yolo`; boolean confirmations and free-text prompts are declined, which Oh My
+Pi treats as a refusal.
 
 A loopback OpenAI-compatible server, such as LM Studio or vLLM, is saved as an OpenCode
 account after `GET /v1/models` succeeds. Only `127.0.0.1`, `localhost` and `::1` are accepted.
@@ -327,7 +345,7 @@ Resetting Jackalope removes its private runner along with other app-owned data.
 This changes executable delivery, not task permissions, account binding, process
 ownership or MCP contracts. API tasks retain their owned child processes; the
 default warm helper pool is restricted to managed local-model accounts.
-`JACKALOPE_WARM_API_HELPERS=on` additionally permits protected named API accounts for
+`JACKALOPE_WARM_API_HELPERS=on` also permits protected named API accounts for
 helper-only calls with all tools denied, project configuration disabled and only
 the bound provider enabled. The pool separates executable, account, credentials,
 model, configuration and working directory. It retains at most two servers for
@@ -367,7 +385,7 @@ layout and `.opencode/bin` are discovered alongside PATH executables.
 The ignored `installed_agent_matrix` test runs scenarios per listed agent and model on
 the lifecycle trial's fixtures, each pair in its own disposable repository and history.
 It spends provider usage only when invoked and never runs in `pnpm verify` or CI.
-List every pair explicitly: each model is a pair, the next model listed for that
+List every pair explicitly. Each model is a pair, the next model listed for that
 agent is its switch partner, and an agent without models uses its CLI default.
 
 ```powershell

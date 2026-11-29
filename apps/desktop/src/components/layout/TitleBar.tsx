@@ -10,14 +10,16 @@ import {
   X,
 } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
+import { useResolvedKeybindings } from '../../hooks/useKeybindings';
 import { DISCORD_URL } from '../../lib/community';
+import { withShortcut } from '../../lib/keybindings';
 import { isTauriEnvironment, openExternalUrl } from '../../lib/native/env';
 import { openHelp } from '../../lib/navigation';
 import { isMacPlatform } from '../../lib/platform-shortcuts';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { availableUpdateId, useUpdateStore } from '../../stores/updateStore';
+import { useUpdateBlockers } from '../settings/UpdateBlockers';
 import { ArcColorPicker } from '../theme/ArcColorPicker';
-import { HISTORY_KEYS } from './useWorkspaceHistory';
 
 const isMac = isMacPlatform();
 
@@ -47,12 +49,13 @@ export function TitleBar({
   /** Workspace controls centred in the bar, such as search. */
   center?: ReactNode;
   /** Opens Settings from the bar; screens without a settings page leave it out. */
-  settings?: { open: () => void; shortcut: string; current: boolean };
+  settings?: { open: () => void; current: boolean };
   /** Back and Forward through visited pages; a step that is not there is left undefined. */
   history?: { back?: () => void; forward?: () => void };
 }) {
   const [isMaximized, setIsMaximized] = useState(false);
   const showThemePicker = useSettingsStore((state) => state.showThemePickerInToolbar);
+  const shortcuts = useResolvedKeybindings();
   const beta = useUpdateStore((state) => state.release?.channel === 'beta');
   const updateReady = useUpdateStore(
     (state) =>
@@ -60,6 +63,7 @@ export function TitleBar({
       state.downloadedVersion === availableUpdateId(state.release),
   );
   const updating = useUpdateStore((state) => state.installing);
+  const blocked = useUpdateBlockers().length > 0;
   // Development builds and the beta channel are labeled; stable keeps the plain title.
   const edition = import.meta.env.DEV ? ' - dev' : beta ? ' - Beta' : '';
 
@@ -111,7 +115,7 @@ export function TitleBar({
             onMouseDown={(event) => event.stopPropagation()}
             onDoubleClick={(event) => event.stopPropagation()}
           >
-            <Tooltip content={`Back (${HISTORY_KEYS.back})`}>
+            <Tooltip content={withShortcut('Back', shortcuts.back)}>
               <button
                 type="button"
                 className="app-titlebar-history-step"
@@ -122,7 +126,7 @@ export function TitleBar({
                 <ArrowLeft size={14} aria-hidden="true" />
               </button>
             </Tooltip>
-            <Tooltip content={`Forward (${HISTORY_KEYS.forward})`}>
+            <Tooltip content={withShortcut('Forward', shortcuts.forward)}>
               <button
                 type="button"
                 className="app-titlebar-history-step"
@@ -146,7 +150,13 @@ export function TitleBar({
       )}
       <div className="app-titlebar-controls">
         {updateReady && (
-          <Tooltip content="The update is downloaded. Jackalope reopens in a few seconds.">
+          <Tooltip
+            content={
+              blocked
+                ? 'Downloaded. Finish or stop active tasks to restart.'
+                : 'The update is downloaded. Jackalope reopens in a few seconds.'
+            }
+          >
             <button
               type="button"
               className="app-titlebar-update"
@@ -154,16 +164,21 @@ export function TitleBar({
               aria-busy={updating}
               onMouseDown={(event) => event.stopPropagation()}
               onDoubleClick={(event) => event.stopPropagation()}
-              onClick={() => void useUpdateStore.getState().install()}
+              onClick={() => {
+                const update = useUpdateStore.getState();
+                // Installing refuses while tasks hold their workspaces; show which ones instead.
+                if (blocked) update.showDetails(true);
+                else void update.install();
+              }}
             >
-              <RotateCw size={13} aria-hidden="true" />
+              <RotateCw size={12} aria-hidden="true" />
               {updating ? 'Restarting…' : 'Restart to update'}
             </button>
           </Tooltip>
         )}
         {themePicker && showThemePicker && <ArcColorPicker variant="titlebar" />}
         {settings && (
-          <Tooltip content={`Settings (${settings.shortcut})`}>
+          <Tooltip content={withShortcut('Settings', shortcuts.settings)}>
             <button
               type="button"
               className="app-titlebar-button"

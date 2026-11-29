@@ -16,7 +16,7 @@ live outcome comparisons still need the paired evaluation protocol below.
 Quality receipts include native decision records for every attempt. Aggregation
 adds nonduplicated helper usage to agent usage, excludes routing records already
 accounted elsewhere and preserves unknown reports. Agent and helper token totals
-stay separate for pricing: Jev tokens must not be priced at the worker model's rate.
+stay separate for pricing. Jev tokens must not be priced at the worker model's rate.
 Older receipts without helper accounting are marked incomplete. Cached assessments
 charge only their original evaluation. Native request elapsed time is recorded
 separately from complete task duration; do not add overlapping timings together.
@@ -73,6 +73,9 @@ tool-only measurements; these omit worker execution and cannot establish task sa
 - Bridged tasks carry a one-line reporting contract: the first message restates the goal,
   problem and smallest expected change through `restate_goal`, then work continues without
   waiting. It is reporting, not working-style advice; review shows it as "Understood as".
+  Small, fully specified tasks skip it (`goal-restatement=scoped`, the default): a request
+  of up to 800 characters with no requirements, workflow inputs or thorough approach. Its
+  extra turn made those tasks measurably slower without changing their outcomes.
 - Managed workers batch independent reads/searches where supported, reuse established
   context and keep progress concise. Repository-required checks remain mandatory;
   changes, failures and unresolved concerns justify additional verification.
@@ -91,9 +94,14 @@ tool-only measurements; these omit worker execution and cannot establish task sa
   Account capacity reads share in-flight refreshes and use at most four concurrent
   reads, preserving candidate order and final policy/quota reservation checks.
 - `computer_verify` omits recognized passing-test lines only from long successful
-  responses, preserving diagnostics and stderr. It recognizes complete pytest and
-  Node TAP summaries before omitting supported progress or passing-test records.
-  Parsed pytest, Cargo and Node TAP counts describe reported output, not independent
+  responses, preserving diagnostics and stderr. It needs a complete pytest, Node TAP,
+  Jest, Vitest, Playwright, Cargo test or build, Go test or TypeScript build summary
+  before omitting that runner's progress and passing rows, Cargo compile progress, Go
+  run/pass rows that no test log follows, or up-to-date TypeScript projects. Warnings,
+  skips, test logs and summaries remain. Any reported failure, error, flaky retry,
+  interrupted test or TypeScript diagnostic leaves the whole output unchanged.
+  Jest results and Cargo compile progress are written to stderr, so this response
+  keeps them. Parsed counts describe reported output, not independent
   correctness. Failed, timed-out and truncated captures remain intact within the
   capture limit, including output reporting failed tests despite a zero process exit.
   Unknown formats retain their original output. `--after-verification-output=legacy`
@@ -111,8 +119,9 @@ tool-only measurements; these omit worker execution and cannot establish task sa
   executing their commands. Keep captures private. These replays measure tool-output
   delivery, not model tokens, task speed or quality.
 - OpenCode task launches attach a local output hook, including API-key connections
-  using that runner. It only projects complete, successful, untruncated pytest or
-  Node TAP shell output between 2 KB and 50 KB. Diagnostics, skips and summary counts
+  using that runner. It only projects complete, successful, untruncated shell output
+  from the same recognized runners between 2 KB and 50 KB; the shell combines
+  stdout and stderr. Diagnostics, skips and summary counts
   remain visible; the exact original is saved before replacement, with a recovery
   path in the tool response. Commands, arguments, permissions and metadata are unchanged.
   The authenticated local projection endpoint has a one-second deadline; missing
@@ -167,7 +176,7 @@ pnpm evaluate:quality -- --execute --agent=codex --model=gpt-6-astra --before=C:
 
 The executable arguments are native Rust test binaries containing
 `commands::coordination::quality_trial::installed_quality_trial`. Preserve the
-baseline binary **before** changing product behavior. The frozen prompt fixture under `scripts/evaluation/baselines/` is active input
+baseline binary before changing product behavior. The frozen prompt fixture under `scripts/evaluation/baselines/` is active input
 to the comparison driver and its resume regression tests, not a result receipt.
 Pair it with the matching native baseline executable. Build with
 `cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --lib --no-default-features --no-run --message-format=json`
@@ -182,7 +191,7 @@ interruptions separately; missing usage makes total experiment consumption unkno
 
 Variant order rotates across repetitions. Keep the account, explicit model,
 reasoning configuration, fixtures and limits matched. Report usage coverage; missing
-usage is unknown. Sum input and output across **all** attempts, including failures,
+usage is unknown. Sum input and output across all attempts, including failures,
 and divide by oracle successes. Cached input is reported separately and must not be
 added to input again. These tokens are not a subscription-quota or dollar estimate.
 The elapsed and reported-token limits are cancellation controls, not hard spending
@@ -196,7 +205,7 @@ experiments may contain failures for comparison; a successful driver exit alone
 does not mean the tasks passed. Neither mode establishes human acceptance.
 
 Summaries include elapsed p50/p95, measurement coverage and total milliseconds per
-oracle success, retaining failures in the numerator. Native receipts additionally
+oracle success, retaining failures in the numerator. Native receipts also
 record workspace preparation, routing, capacity, repository-map and process-spawn
 durations, the first useful worker event after process launch, avoided routing
 calls, map cache hits and reused helper servers. Timings can overlap (capacity is
@@ -313,7 +322,7 @@ source/build hashes, task IDs, configurations, counts, missing data and limitati
 All retained failed trials remain in totals. Duplicate trials are rejected.
 Pilot signals require matched configurations/cases, complete evidence, passing independent
 oracles, at least three cases with three repetitions each, and a positive lower
-bound from a deterministic case-cluster bootstrap for a **pilot signal only**.
+bound from a deterministic case-cluster bootstrap for a pilot signal only.
 `eligibleForScopedClaim` remains false in this exporter. These checks do not establish
 generalization or human quality equivalence. Report the exact
 suite and limitations beside any public number. Tokens are not dollars or quota;
@@ -332,7 +341,7 @@ The current quality gate subtracts the baseline upper Wilson bound from the
 candidate lower Wilson bound using independent source-family outcomes and z=1.96.
 Its 2-point tolerance requires at least 189 independent families even when both
 arms pass every task. The 50-task/20-family eligibility floor cannot by itself
-satisfy that gate. This feasibility calculation is not a power analysis: freeze
+satisfy that gate. This feasibility calculation is not a power analysis. Freeze
 sampling, family definitions, quality tolerance, method and power assumptions
 before collecting new held-out results. Repeated runs of a family do not increase
 its independent sample count.
@@ -348,10 +357,13 @@ on a separately frozen held-out suite before making a savings claim.
 The quality runner accepts per-variant `--after-task-approach=scoped`,
 `--after-tool-surface=available` and `--after-repo-map=off` switches; replace
 `after` with `control` as needed. `--after-result-queries=on` enables queries over
-captured MCP responses; `--after-result-preview=on` additionally bounds large
+captured MCP responses; `--after-result-preview=on` also bounds large
 unselected responses while keeping the complete source recoverable. Preview
 requires result queries. `--after-initial-tools=small` measures eager delivery of
-a complete bounded catalog. Keep these controls explicit in saved comparisons.
+a complete bounded catalog. `--after-goal-restatement=separate` restates every task;
+`batched` asks for the restatement in the same turn as the first file reads instead of a
+turn of its own; `scoped`, the default, skips it for small, fully specified tasks.
+Keep these controls explicit in saved comparisons.
 Authored multi-source join cases can be generated with
 `node scripts/evaluation/pipeline-cases.mjs <suite.json>`. The name identifies the
 fixture family, not an available agent tool. Both sizes are screening fixtures.
@@ -444,7 +456,7 @@ an exploratory review set of up to eight tasks and a separate assignment key. Th
 conceals provider identities and alternates diff-only and recorded-evidence conditions
 within a seeded task shuffle. It records visible focused review time, explicit
 decisions and notes. Human corrections remain unmeasured. One review set cannot
-establish a causal speedup: use counterbalanced reviewers, equivalent task difficulty,
+establish a causal speedup. Use counterbalanced reviewers, equivalent task difficulty,
 defect-detection checks and a preregistered review protocol before making that claim.
 After the human downloads their answers, run
 `node scripts/evaluation/review-results.mjs <study-directory> answers.json report.json [metadata.json]`.
@@ -515,7 +527,7 @@ Task history and usage exports record requested effort, launch prompt bytes,
 verification stdout before/after filtering, and bounded unique tool-call counts
 for Codex/Claude/Grok. Counts omit arguments and content; unavailable observations
 are not evidence of zero activity. Routing, execution and quota-handoff usage stay
-separate. Execution includes in-agent checking and internal retries: CLI reports
+separate. Execution includes in-agent checking and internal retries, because CLI reports
 cannot reliably assign model tokens to each tool or verification stage. Cache-read
 input is already included in input, and bytes are not tokens, dollars or quota.
 Include every continuation attempt when comparing the cost of completing a task.
@@ -657,6 +669,7 @@ user setting or proof of a faster workflow.
 | `JACKALOPE_INITIAL_TOOLS=small` | Attempts discovery for up to three seconds before launch. Supplies a complete catalog only when it has at most four tools and 6 KB of metadata; other catalogs retain on-demand discovery. Initialization time and broker searches remain in the measurements. |
 | `JACKALOPE_CONTEXT_READ=on` | Exposes bounded source ranges and ranked symbol locations. Previously read block hashes can omit unchanged text; callers must retain that text in context. Explicitly requested blocks are not reranked away. |
 | `JACKALOPE_JEV_ASSISTANCE=shadow` | Records configured relevance/review assessments without changing selected context or suppressing monitors. Source candidate ranking is shadow-only. Existing Jev settings and credentials are required. |
+| `JACKALOPE_CODEX_TRANSPORT=exec` | Runs every Codex turn as `codex exec --json` with `approval_policy="never"`. `app-server` (default) runs local Codex turns in one warm `codex app-server` per live conversation; see [Codex app-server sessions](#codex-app-server-sessions). Agents on a computer always use `exec`. |
 | `JACKALOPE_CLAUDE_SESSION=oneshot` | Starts a Claude Code process per message and continues with `--resume`. `persistent` (default) runs Claude Code over the stream-json control protocol and keeps one warm process per live conversation; see [Claude Code sessions and hooks](#claude-code-sessions-and-hooks). |
 | `JACKALOPE_CLAUDE_ISOLATION=on` | Adds `--strict-mcp-config --setting-sources project,local` to Claude Code tasks, so personal settings, plugins, hooks and global MCP servers do not load. A project's **Use my Claude Code setup** choice overrides this default either way. |
 | `JACKALOPE_CLAUDE_PARTIALS=off` | Disables the default `--include-partial-messages`. Streamed text is held in memory for the terminal view and records `firstTokenMs`; saved results and activity are unchanged. |
@@ -692,7 +705,11 @@ when the process started remain registered for later turns, which answer with no
 decision when a check does not apply. Edit checks run the project's `editCheck`
 command (`{file}` becomes the quoted workspace path; paths needing more escaping skip
 the check) for up to 60 seconds; set it as **Check after each edit** in the
-project's checks settings. On bridged tasks an always-registered `PostToolUse` callback
+project's checks settings. A `PreToolUse` callback for Bash, PowerShell, Write, Edit,
+MultiEdit and NotebookEdit is always registered and checks the project's
+[tool rules](PROJECT-KNOWLEDGE.md#tool-rules): a block answers `permissionDecision:
+"deny"`, a warning returns `additionalContext` with no decision, and a call no rule
+matches gets `{}`. On bridged tasks an always-registered `PostToolUse` callback
 delivers answers to questions that returned pending, once, as `additionalContext`; an
 answer `user_response` already returned is not repeated.
 
@@ -723,6 +740,53 @@ Compare one control at a time, for example `--before-claude-stop-check=off`, so
 both arms share the persistent transport, and turn off `claude-fallback` when
 comparing models. Fixture tests use a protocol stand-in and do not establish
 installed Claude Code behavior.
+
+### Codex app-server sessions
+
+A local Codex turn starts `codex app-server --listen stdio://` with the same program,
+environment and `-c` overrides `codex exec` would get, except the settings a turn passes
+through the protocol: `initialize`, then `thread/start` (or `thread/resume` with the saved
+thread ID, which is the ID `codex exec` reports) with the workspace, sandbox
+(`workspace-write`, or `read-only` for plan sessions) and approval policy (`on-request`,
+or `never` for plan sessions), then `turn/start` with the turn's model, reasoning effort
+and service tier. Standard speed sends the `default` tier; Fast keeps
+`features.fast_mode=true` on the process. Notifications of the turn are translated into
+the `codex exec --json` events the transcript already reads (agent, command, file change,
+MCP, web search and reasoning items, `turn.completed` usage summed from the turn's
+`thread/tokenUsage/updated` notifications, `error` and `turn.failed` with Codex's error
+kind as `code`); agent message deltas stream like Claude's partial messages.
+
+Approval requests (`item/commandExecution/requestApproval`,
+`item/fileChange/requestApproval`, `item/permissions/requestApproval` and confirmation-only
+`mcpServer/elicitation/request`) go through the project's saved permission rules, its
+auto-approval setting and then a question on the attempt. A command is assessed as the
+script inside Codex's shell wrapper; a file change by the paths its item reported. Plan
+sessions deny every request, and forms Jackalope cannot fill are declined. A question
+Codex settles itself (`serverRequest/resolved`) closes without an answer, and a declined
+command shows as declined, with Codex's reason when it gave one. Each model call's input
+tokens and Codex's `modelContextWindow` are recorded as the run's `context`.
+
+Processes are parked like Claude Code's: keyed by thread ID and a fingerprint of the
+command, environment, plan mode and which of model, effort and tier the turn sets (Codex
+keeps those for later turns of a loaded thread). A stop sends `turn/interrupt` and ends the
+process tree if the turn has not settled within five seconds; a cleanly interrupted
+process stays warm. Quitting kills it at once. While a turn runs, `TaskRun.steerable` is
+set and a live conversation's **Send now** adds the message with `turn/steer`; when the
+turn cannot take it the message is sent after stopping the turn, as before. Rolling back or
+forking a thread reserves it and its workspace under the runtime lock, so no turn can
+start there until the change finishes. A fork shuts its app-server down by closing its
+input, because Codex 0.156.1 keeps a thread it loaded locked against other app-servers
+("already has an active writer") for minutes after the process is killed; the rewind's
+next turn then opens the forked thread in a new process.
+
+A turn that cannot start in the app-server (a process that exits, an `initialize`,
+`thread/start` or `turn/start` error, or an `unknown variant` for a method an older Codex
+lacks) runs as `codex exec` and says why in activity; `efficiency.codexTransport` is then
+`exec`, otherwise `started`, `resumed` or `reused`. `thread/resume` refusing an unknown
+thread (`no rollout found`) starts the conversation over once, as other refusals do.
+Protocol details were recorded from Codex 0.156.1 (`codex app-server generate-json-schema
+--out <dir>` prints the schema of the installed version); the tests replay those
+recordings and a stand-in process, which do not establish installed-app behavior.
 
 `node scripts/evaluation/assistance.mjs receipts.json labels.json report.json`
 compares retained decision receipts with independent labels containing `recordId`,
@@ -817,7 +881,7 @@ drift. Raw receipts belong in ignored scratch output.
 `pnpm evaluate:jev <trials.json> [report.json]` summarizes independently reviewed
 trials without calling a provider or installing a routing policy. Supply an array
 with `id`, `caseId`, `configuration`, `category`, `variant` (`local`, `agent`, `jev`),
-`split` (`train`, `holdout`) and boolean `accepted`. Jev rows additionally require
+`split` (`train`, `holdout`) and boolean `accepted`. Jev rows also require
 `model`, `rubricRevision` and `inputHash` from their retained decision receipts.
 Record `totalTokens`, `totalCostUsd`, `elapsedMs`, `correctionMinutes` and optional
 `fallback`; unknown measurements use null. Include every attempt, assistance call,

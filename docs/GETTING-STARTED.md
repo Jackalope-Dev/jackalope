@@ -8,16 +8,37 @@ supported). Jackalope uses the account already on this computer unless you choos
 isolated account in Agents. Each provider's own subscription and permissions
 still apply.
 
+A Jackalope account is optional. Choose **Continue without an account** on the
+welcome screen to start right away, or **Create free account or sign in** to add
+settings, lesson and skill sync across computers, invitations and the Microsoft Store beta. That
+opens the website in your browser; confirm the code shown in the app to connect this
+desktop. You can connect later from Settings → Jackalope account. See
+[desktop account connection](DESKTOP-ACCOUNT.md).
+
+First-run setup starts by looking for repositories on this computer: the folders your
+Claude Code and Codex conversations ran in, Git repositories one or two levels inside common
+code folders in your home (such as `~/Code`, `~/Developer`, `~/Projects`, `~/src` and
+`~/source/repos`), and folders VS Code, Cursor and Windsurf list as open or recently open
+in their `storage.json`. Worktrees count as their main checkout, and repositories that are
+already projects are left out. It reads only directory entries and Git metadata (current
+commit time and the default remote's host), never file contents. On macOS it never opens
+Desktop, Documents, Downloads, the media folders, `~/Library` (including iCloud Drive) or
+mounted volumes, so macOS does not ask for permission. The scan stops after a few seconds
+with what it found. The few with recent agent conversations or commits start chosen; **Add
+another folder…** adds one you pick, and **Skip** goes to choosing a folder instead. Each
+chosen repository is added with its commands detected, and the first continues through
+setup. Command search's **Find projects on this computer** runs the same scan later.
+
 1. Open a Git repository with at least one commit (Project settings → Integrations →
    Cloudflare Artifacts can make the first one). Choose the agent you want.
    Project setup asks for the project, its agents and an optional first-task
    draft. Decisions, Git behavior and appearance start from defaults that you can
    change in Project settings.
 2. Setup detects preparation, check and preview commands automatically without
-   running them or replacing saved choices. Review or edit them in Project Settings
+   running them or replacing saved choices. Review or edit them in Project settings
    and choose a committed local target branch.
-3. In **Tasks → Chat**, describe one concrete result. Chat uses a separate workspace.
-   Commit any existing changes the agent needs before starting. Optional workflow
+3. Choose **New work** in the sidebar and describe one concrete result. The work runs
+   in a separate workspace, so commit any existing changes the agent needs first. Optional workflow
    starters import GitHub evidence into a draft; review it before sending.
 4. Watch progress, respond to questions, or stop the attempt. Switching pages
    does not move the task to a different project or account.
@@ -40,8 +61,8 @@ branch change after review, prepare a fresh review. Conflicts must be resolved
 in the worktree before preparing another integration. Source worktrees are kept.
 
 Use **Changes since my last review** to inspect the next iteration against a saved
-review position. Marking files seen does not accept them. Chat's start page shows work
-waiting across your projects. Optional usefulness ratings and review time are saved
+review position. Marking files seen does not accept them. **Inbox**, at the top of
+the sidebar, shows work waiting on you across your projects. Optional usefulness ratings and review time are saved
 locally with each task. **Usage & quota** shows account limits and recorded token activity.
 
 **Session limits** can pause after a number of batches or at an estimated dollar
@@ -74,17 +95,20 @@ caps. Missing cost reports pause later batches when a cost threshold is set.
   contents, describe what happened, then copy it. Share it only through the
   support channel supplied with your release; the app does not send it for you.
 
-App updates appear in the same Settings category when a trusted release source
+App updates appear in Settings → Updates when a trusted release source
 is configured. Finish active tasks before installing. Local trial builds may
 have no update service configured.
 
 ## Keeping Jackalope up to date
 
-Published builds check for updates after startup and every hour while open.
-Open **Settings → Help & community** to change automatic checking or check now.
-When an update is available, use **Review update** to read the release notes.
-**Later** dismisses the notice for the current session; the update remains in
-Settings. Finish active work and save task history, then choose **Install update
-and reopen**. Keep the app open while it downloads. No download or restart begins
-without that action. A failed check or download can be retried from the same view.
-Local builds without a configured release service cannot receive updates.
+Published builds check for updates after startup and every hour while open, and
+download a found update in the background. Open **Settings → Updates** to
+turn off automatic checking or background downloads, or to check now. The update
+notice offers **Download and install**, or **Restart to update** once the download
+is ready; open the details to read the release notes first. Dismissing the notice
+hides it for that version; the update stays available in Settings. Installing waits until
+running tasks finish or are stopped, and the details list the tasks in the way.
+Nothing installs or restarts without your action. A failed check or download can be
+retried from the same view. Microsoft Store builds install through the Store, and
+background delivery follows your Store settings. Local builds without a configured
+release service cannot receive updates.

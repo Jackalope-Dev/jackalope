@@ -4,8 +4,14 @@ import { WorkspacePage } from '../ui/WorkspacePage';
 import { WorkspaceSectionHeading } from '../ui/WorkspaceSectionHeading';
 import './core-workflow.css';
 import { describeError } from '@jackalope/contracts/errors';
-import { Button, EmptyState, LoadingState, DropdownMenu as Menu } from '@jackalope/ui';
-import { FolderOpen, ListTodo, MoreHorizontal, Workflow } from 'lucide-react';
+import {
+  Button,
+  EmptyState,
+  InlineNotice,
+  LoadingState,
+  DropdownMenu as Menu,
+} from '@jackalope/ui';
+import { Compass, FolderOpen, ListTodo, MoreHorizontal, Workflow } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { navigateWorkspace } from '../../lib/app-events';
@@ -14,15 +20,18 @@ import { selectedManagedTask, type WorkItem } from '../../lib/task-collection';
 import { useCompanionStore } from '../../stores/companionStore';
 import { useExecutionStore } from '../../stores/executionStore';
 import { useExternalSessionStore } from '../../stores/externalSessionStore';
+import { useImportedConversationStore } from '../../stores/importedConversationStore';
 import { useLiveSessionStore } from '../../stores/liveSessionStore';
 import { useManagedTaskStore } from '../../stores/managedTaskStore';
 import { useOnboardingStore } from '../../stores/onboardingStore';
-import { useProjectStore } from '../../stores/projectStore';
+import { isGeneralProject, useProjectStore } from '../../stores/projectStore';
 import { useTaskStore } from '../../stores/taskStore';
 import { defaultWorkView, useWorkViewStore } from '../../stores/workViewStore';
 import { type ComposerSeed, SessionStart } from '../sessions/SessionStart';
 import { ActionError } from '../ui/ActionError';
+import { DismissButton } from '../ui/DismissButton';
 import { DispatchPausedNotices } from './DispatchPausedNotice';
+import { ProjectLaunchpad } from './ProjectLaunchpad';
 import { WorkCatchUp } from './WorkCatchUp';
 import { WorkHeader } from './WorkHeader';
 
@@ -34,6 +43,11 @@ const LiveSessionView = lazy(() =>
 );
 const ExternalSessionView = lazy(() =>
   import('../sessions/ExternalSessionView').then((m) => ({ default: m.ExternalSessionView })),
+);
+const ImportedConversationView = lazy(() =>
+  import('../sessions/ImportedConversationView').then((m) => ({
+    default: m.ImportedConversationView,
+  })),
 );
 const TaskDetail = lazy(() => import('./TaskDetail').then((m) => ({ default: m.TaskDetail })));
 const ProjectQueue = lazy(() =>
@@ -76,6 +90,9 @@ export function TaskWorkspace({
   const external = useExternalSessionStore((state) =>
     state.sessions.find((session) => session.key === state.selectedKey),
   );
+  const imported = useImportedConversationStore((state) =>
+    state.conversations.find((conversation) => conversation.id === state.selectedId),
+  );
   const sessionRuns = useLiveSessionStore((state) => state.runs);
   const allRuns = useAllRuns();
   const selectedId = useExecutionStore((state) => state.selectedId);
@@ -83,6 +100,8 @@ export function TaskWorkspace({
   const loading = useExecutionStore((state) => state.loading);
   // Paused dispatches have their own notices; other queue errors show as they are.
   const pausedMessages = pausedDispatchMessages(managed.queue?.pausedIntegrations, managed.error);
+  /** Why General could not be opened from the switcher. */
+  const [generalError, setGeneralError] = useState('');
   const error =
     useExecutionStore((state) => state.error) ||
     (parseDispatchPaused(managed.error) ? null : managed.error);
@@ -94,8 +113,12 @@ export function TaskWorkspace({
     setView: saveView,
     listRequest,
     clearListRequest,
+    hiddenLaunchpads,
+    setLaunchpadHidden,
   } = useWorkViewStore(
     useShallow((s) => ({
+      hiddenLaunchpads: s.hiddenLaunchpads,
+      setLaunchpadHidden: s.setLaunchpadHidden,
       scope: s.scope,
       setScope: s.setScope,
       views: s.views,
@@ -107,9 +130,8 @@ export function TaskWorkspace({
   const projectFilter = scope === 'all' ? 'all' : (activeProjectId ?? 'unassigned');
   const [archived, setArchived] = useState(false);
   const [parallel, setParallel] = useState(false);
-  const [composerExpanded, setComposerExpanded] = useState(false);
-  /** Text typed into the one-line composer, handed to the full one as it opens. */
-  const [quickSeed, setQuickSeed] = useState<ComposerSeed | null>(null);
+  /** A launchpad starting point, handed to the composer like any other seed. */
+  const [starterSeed, setStarterSeed] = useState<ComposerSeed | null>(null);
   const hasWork = !!(
     runs.length ||
     ideas.length ||
@@ -121,12 +143,6 @@ export function TaskWorkspace({
     useCompanionStore.getState().setOnWorkList(true);
     return () => useCompanionStore.getState().setOnWorkList(false);
   }, []);
-  const previousProject = useRef(activeProjectId);
-  useEffect(() => {
-    if (previousProject.current === activeProjectId) return;
-    previousProject.current = activeProjectId;
-    setComposerExpanded(false);
-  }, [activeProjectId]);
   const previousList = useRef(projectFilter);
   useEffect(() => {
     if (previousList.current === projectFilter) return;
@@ -136,7 +152,6 @@ export function TaskWorkspace({
   }, [projectFilter]);
   useEffect(() => {
     if (!composerFocus) return;
-    setComposerExpanded(true);
     setArchived(false);
     setParallel(false);
     const frame = requestAnimationFrame(() => {
@@ -278,6 +293,12 @@ export function TaskWorkspace({
         <ExternalSessionView key={external.key} session={external} />
       </Suspense>
     );
+  if (imported && (projectFilter === 'all' || imported.projectId === projectFilter))
+    return (
+      <Suspense fallback={<LoadingState label="Loading conversation…" />}>
+        <ImportedConversationView key={imported.id} conversation={imported} />
+      </Suspense>
+    );
   if (parallel && project)
     return (
       <Suspense fallback={<LoadingState label="Loading queue…" />}>
@@ -285,49 +306,69 @@ export function TaskWorkspace({
       </Suspense>
     );
 
-  const openComposer = () => {
-    setComposerExpanded(true);
-    requestAnimationFrame(() => {
-      const input = document.querySelector<HTMLTextAreaElement>('.task-home textarea');
-      input?.focus();
-      input?.scrollIntoView({ block: 'center' });
-    });
-  };
   // The page's commands share the work list's menu; without a list they get their own.
   // New work is the composer bar, and Repo TODOs is a project page view.
-  const pageMenuItems = project && (
-    <Menu.Item className="workspace-menu-item" onSelect={() => setParallel(true)}>
-      <Workflow size={16} aria-hidden="true" />
-      Plan feature work
-    </Menu.Item>
+  // Its starting points are code work, which General never holds.
+  const general = isGeneralProject(project);
+  const hasLaunchpad = !!project && projectFilter !== 'all' && !general;
+  const launchpadHidden = !!project && !!hiddenLaunchpads[project.id];
+  const startWith = (text: string) => setStarterSeed({ id: crypto.randomUUID(), text });
+  const launchpad = hasLaunchpad && <ProjectLaunchpad project={project} onStart={startWith} />;
+  // Below a project's work it can be hidden; an empty project still leads with it.
+  const launchpadBelow = hasLaunchpad && !archived && items.length > 0 && !launchpadHidden && (
+    <div className="launchpad-below">
+      <ProjectLaunchpad
+        project={project}
+        onStart={startWith}
+        onHide={() => setLaunchpadHidden(project.id, true)}
+      />
+    </div>
   );
-  const composeFromBar = (text: string) => {
-    if (!text.trim()) return openComposer();
-    setQuickSeed({ id: `quick-${Date.now()}`, text });
-    setComposerExpanded(true);
-  };
+  const pageMenuItems = project && (
+    <>
+      <Menu.Item className="workspace-menu-item" onSelect={() => setParallel(true)}>
+        <Workflow size={16} aria-hidden="true" />
+        Plan feature work
+      </Menu.Item>
+      {hasLaunchpad && launchpadHidden && (
+        <Menu.Item
+          className="workspace-menu-item"
+          onSelect={() => setLaunchpadHidden(project.id, false)}
+        >
+          <Compass size={16} aria-hidden="true" />
+          Show starting points
+        </Menu.Item>
+      )}
+    </>
+  );
   return (
     <WorkspacePage className="task-home">
       <WorkHeader
         scope={scope}
         project={project}
-        onScopeChange={setScope}
-        onCompose={hasWork && !composerExpanded ? composeFromBar : undefined}
+        onScopeChange={(next) => {
+          setGeneralError('');
+          setScope(next);
+        }}
+        onError={setGeneralError}
       />
-      {(!hasWork || composerExpanded) && (
-        <SessionStart
-          embedded
-          seed={quickSeed ?? composerSeed}
-          onSeedApplied={(seed) => {
-            if (seed === quickSeed) setQuickSeed(null);
-            else onComposerSeedApplied?.(seed);
-          }}
-          key={project?.id ?? 'none'}
-          project={project}
-          starters={!hasWork}
-          onOpenProject={() => useOnboardingStore.getState().begin()}
-        />
+      {generalError && (
+        <InlineNotice tone="error" action={<DismissButton onDismiss={() => setGeneralError('')} />}>
+          {generalError}
+        </InlineNotice>
       )}
+      <SessionStart
+        embedded
+        seed={starterSeed ?? composerSeed}
+        onSeedApplied={(seed) => {
+          if (seed.id === starterSeed?.id) setStarterSeed(null);
+          else onComposerSeedApplied?.(seed);
+        }}
+        key={project?.id ?? 'none'}
+        project={project}
+        starters={!hasWork && !launchpad && !general}
+        onOpenProject={() => useOnboardingStore.getState().begin()}
+      />
       {(runs.length > 0 || ideas.length > 0 || sessions.length > 0) && (
         <div className="sr-only">
           <WorkspaceSectionHeading titleId="task-work" title="Your work" />
@@ -352,33 +393,37 @@ export function TaskWorkspace({
             onArchivedChange={setArchived}
             menuItems={pageMenuItems}
             emptyState={
-              <EmptyState
-                icon={FolderOpen}
-                title={
-                  archived
-                    ? 'No archived tasks'
-                    : projectFilter === 'all'
-                      ? 'No current tasks'
-                      : 'No tasks in this project'
-                }
-                description={
-                  archived
-                    ? 'Tasks you archive will appear here.'
-                    : 'Start new work, or browse repository TODOs to find tasks.'
-                }
-                action={
-                  projectFilter !== 'all' && projects.length > 1 ? (
-                    <Button variant="outline" onClick={() => setScope('all')}>
-                      Show all projects
-                    </Button>
-                  ) : archived ? undefined : (
-                    <Button variant="outline" onClick={() => navigateWorkspace('repo-todos')}>
-                      <ListTodo size={16} />
-                      Browse Repo TODOs
-                    </Button>
-                  )
-                }
-              />
+              !archived && launchpad && !launchpadBelow ? (
+                launchpad
+              ) : (
+                <EmptyState
+                  icon={FolderOpen}
+                  title={
+                    archived
+                      ? 'No archived tasks'
+                      : projectFilter === 'all'
+                        ? 'No current tasks'
+                        : 'No tasks in this project'
+                  }
+                  description={
+                    archived
+                      ? 'Tasks you archive will appear here.'
+                      : 'Start new work, or browse repository TODOs to find tasks.'
+                  }
+                  action={
+                    projectFilter !== 'all' && projects.length > 1 ? (
+                      <Button variant="outline" onClick={() => setScope('all')}>
+                        Show all projects
+                      </Button>
+                    ) : archived ? undefined : (
+                      <Button variant="outline" onClick={() => navigateWorkspace('repo-todos')}>
+                        <ListTodo size={16} />
+                        Browse Repo TODOs
+                      </Button>
+                    )
+                  }
+                />
+              )
             }
             view={view}
             onViewChange={setView}
@@ -386,22 +431,28 @@ export function TaskWorkspace({
             onOpen={openItem}
           />
         </Suspense>
-      ) : pageMenuItems ? (
-        <div className="work-toolbar work-toolbar-solo">
-          <Menu.Root>
-            <Menu.Trigger asChild>
-              <Button variant="ghost" aria-label="Work actions">
-                <MoreHorizontal size={18} />
-              </Button>
-            </Menu.Trigger>
-            <Menu.Portal>
-              <Menu.Content className="workspace-menu" align="end" sideOffset={8}>
-                {pageMenuItems}
-              </Menu.Content>
-            </Menu.Portal>
-          </Menu.Root>
-        </div>
-      ) : null}
+      ) : (
+        <>
+          {pageMenuItems && (
+            <div className="work-toolbar work-toolbar-solo">
+              <Menu.Root>
+                <Menu.Trigger asChild>
+                  <Button variant="ghost" aria-label="Work actions">
+                    <MoreHorizontal size={18} />
+                  </Button>
+                </Menu.Trigger>
+                <Menu.Portal>
+                  <Menu.Content className="workspace-menu" align="end" sideOffset={8}>
+                    {pageMenuItems}
+                  </Menu.Content>
+                </Menu.Portal>
+              </Menu.Root>
+            </div>
+          )}
+          {launchpad}
+        </>
+      )}
+      {launchpadBelow}
       {archived && (
         <Suspense fallback={<LoadingState label="Loading archive…" />}>
           <ArchivedHistory />

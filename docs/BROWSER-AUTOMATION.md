@@ -18,7 +18,7 @@ Both native MCP and the authenticated task HTTP bridge expose the same tools:
 | `browser_inspect` | Read element text/value/visibility/enabled/checked state, console messages, page errors, or run an axe accessibility audit. |
 | `browser_tabs` | List, open, switch and close tabs within the same task session. |
 | `browser_screenshot` | Save a full-page PNG through the existing task screenshot artifact and review flow. |
-| `browser_open_profile` | Switch the task's browser tools to a persistent profile: `profile: "project"` (default) or `"bot"` in a bot conversation. See [Persistent agent browser profiles](#persistent-agent-browser-profiles). HTTP bridge: `POST /v1/browser/profile`. |
+| `browser_open_profile` | Switch the task's browser tools to a persistent profile: `profile: "project"` (default) or `"bot"` in a bot conversation. See [persistent agent browser profiles](#persistent-agent-browser-profiles). HTTP bridge: `POST /v1/browser/profile`. |
 
 Take a new snapshot after navigation or a page change before using references.
 The default snapshot includes static text and status output; interactive-only
@@ -35,9 +35,10 @@ Use `browser_inspect` with `kind: "accessibility"` for an automated axe-core aud
 of the current page, optionally with a CSS `selector` scope. This differs from an
 accessibility-tree snapshot: it checks rules and returns findings, affected selectors
 and repair guidance. Both transports retain a validation checkpoint and the bounded
-report. Violations produce a failed checkpoint; incomplete checks remain in progress;
-zero violations and incomplete checks pass only the automated audit. Keyboard,
-screen-reader and other manual acceptance remain necessary. Reports are untrusted
+report. Any rule violation fails the checkpoint. With no violations, any incomplete
+check (one axe-core could not decide) leaves it in progress for manual review. Only
+zero violations and zero incomplete checks pass, and that pass covers the automated
+audit alone: keyboard, screen-reader and other manual acceptance remain necessary. Reports are untrusted
 page content and may be truncated; the response and saved notes disclose truncation.
 
 Codex receives explicit approval for these eight Jackalope tools through its
@@ -143,12 +144,17 @@ save a cropped screenshot and bounded HTML/computed-style context in the task wo
 page-reported source attributes remain untrusted hints. Selection notes persist in the
 desktop profile. Stopping the preview closes its selection browser and temporary profile.
 The embedded iframe and fresh-page capture do not share that window's state.
+An iOS app's Simulator preview selects on its live screen instead and adds to the same
+selection notes; see [iOS development](IOS-DEVELOPMENT.md#select).
 
 ## Review screenshots
 
 When an attempt that changed files finishes successfully, its result is recorded first
 and Jackalope then captures review screenshots in the background if the project saves a preview command containing
 `{port}` and **Capture review screenshots** is on (the default once a command exists).
+An iOS app without a preview command is captured in its Simulator instead, with
+light, dark and large-text variants; see
+[iOS development](IOS-DEVELOPMENT.md#review-captures).
 It runs the command on a free loopback port in the task workspace, waits up to 60
 seconds for an HTTP answer and opens each page in a headless disposable browser with a
 temporary profile, a fixed viewport (desktop 1280×800, optional narrow 390×844), a
@@ -169,6 +175,8 @@ entry has a name, a page, what working looks like, optional steps to reach it an
 project-relative source globs (`*`, `**`, `?`, `{a,b}`; a plain path also covers the
 folder beneath it). Screenshots only open the page, so a state worth checking has to
 be reachable by URL, such as `/settings?tab=billing`; the steps are reviewer guidance.
+For an iOS app the page can be a deep link such as `myapp://settings`, which Simulator
+captures open; web captures skip those entries and Simulator captures skip paths.
 Changed files are the attempt's diff from its starting commit plus untracked,
 non-ignored files. Every capture of a page carries the entries for that page
 (`features` on the capture), and Review shows their name, working line and steps.

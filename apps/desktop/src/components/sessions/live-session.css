@@ -220,6 +220,10 @@
 .live-sent > .live-receipt {
   margin-top: 4px;
 }
+/* The status stays flush with the bubble; actions revealed on hover sit before it. */
+.live-sent > .live-receipt > :not(.live-cancel) {
+  order: -1;
+}
 .live-reply {
   display: flex;
   align-items: flex-start;
@@ -275,33 +279,52 @@
   width: 76px;
   height: 76px;
 }
+/* The card is the field, like the new-work composer: no second box around the draft. */
 .live-composer {
-  padding: 12px;
+  position: relative;
+  padding: 10px 10px 8px 14px;
   margin: 12px max(20px, (100% - 56rem) / 2) 20px;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-lg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-2xl);
   background: var(--color-surface-elevated);
   flex: none;
+  cursor: text;
+}
+.live-composer:focus-within {
+  border-color: var(--color-border-focus);
+  outline: 1px solid var(--color-border-focus);
 }
 .live-composer textarea {
-  resize: vertical;
-  max-height: 180px;
+  field-sizing: content;
   width: 100%;
+  min-height: 48px;
+  max-height: 180px;
+  padding: 4px 2px;
+  resize: none;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.live-composer textarea:focus {
+  outline: none;
+  box-shadow: none;
 }
 .live-composer-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 10px;
-  margin-top: 8px;
+  gap: 6px;
+  margin-top: 4px;
+  cursor: default;
 }
 /* Attach sits on the left; sending actions stay on the right. */
 .live-composer-actions > [aria-label="Attach files"] {
   margin-right: auto;
 }
-:where(.live-session-detached) .live-composer-actions > button {
-  flex: 1;
+/* In the narrow pop-out window, long text actions such as "Stop and send" may wrap; icons,
+   the effort picker and Send keep their own size. */
+:where(.live-session-detached) .live-composer-actions > .ui-button[data-variant="outline"] {
   min-width: 0;
   white-space: normal;
   padding-inline: 8px;
@@ -388,7 +411,7 @@
   padding: 4px 6px;
   line-height: 1.5;
 }
-.live-start-composer textarea:focus-visible {
+.live-start-composer textarea:focus {
   outline: none;
   box-shadow: none;
 }
@@ -407,14 +430,39 @@
 .live-start-tools {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 2px;
   flex-wrap: wrap;
 }
 .live-start-buttons {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
   margin-left: auto;
+}
+/* Composer controls belong to the box rather than floating on it: compact pills with no
+   plastic shell at rest, filling on hover. Send keeps its colour at the same size. */
+:is(.live-start-actions, .live-composer-actions, .external-continue-actions) .ui-button {
+  height: var(--control-height-compact, 32px);
+  padding: 0 12px;
+  border-radius: var(--radius-full);
+}
+:is(.live-start-actions, .live-composer-actions) .ui-button[data-size="icon"] {
+  width: var(--control-height-compact, 32px);
+  padding: 0;
+}
+:is(.live-start-actions, .live-composer-actions) .ui-button:not([data-variant="primary"]) {
+  border-color: transparent;
+  background-color: transparent;
+  background-image: none;
+  box-shadow: none;
+  color: var(--color-text-secondary);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:is(.live-start-actions, .live-composer-actions)
+  .ui-button:not([data-variant="primary"]):is(:hover, [data-state="open"]) {
+  background-color: color-mix(in srgb, var(--color-text-primary) 7%, transparent);
+  color: var(--color-text-primary);
 }
 .live-session-detached .live-header {
   padding: 16px 10px 10px 14px;
@@ -588,6 +636,8 @@
 }
 .agent-picker-pane {
   display: grid;
+  /* A long model list scrolls; without this its rows shrink to their minimum height. */
+  grid-auto-rows: max-content;
   align-content: start;
   gap: 6px;
   min-width: 0;
@@ -747,17 +797,51 @@
   color: var(--color-text-muted);
   font-size: var(--text-xs);
 }
+/* A frosted card that floats over the transcript: the conversation scrolls behind it,
+   blurred, so the box stands out without an opaque band across the page. */
 .external-continue {
   position: sticky;
-  bottom: 0;
+  bottom: 12px;
   display: flex;
   flex-direction: column;
   gap: 8px;
   width: 100%;
   max-width: 56rem;
-  margin-inline: auto;
-  padding: 12px 0;
-  background: var(--color-bg);
+  margin: 12px auto;
+  padding: 12px 12px 10px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-2xl);
+  cursor: text;
+  /* 90% keeps muted placeholder text legible over the blurred transcript. */
+  background: color-mix(in srgb, var(--color-surface-elevated) 90%, transparent);
+  box-shadow: var(--shadow-surface);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+}
+.external-continue:hover:not(:focus-within) {
+  border-color: var(--color-text-muted);
+}
+.external-continue:focus-within {
+  border-color: var(--color-border-focus);
+  outline: 1px solid var(--color-border-focus);
+}
+.external-continue-actions {
+  cursor: default;
+}
+.external-continue textarea {
+  resize: none;
+  field-sizing: content;
+  min-height: 48px;
+  max-height: min(240px, 35vh);
+  padding: 4px 6px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  line-height: 1.5;
+}
+.external-continue textarea:focus {
+  outline: none;
+  box-shadow: none;
 }
 .external-continue-actions {
   display: flex;
@@ -767,5 +851,72 @@
   gap: 8px;
 }
 html[data-window-glass] .external-continue {
-  background: var(--glass-page);
+  background: var(--glass-pane);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .external-continue,
+  html[data-window-glass] .external-continue {
+    background: var(--color-surface-elevated);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+.external-tool-calls.ui-disclosure {
+  display: block;
+}
+.external-tool-calls > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+.external-tool-calls ol {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.external-tool-calls li {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+.external-tool-calls li code {
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.external-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px 10px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+.external-attachments li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.external-session-notice {
+  width: 100%;
+  max-width: 56rem;
+  margin: 0 auto 12px;
+}
+
+/* An older reply that failed to load keeps its height and offers Retry. */
+.live-reply-failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 12px;
 }

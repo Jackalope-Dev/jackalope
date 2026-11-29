@@ -142,22 +142,12 @@ fn output(result: &crate::commands::process_control::CommandResult) -> String {
 }
 
 /// A detached checkout of the deployed commit, removed however the deploy ends.
-struct Checkout {
-    project: PathBuf,
-    path: PathBuf,
-}
+struct Checkout(Option<verification::DisposableWorktree>);
 
 impl Drop for Checkout {
     fn drop(&mut self) {
         let _guard = integration::execution_guard();
-        let path = self.path.to_string_lossy().into_owned();
-        let _ = repo::git(
-            &self.project,
-            &["worktree", "remove", "--force", &path],
-            Policy::Isolated,
-        );
-        let _ = std::fs::remove_dir_all(&self.path);
-        let _ = repo::git(&self.project, &["worktree", "prune"], Policy::Isolated);
+        self.0.take();
     }
 }
 
@@ -181,27 +171,22 @@ fn run(directory: &Path, project: &Path, head: &str, deploy: &DeployPolicy) -> D
             Ok(guard) => guard,
             Err(error) => return finish(Outcome::Failed, error),
         };
-        if let Err(error) = std::fs::create_dir_all(path.parent().unwrap_or(directory))
+        match std::fs::create_dir_all(path.parent().unwrap_or(directory))
             .map_err(|e| e.to_string())
-            .and_then(|_| {
-                repo::git(
-                    project,
-                    &["worktree", "add", "--detach", &workspace, head],
-                    Policy::Isolated,
-                )
-            })
+            .and_then(|_| verification::DisposableWorktree::add(project, path, head))
         {
-            return finish(
-                Outcome::Failed,
-                format!("Could not check out {head}: {error}"),
-            );
-        }
-        Checkout {
-            project: project.to_path_buf(),
-            path,
+            Ok(worktree) => Checkout(Some(worktree)),
+            Err(error) => {
+                return finish(
+                    Outcome::Failed,
+                    format!("Could not check out {head}: {error}"),
+                )
+            }
         }
     };
-    let step = |command: &str| verification::run_disposable(command, &workspace, false);
+    let step = |command: &str| {
+        verification::run_disposable(command, &workspace, false, &Default::default())
+    };
     let deployed = match step(&deploy.command) {
         Ok(result) if result.success => output(&result),
         Ok(result) => return finish(Outcome::Failed, output(&result)),
@@ -308,6 +293,11 @@ async fn pass(service: &Coordinator) -> Result<(), String> {
     }
     for policy in view.assist_policies.iter().filter(|policy| policy.merge) {
         let project = PathBuf::from(&policy.project_path);
+        // A project whose folder was moved or deleted has nothing to deploy, and must not
+        // stop delivery for the others.
+        if !project.is_dir() {
+            continue;
+        }
         let target = latest
             .get(&policy.project_id)
             .map(|(_, branch)| branch.clone());
@@ -525,8 +515,7 @@ mod tests {
         .unwrap();
         assert!(halted(&directory, &project).unwrap().contains("paused"));
         let reason = autonomy::accept_before_merge(
-            &crate::commands::tasks::TaskRuntime::with_test_access(directory.join("history"))
-                .unwrap(),
+            &crate::commands::tasks::TaskRuntime::new(directory.join("history")).unwrap(),
             &directory,
             &project,
             "HEAD",

@@ -18,11 +18,20 @@ import { openInBrowser } from '../../lib/native/env';
 import { invokeNative } from '../../lib/native/transport';
 import { useMascotStore } from '../../stores/mascotStore';
 import { useReferralStore } from '../../stores/referralStore';
+import { RequiresAccount } from '../account/RequiresAccount';
 
 const invitationMessage =
   'I’ve been trying Jackalope, a local desktop workspace for running coding agents in isolated Git worktrees and reviewing their changes. I have an Instant Access Pass for you to skip the waitlist after email verification, while a pass is available.';
 
 export function ReferralSettings({ onAccount }: { onAccount: () => void }) {
+  return (
+    <RequiresAccount feature="invitations">
+      <Invitations onAccount={onAccount} />
+    </RequiresAccount>
+  );
+}
+
+function Invitations({ onAccount }: { onAccount: () => void }) {
   const {
     referrals,
     loading,
@@ -80,12 +89,12 @@ export function ReferralSettings({ onAccount }: { onAccount: () => void }) {
       setError(typeof cause === 'string' ? cause : 'Could not open invitation management.');
     }
   };
-  if (loading && !referrals) return <LoadingState label={'Loading passes…'} />;
+  if (loading && !referrals) return <LoadingState label="Loading invitations…" />;
   if (!referrals)
     return (
       <SettingGroup
-        title="Instant Access Passes"
-        description={error || fetchError || 'Passes are unavailable.'}
+        title="Invitations"
+        description={error || fetchError || 'Invitations are unavailable.'}
       >
         <SettingActions>
           <Button onClick={onAccount}>Open account settings</Button>

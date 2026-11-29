@@ -88,6 +88,39 @@ folders. It does not follow directory symlinks. Manifest reads are capped at
 records. Older observations remain historical; these bounds are not a complete
 semantic analysis of every repository or every user action.
 
+## Rules from other tools
+
+Project context also offers rule files written for other coding tools as automatic
+lessons of kind `rules`: Cursor `.cursor/rules/**/*.mdc` (and `.md`) and `.cursorrules`,
+Windsurf `.windsurf/rules/**/*.md` and `.windsurfrules`, Cline `.clinerules` (a file, or
+a folder of `.md` and `.txt` files) and GitHub Copilot `.github/copilot-instructions.md`
+and `.github/instructions/**/*.instructions.md`. `AGENTS.md` and `CLAUDE.md` are not
+offered; agents read them as their own CLI does.
+
+Each rule arrives paused, labelled **Rule from another tool**, and is supplied to tasks
+only after you choose **Use in tasks** or turn it on in its editor. It then matches like
+any lesson, by words in the request; there is no always-on lesson. Frontmatter sets its
+scope and matching words:
+
+- Always applies: Cursor `alwaysApply: true`, Windsurf `trigger: always_on` or no
+  frontmatter, Cline rules without `paths`, `.cursorrules`, `.windsurfrules`,
+  `copilot-instructions.md`, and globs of `*`, `**` or `**/*`. Matching words come from
+  the file name, `description` and text.
+- Path-scoped: Cursor `globs`, Windsurf `trigger: glob`, Cline `paths` and Copilot
+  `applyTo` (comma-separated). Folder and extension names in the globs lead the matching
+  words, so a request that names them selects the rule.
+- Applied when relevant: Cursor rules with only a `description`, other Windsurf triggers
+  and Copilot instructions without `applyTo`.
+
+`enabled: false` in frontmatter skips a file. A lesson names the file, its scope, the
+`description` and as much of the text as fits in 800 bytes, and tells the agent to read
+the full file. Jackalope never changes these files. Scans read the project folder only,
+without following directory links, up to four folder levels and 200 directory entries
+across the rule folders; they offer at most 20 files of up to 64 KB of UTF-8 text each and skip
+anything resolving outside the project. A rule whose file disappears is paused, a
+changed file refreshes its lesson unless you edited it, and removing one keeps it from
+being offered again.
+
 ## Learned lessons
 
 With **Learn automatically** on (the default, per project in Project settings or
@@ -247,6 +280,57 @@ gone, a lesson Jackalope wrote loses the mark and, if it was retired for it, is
 supplied to tasks again. Any other lesson is only flagged **Check missing**, offering
 **Make it a check** again; the flag clears when the file or script returns.
 
+### Tool rules
+
+A lesson can also steer agents while they act. Choose **Add tool rule** on a lesson
+in Project → Context, or turn on **Check agents' tool calls against this lesson** in
+its editor. A rule names the calls it covers (shell commands, file writes, file
+edits), a regular expression searched in the command or the text written, and/or a
+glob over the workspace-relative path (without a `/` it matches the file name in any
+folder), a message, and what happens on a match:
+
+- **Warn** lets the call run and shows the agent the message.
+- **Block** refuses the call with the message as the reason.
+
+Only the person makes rules; reflection, the curator and sync never add, change or
+remove one. Adding or changing a rule makes a learned lesson yours, as an edit does,
+and while it has a rule it is never archived or rewritten automatically, even if a
+synced copy says otherwise. Its history records the rule. A rule applies while its
+lesson is available: pausing, archiving or removing the lesson stops it. Edits match
+the text they write, not the text they replace. Paths are matched after `.` and `..`
+are resolved, so `src/../migrations/a.sql` matches `migrations/*.sql`.
+
+Patterns use the Rust `regex` syntax, which matches in time linear in the input: no
+backreferences or lookaround. A pattern is limited to 500 characters and a 1 MB
+compiled size, a path to 240 characters and a message to 800; invalid rules are
+refused when saved. Each call is matched against at most its first 256 KB.
+
+Where rules apply:
+
+- **Claude Code** with a persistent session (the default) registers a `PreToolUse`
+  callback for Bash, PowerShell, Write, Edit, MultiEdit and NotebookEdit. A block
+  answers `permissionDecision: "deny"` with the reason; a warning returns
+  `additionalContext` without a decision, so the usual permission flow still applies.
+  Rules saved during a conversation apply to its next tool call.
+- **OpenCode** and **ACP agents** (Kimi Code and custom ACP agents) are checked when
+  they ask permission. A block rejects the request; OpenCode returns the message to
+  the model, while ACP has no reason field, so the agent sees a plain rejection and the
+  attempt stops with the rule's reason. Warnings are recorded only. OpenCode does not
+  ask before shell commands or edits by default, so its rules only see requests its
+  permission settings ask about. OpenCode asks the same `edit` permission for writes,
+  edits and patches, so a rule for either file writes or file edits applies to all
+  three. Kimi's requests carry only a title and a diff, so the arguments Kimi streamed
+  for that call earlier are matched instead.
+- Not checked: Codex and the other adapters, Claude Code with persistent sessions
+  turned off, and any agent running on a [computer](BOT-COMPUTERS.md#agents-on-a-computer).
+
+Rules fail open. If the project's lessons cannot be read, no rule applies; a rule
+saved earlier that no longer compiles is skipped and logged; and if the Claude Code
+check does not answer within its 10-second hook timeout, the call goes ahead.
+
+Every match adds a line such as `Tool rule "Use pnpm" denied Bash: npm install` to the
+attempt's activity.
+
 ### Thresholds and activity
 
 Every tunable lives in `Thresholds` (`THRESHOLDS`) in
@@ -337,7 +421,7 @@ Saved drafts preserve the workflow selection and skipped-lesson settings.
 
 ## Local change monitors
 
-In **Tasks → Recurring → New schedule**, choose a run policy:
+In **Bots → Schedules → New schedule**, choose a run policy:
 
 - **Run an agent every time** preserves ordinary scheduled execution.
 - **Run an agent only after code changes** checks locally first and launches the
@@ -383,8 +467,10 @@ own the curator, agent reflection, export, the stale-lesson check, lesson enforc
 and the sync data model. Learned lessons keep their status and use counts under the
 entry's `automatic.lifecycle`, including miss counts; the stale-lesson note is the
 entry's local `stale` field and the enforcing check is its local `enforced` field;
-a task's link to the lesson it enforces lives on its context receipt. Entries and tasks
-saved before these existed load unchanged. Learned
+a task's link to the lesson it enforces lives on its context receipt.
+`commands/knowledge/tool_rules.rs` owns tool rules, kept in the entry's local `toolRule`
+field, and their matching; `automatic/rules.rs` reads other tools' rule files. Entries
+and tasks saved before these existed load unchanged. Learned
 ids derive from the project ID and the lesson, not the folder; project IDs belong to
 one installation, so sync matches projects by repository instead. History is
 append-only JSON Lines in `task-runs-v1/knowledge/ledger/`, one file per project; past

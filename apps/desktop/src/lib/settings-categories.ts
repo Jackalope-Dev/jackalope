@@ -4,6 +4,7 @@ import {
   Cloud,
   Cpu,
   Database,
+  Download,
   FolderCog,
   GitFork,
   History,
@@ -96,7 +97,7 @@ export const SETTINGS_CATEGORIES = [
     group: 'Workspace',
     icon: Monitor,
     keywords:
-      'desktop zoom terminal shell font editor keep awake sleep power WSL links running services previews ports disk worktrees dictation transcription voice command line cli',
+      'desktop zoom terminal shell font editor keep awake sleep power WSL links running services previews ports disk worktrees dictation transcription voice speech microphone mic whisper command line cli',
   },
   {
     id: 'Keyboard shortcuts',
@@ -136,7 +137,8 @@ export const SETTINGS_CATEGORIES = [
     id: 'Connected work',
     group: 'Integrations',
     icon: Plug,
-    keywords: 'GitHub Linear Jira issues pull requests API token connections',
+    keywords:
+      'GitHub GitLab Bitbucket glab self-managed enterprise code hosts Linear Jira issues pull requests merge requests API token connections',
   },
   {
     id: 'Tools',
@@ -190,8 +192,8 @@ export const SETTINGS_CATEGORIES = [
     group: 'Account & devices',
     icon: MonitorSmartphone,
     page: 'remote-hosts',
-    summary: 'Use other computers from here, or let a phone or another computer use this one.',
-    keywords: 'remote access hosts phone companion SSH pairing pair Tailscale device',
+    summary: 'Pair your phone and other computers, and the cloud machines bots and tasks use.',
+    keywords: 'remote access hosts phone companion SSH pairing pair Tailscale device cloud machine',
   },
   {
     id: 'Privacy',
@@ -201,11 +203,18 @@ export const SETTINGS_CATEGORIES = [
       'network telemetry crash reporting settings sync Claude Code Codex terminal conversations sessions outside',
   },
   {
+    id: 'Updates',
+    group: 'Help',
+    icon: Download,
+    keywords:
+      'app updates version check automatic install download release notes channel beta stable about upgrade',
+  },
+  {
     id: 'Help & community',
     group: 'Help',
     icon: LifeBuoy,
     keywords:
-      'updates support version automatic install release notes help feedback report community discord knowledgebase documentation',
+      'support help feedback bug report community discord knowledgebase documentation updates',
   },
   {
     id: 'Diagnostics',
@@ -223,7 +232,8 @@ export const SETTINGS_CATEGORIES = [
     id: 'Data & reset',
     group: 'Troubleshooting',
     icon: Database,
-    keywords: 'export clipboard erase delete nuke reset first time setup history local data',
+    keywords:
+      'export clipboard erase delete nuke reset first time setup history local data import claude codex conversations',
   },
 ] as const satisfies readonly CategoryEntry[];
 

@@ -39,6 +39,14 @@ const privacy: Section[] = [
           Fonts are served with the site. Website appearance choices reset when you reload.
         </p>
         <p>
+          We count page views with LopeBase, a measurement service we operate at app.lopebase.com.
+          It receives the path of the page you viewed, the site or campaign label that brought you
+          here, and a count when a signup form is submitted, an email is confirmed, or a download
+          link is clicked. It sets no cookies, assigns no visitor identifier, and does not store
+          your IP address. Your browser’s session storage remembers the referring source until you
+          close the tab, so those counts can be credited to it.
+        </p>
+        <p>
           Our signup form uses Cloudflare Turnstile to check that a person, not an automated script,
           submitted it. Turnstile receives your IP address and browser and device signals for that
           check under Cloudflare’s privacy policy. We receive the check’s result, not those signals.
@@ -105,9 +113,9 @@ const privacy: Section[] = [
       <>
         <p>
           The desktop app stores project settings, tasks, history, and related workspace data on
-          your computer. Starting new work requires a free, signed-in Jackalope account in every
-          build; saved work stays readable without one. We do not receive your repository contents,
-          prompts, agent transcripts, local paths, or provider credentials through our
+          your computer. A Jackalope account is optional; the app runs without one, and connecting
+          one only enables account features such as settings sync. We do not receive your repository
+          contents, prompts, agent transcripts, local paths, or provider credentials through our
           usage-reporting system.
         </p>
         <p>
@@ -158,11 +166,16 @@ const privacy: Section[] = [
           In builds with reporting enabled, Jackalope presents a privacy choice before sending usage
           reports. You can continue without sharing, or change your choice in Settings → Privacy.
           Reports contain app version, operating system, release channel, and allowlisted app-open,
-          task-state, page-visit, operation-outcome, and optional error-category events. Task states
-          include a fixed agent type and task or conversation workflow; operation outcomes include
-          failed requests and checks. Error categories can include a fixed operation or page name.
-          Reports include a random event ID to avoid counting retries twice, not an installation or
-          account ID.
+          task-state, page-visit, operation-outcome, work-started, feature-use, preference-change,
+          and optional error-category events. Task states include a fixed agent type and task or
+          conversation workflow; operation outcomes include failed requests and checks. Work started
+          records whether it was a conversation, plan, comparison or planned work, its agent type,
+          how many files were attached (none, one, or more) and whether a window was attached.
+          Feature use names a fixed feature, such as dictation or reading a reply aloud. Preference
+          changes name the preference, never its value. Error categories can include a fixed
+          operation or page name and a broad kind, such as network or permission. Settings → Privacy
+          shows the reports from the current session as they are queued. Reports include a random
+          event ID to avoid counting retries twice, not an installation or account ID.
         </p>
         <p>
           These reports do not include prompts, code, file paths, command output, error messages, or
@@ -384,7 +397,7 @@ const terms: Section[] = [
   },
   {
     id: 'early-access',
-    title: 'Beta and availability',
+    title: 'Availability',
     content: (
       <>
         <p>
@@ -395,11 +408,11 @@ const terms: Section[] = [
           downloads are offered for the platforms listed on the download page.
         </p>
         <p>
-          Jackalope is beta software. It may contain errors, change substantially, or become
-          unavailable. Back up important work and review changes before using them. We may change,
-          limit, or discontinue the hosted service, with notice where practical and as required by
-          law. These terms do not authorize a charge; any future paid offering needs separately
-          disclosed pricing and purchase terms.
+          Jackalope may contain errors, change substantially, or become unavailable. Back up
+          important work and review changes before using them. We may change, limit, or discontinue
+          the hosted service, with notice where practical and as required by law. These terms do not
+          authorize a charge; any future paid offering needs separately disclosed pricing and
+          purchase terms.
         </p>
       </>
     ),
@@ -560,7 +573,10 @@ export function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
             ? 'How we handle information across the website, your account, and the desktop app.'
             : 'Using Jackalope’s website and hosted account service.'}
         </p>
-        <p className="article-byline">Updated October 12, 2026 · Jackalope Digital LLC</p>
+        <p className="article-byline">
+          Updated {kind === 'privacy' ? 'October 12, 2026' : 'November 19, 2026'} · Jackalope
+          Digital LLC
+        </p>
       </header>
       <div className="article-body">
         <nav className="legal-nav" aria-label="On this page">

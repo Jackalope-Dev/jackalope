@@ -9,6 +9,10 @@ export interface WorkView {
 export const defaultWorkView: WorkView = { filter: 'all', layout: 'list', query: '' };
 interface WorkViewState {
   scope: 'all' | 'project';
+  /** The Inbox page is open in place of the all-projects work list; picking a scope closes it. */
+  inbox: boolean;
+  openInbox: () => void;
+  closeInbox: () => void;
   views: Record<string, WorkView>;
   reading: Record<string, string>;
   split: Record<string, boolean>;
@@ -21,6 +25,9 @@ interface WorkViewState {
   /** Projects folded in the sidebar tree; absent projects are expanded. */
   collapsedProjects: Record<string, boolean>;
   toggleProject: (id: string) => void;
+  /** Projects whose starting points the person hid from below their work list. */
+  hiddenLaunchpads: Record<string, boolean>;
+  setLaunchpadHidden: (id: string, hidden: boolean) => void;
   /** Panel sizes the user dragged, in pixels, by panel; absent panels use their default. */
   sizes: Record<string, number>;
   setSize: (id: string, size: number | null) => void;
@@ -39,6 +46,9 @@ export const useWorkViewStore = create<WorkViewState>()(
   persist(
     (set) => ({
       scope: 'project',
+      inbox: false,
+      openInbox: () => set({ scope: 'all', inbox: true }),
+      closeInbox: () => set({ inbox: false }),
       views: {},
       reading: {},
       split: {},
@@ -53,6 +63,14 @@ export const useWorkViewStore = create<WorkViewState>()(
           if (collapsedProjects[id]) delete collapsedProjects[id];
           else collapsedProjects[id] = true;
           return { collapsedProjects };
+        }),
+      hiddenLaunchpads: {},
+      setLaunchpadHidden: (id, hidden) =>
+        set((state) => {
+          const hiddenLaunchpads = { ...state.hiddenLaunchpads };
+          if (hidden) hiddenLaunchpads[id] = true;
+          else delete hiddenLaunchpads[id];
+          return { hiddenLaunchpads };
         }),
       sizes: {},
       setSize: (id, size) =>
@@ -79,9 +97,9 @@ export const useWorkViewStore = create<WorkViewState>()(
         })),
       request: null,
       listRequest: null,
-      openList: (filter) => set({ scope: 'all', listRequest: filter }),
+      openList: (filter) => set({ scope: 'all', inbox: false, listRequest: filter }),
       clearListRequest: () => set({ listRequest: null }),
-      setScope: (scope) => set({ scope }),
+      setScope: (scope) => set({ scope, inbox: false }),
       setView: (key, view) => set((state) => ({ views: { ...state.views, [key]: view } })),
       open: (id, section = 'result') =>
         set((state) => ({
@@ -90,13 +108,25 @@ export const useWorkViewStore = create<WorkViewState>()(
     }),
     {
       name: 'jackalope-work-views',
-      partialize: ({ scope, views, reading, split, navCollapsed, collapsedProjects, sizes }) => ({
+      partialize: ({
         scope,
+        inbox,
         views,
         reading,
         split,
         navCollapsed,
         collapsedProjects,
+        hiddenLaunchpads,
+        sizes,
+      }) => ({
+        scope,
+        inbox,
+        views,
+        reading,
+        split,
+        navCollapsed,
+        collapsedProjects,
+        hiddenLaunchpads,
         sizes,
       }),
     },
