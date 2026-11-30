@@ -192,6 +192,10 @@ export const growthPages: MarketingPage[] = [
         href: '/compare/terminal-tabs/',
         label: 'Jackalope and terminal tabs',
       },
+      {
+        href: '/blog/choose-ai-coding-agent-workspace/',
+        label: 'How to choose a coding-agent workspace',
+      },
     ],
   },
   {

@@ -29,8 +29,125 @@ export const tour = {
     'Your next idea. Already in motion. Choose a theme, set up a project and its agents, and open your workspace. Describe an outcome and dispatch a task. Watch a sample browser booking flow, then inspect its check results and screenshot evidence in Jackalope. Bring Codex, Claude Code, Grok, and OpenCode together, with separate work and personal accounts. Explore directories and file dependencies in the interactive codebase map. More room to build. Sign up free at jackalope.dev. This recorded frontend walkthrough uses fictional Atlas data and an original instrumental track. Task execution, account identities, and check results are sample states; browser interactions are scripted. No native agent task or Windows app-control session is launched.',
 };
 
+/**
+ * Further reading for posts published as Markdown files, whose front matter carries
+ * no related links. Without an entry a post is linked only from the blog index.
+ */
+const markdownRelated: Record<string, NonNullable<BlogPost['related']>> = {
+  'coding-agent-subscription-vs-api': [
+    {
+      label: 'Reduce coding agent costs: a checklist',
+      href: '/blog/reduce-coding-agent-costs-checklist/',
+    },
+    {
+      label: 'Coding agent credential management checklist',
+      href: '/blog/coding-agent-credential-management-checklist/',
+    },
+    {
+      label: 'Set up work and personal agent accounts',
+      href: '/knowledge/multi-account-and-agents/',
+    },
+    { label: 'How quota windows and handoff work', href: '/knowledge/task-routing-and-quotas/' },
+  ],
+  'reduce-coding-agent-costs-checklist': [
+    {
+      label: 'Subscription or API access: a decision table',
+      href: '/blog/coding-agent-subscription-vs-api/',
+    },
+    {
+      label: 'Open source coding agents compared',
+      href: '/blog/open-source-coding-agents-cost-control/',
+    },
+    {
+      label: 'Score models on a real bug fix',
+      href: '/blog/coding-agent-model-evaluation-bug-fix-scorecard/',
+    },
+    { label: 'How quota windows and handoff work', href: '/knowledge/task-routing-and-quotas/' },
+  ],
+  'open-source-coding-agents-cost-control': [
+    {
+      label: 'Reduce coding agent costs: a checklist',
+      href: '/blog/reduce-coding-agent-costs-checklist/',
+    },
+    {
+      label: 'Subscription or API access: a decision table',
+      href: '/blog/coding-agent-subscription-vs-api/',
+    },
+    { label: 'Agents Jackalope runs side by side', href: '/agents/' },
+  ],
+  'coding-agent-model-evaluation-bug-fix-scorecard': [
+    { label: 'Benchmarks and methodology', href: '/benchmarks/' },
+    {
+      label: 'Reduce coding agent costs: a checklist',
+      href: '/blog/reduce-coding-agent-costs-checklist/',
+    },
+    {
+      label: 'Troubleshoot a coding agent before you retry',
+      href: '/blog/coding-agent-troubleshooting/',
+    },
+    {
+      label: 'Run Codex and Claude Code on the same task',
+      href: '/guides/run-codex-and-claude-code-in-parallel/',
+    },
+  ],
+  'coding-agent-credential-management-checklist': [
+    {
+      label: 'Coding agent sandboxing with testable boundaries',
+      href: '/blog/coding-agent-sandboxing/',
+    },
+    {
+      label: 'Subscription or API access: a decision table',
+      href: '/blog/coding-agent-subscription-vs-api/',
+    },
+    {
+      label: 'Set up work and personal agent accounts',
+      href: '/knowledge/multi-account-and-agents/',
+    },
+  ],
+  'coding-agent-sandboxing': [
+    {
+      label: 'Coding agent credential management checklist',
+      href: '/blog/coding-agent-credential-management-checklist/',
+    },
+    {
+      label: 'Undo AI code changes: a Git checklist',
+      href: '/blog/undo-ai-code-changes-checklist/',
+    },
+    { label: 'Git worktrees for AI coding agents', href: '/git-worktrees-for-ai-agents/' },
+  ],
+  'undo-ai-code-changes-checklist': [
+    {
+      label: 'Troubleshoot a coding agent before you retry',
+      href: '/blog/coding-agent-troubleshooting/',
+    },
+    {
+      label: 'Coding agent sandboxing with testable boundaries',
+      href: '/blog/coding-agent-sandboxing/',
+    },
+    { label: 'Review and merge agent changes in Jackalope', href: '/knowledge/review-and-merge/' },
+  ],
+  'coding-agent-troubleshooting': [
+    {
+      label: 'Undo AI code changes: a Git checklist',
+      href: '/blog/undo-ai-code-changes-checklist/',
+    },
+    {
+      label: 'Remove a stale Git index.lock file safely',
+      href: '/knowledge/resolving-git-worktree-locks/',
+    },
+    {
+      label: 'Score models on a real bug fix',
+      href: '/blog/coding-agent-model-evaluation-bug-fix-scorecard/',
+    },
+    {
+      label: 'Collect diagnostics in Jackalope',
+      href: '/knowledge/troubleshooting-and-diagnostics/',
+    },
+  ],
+};
+
 export const posts: BlogPost[] = [
-  ...markdownPosts,
+  ...markdownPosts.map((post) => ({ ...post, related: markdownRelated[post.slug] })),
   ...recentPosts,
   ...practicalPosts,
   growthPost,
@@ -81,6 +198,17 @@ export const posts: BlogPost[] = [
           "Provider accounts, subscriptions, data policies, and connected tools still apply. Follow your organization's requirements for repositories and credentials. Jackalope makes the choices easier to manage and inspect; it does not promise complete data isolation or a replacement for provider billing.",
         ],
       },
+    ],
+    related: [
+      {
+        label: 'Coding agent credential management checklist',
+        href: '/blog/coding-agent-credential-management-checklist/',
+      },
+      {
+        label: 'Subscription or API access: a decision table',
+        href: '/blog/coding-agent-subscription-vs-api/',
+      },
+      { label: 'Account profiles and agent setup', href: '/knowledge/multi-account-and-agents/' },
     ],
   },
   {
