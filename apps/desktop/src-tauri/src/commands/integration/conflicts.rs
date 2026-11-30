@@ -439,8 +439,11 @@ pub(in crate::commands) fn list(workspace: &Path, only: Option<&str>) -> Result<
         None => {
             let output = repo::output(
                 workspace,
+                // Git refuses --untracked together with submodule recursion, which a
+                // person's submodule.recurse setting turns on for grep.
                 &[
                     "grep",
+                    "--no-recurse-submodules",
                     "--untracked",
                     "-l",
                     "-z",
@@ -615,6 +618,26 @@ mod tests {
         assert_eq!(first.base.as_deref(), Some("value = 1\n"));
         assert_eq!(first.ours_label, "main");
         assert_eq!(first.theirs_label, "theirs");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn listing_works_when_git_recurses_into_submodules_by_default() {
+        let (root, workspace) = conflicted();
+        git(&workspace, &["config", "submodule.recurse", "true"]);
+        fs::write(
+            workspace.join("new.txt"),
+            "<<<<<<< ours\na\n=======\nb\n>>>>>>> theirs\n",
+        )
+        .unwrap();
+        let listing = list(&workspace, None).unwrap();
+        let mut paths: Vec<_> = listing
+            .files
+            .iter()
+            .map(|file| file.path.as_str())
+            .collect();
+        paths.sort_unstable();
+        assert_eq!(paths, ["app.txt", "new.txt"]);
         fs::remove_dir_all(root).unwrap();
     }
 
