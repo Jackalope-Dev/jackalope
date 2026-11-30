@@ -8,7 +8,7 @@ export const growthPages: MarketingPage[] = [
     kind: 'Roadmap',
     title: 'Jackalope roadmap | What comes next',
     description:
-      'Follow plans for Jackalope desktop releases, coding-agent support, project tools, and remote work.',
+      'See what is built, in progress, up next and further out for Jackalope: desktop releases, coding-agent support, project tools and remote work.',
     headline: roadmapHeadline,
     lede: roadmapLede,
     image: 'tasks',
@@ -358,6 +358,8 @@ export const growthPost = {
   readingTime: '2 min read',
   description:
     'Tell us which agents and workflows matter to you, and bring other developers along.',
+  seoDescription:
+    'Tell us which coding agents, operating systems and workflows matter to you so we can plan what to build next, and share Jackalope with other developers.',
   sections: [
     {
       title: 'A workspace for the way you build.',

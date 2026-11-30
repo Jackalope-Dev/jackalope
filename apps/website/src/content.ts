@@ -161,6 +161,8 @@ export const posts: BlogPost[] = [
     readingTime: '3 min read',
     description:
       'Set up separate agent sign-ins, choose accounts for each project, and inspect task usage together in Jackalope.',
+    seoDescription:
+      'Set up separate work and personal sign-ins for Codex, Claude Code and other agents, pick an account per project, and inspect task usage in Jackalope.',
     sections: [
       {
         title: 'One workspace, deliberate account choices.',
@@ -221,6 +223,8 @@ export const posts: BlogPost[] = [
     readingTime: '3 min read',
     description:
       'Why we are building a calmer desktop home for your projects, coding agents, and the decisions that stay yours.',
+    seoDescription:
+      'Why we are building Jackalope: a calmer desktop home for your projects and coding agents, with isolated worktrees and a review where decisions stay yours.',
     sections: [
       {
         title: 'The task is bigger than the prompt.',
@@ -263,6 +267,8 @@ export const posts: BlogPost[] = [
     readingTime: '3 min read',
     description:
       'A practical walkthrough of the task workflow: choose the project, describe the outcome, then inspect what comes back.',
+    seoDescription:
+      'A walkthrough of the coding-agent task workflow: choose the project, describe the outcome, follow the run, then read the patch and checks before merging.',
     sections: [
       {
         title: '01. Start with the right project.',
@@ -324,13 +330,57 @@ if (duplicateSlug) throw new Error(`Two blog posts use the slug ${duplicateSlug.
 
 /**
  * Search titles and descriptions for guides whose bundled-help wording does not
- * name what people search for. The guide text itself stays in packages/knowledge.
+ * name what people search for, or is too short for a search snippet. The guide
+ * text itself stays in packages/knowledge.
  */
-const guideSearch: Record<string, { title: string; description: string }> = {
+const guideSearch: Record<string, { title?: string; description?: string }> = {
   'resolving-git-worktree-locks': {
-    title: 'Remove a stale Git index.lock file safely | Jackalope',
+    title: 'Git "index.lock: File exists" / lock file may be stale: fix',
     description:
       'Fix "Unable to create index.lock: File exists" and "the lock file may be stale": check no Git process is running, then remove only that lock. Commands inside.',
+  },
+  'fixing-cli-path-on-windows': {
+    title: 'Fix "CLI not found" on Windows for Codex & Claude Code',
+  },
+  'getting-started-in-the-beta': {
+    description:
+      'Install Jackalope on Windows, macOS or Linux, start without an account or connect a free one, find your way around, get updates and send feedback.',
+  },
+  'multi-account-and-agents': {
+    description:
+      'Set up Codex, Claude Code, Kimi Code and other agent CLIs in Jackalope, keep work and personal account profiles apart, and fix an expired sign-in.',
+  },
+  'mcp-and-browser-automation': {
+    description:
+      "Choose the MCP tools a coding-agent task gets, check which agents support each transport, and verify local pages with Jackalope's built-in browser.",
+  },
+  'recurring-schedules-and-automation': {
+    description:
+      'Run a coding-agent check on a schedule: pick daily, weekday, hourly or cron timing, a timezone and a missed-run policy, then inspect each saved result.',
+  },
+  'task-composer-and-effort-levels': {
+    description:
+      'Write your first coding-agent task in Jackalope: describe the outcome, choose Quick, Balanced or Thorough effort, then review the diff and its evidence.',
+  },
+  'theme-editor-and-atmosphere': {
+    description:
+      "Customize Jackalope's look: preview themes, Single, Duo and Trio color harmonies and the Atmosphere slider, and learn what the companion's moods mean.",
+  },
+  'troubleshooting-and-diagnostics': {
+    description:
+      'Find why a coding-agent task stopped or failed: narrow it to setup, Git workspace, routing or execution, check saved history and prepare a support report.',
+  },
+  'connecting-custom-mcp-servers': {
+    description:
+      'Connect MCP servers to coding agents in Jackalope: add a local stdio command or a remote HTTP endpoint, choose the project and agent, and test a real call.',
+  },
+  'voice-to-text': {
+    description:
+      'Dictate into any Jackalope composer. Speech becomes text on your computer with a Whisper model you download once, and Jackalope does not save the audio.',
+  },
+  'task-routing-and-quotas': {
+    description:
+      'How Jackalope picks an eligible coding agent from reported capacity, hands automatic tasks to another agent when a quota runs out, and keeps pinned tasks.',
   },
 };
 
@@ -380,13 +430,13 @@ export const pages: SitePage[] = [
     path: '/privacy/',
     title: 'Privacy policy | Jackalope',
     description:
-      'How Jackalope handles website, account, desktop, feedback, and optional usage information.',
+      'How Jackalope handles information from website visits, accounts, the desktop app, connected providers, feedback and optional usage reports, and your choices.',
   },
   {
     path: '/terms/',
     title: 'Terms of service | Jackalope',
     description:
-      "Terms for Jackalope's website and hosted account service, with desktop open-source license information.",
+      "Terms for Jackalope's website and hosted account service: availability, access, the open-source desktop license, generated output, feedback and liability.",
   },
   {
     path: '/waitlist/',
@@ -419,7 +469,7 @@ export const pages: SitePage[] = [
   ...posts.map((post) => ({
     path: `/blog/${post.slug}/`,
     title: postTitle(post.seoTitle || post.title),
-    description: post.description,
+    description: post.seoDescription || post.description,
   })),
   ...knowledgeGuides.map((guide) => ({
     path: guidePath(guide.slug),
