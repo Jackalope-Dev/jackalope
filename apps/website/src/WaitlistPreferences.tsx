@@ -271,33 +271,32 @@ export function WaitlistPreferences({ token }: { token: string }) {
   );
 }
 
+const campaignKeys = ['source', 'medium', 'campaign'] as const;
+const campaignValue = /^[a-zA-Z0-9_.-]{1,80}$/;
+
+/**
+ * The campaign labels and page for a signup. The app also calls this on every page
+ * load: UTM labels arrive on the first URL of a visit, and the form is often
+ * submitted a page or two later, so they are kept for the tab's session.
+ */
 export function signupCampaign() {
   const params = new URLSearchParams(window.location.search);
-  const result: Record<string, string> = {};
-  for (const key of ['source', 'medium', 'campaign']) {
+  const labels: Partial<Record<(typeof campaignKeys)[number], string>> = {};
+  for (const key of campaignKeys) {
     const value = params.get(`utm_${key}`);
-    if (value && /^[a-zA-Z0-9_.-]{1,80}$/.test(value)) result[key] = value;
+    if (value && campaignValue.test(value)) labels[key] = value;
   }
-  const path = window.location.pathname;
-  const current = { ...result, landing: /^\/[a-zA-Z0-9/_-]{0,179}$/.test(path) ? path : '/' };
   try {
-    const saved = JSON.parse(sessionStorage.getItem('jackalope-signup-source') || 'null');
-    if (
-      !Object.keys(result).length &&
-      saved &&
-      typeof saved === 'object' &&
-      typeof saved.landing === 'string' &&
-      /^\/[a-zA-Z0-9/_-]{0,179}$/.test(saved.landing) &&
-      Object.entries(saved).every(
-        ([key, value]) =>
-          key === 'landing' ||
-          (['source', 'medium', 'campaign'].includes(key) &&
-            typeof value === 'string' &&
-            /^[a-zA-Z0-9_.-]{1,80}$/.test(value)),
-      )
-    )
-      return saved;
-    sessionStorage.setItem('jackalope-signup-source', JSON.stringify(current));
+    if (Object.keys(labels).length)
+      sessionStorage.setItem('jackalope-signup-source', JSON.stringify(labels));
+    else {
+      const saved = JSON.parse(sessionStorage.getItem('jackalope-signup-source') || 'null');
+      if (saved && typeof saved === 'object')
+        for (const key of campaignKeys)
+          if (typeof saved[key] === 'string' && campaignValue.test(saved[key]))
+            labels[key] = saved[key];
+    }
   } catch {}
-  return current;
+  const path = window.location.pathname;
+  return { ...labels, landing: /^\/[a-zA-Z0-9/_-]{0,179}$/.test(path) ? path : '/' };
 }
