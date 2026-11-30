@@ -141,6 +141,7 @@ fn persisted_interface_gate_blocks_dispatch_and_integration_until_agreed() {
     assert!(service
         .guarded_integration(&[run.id.clone()], |_| Ok(()))
         .unwrap_err()
+        .message
         .contains("Interface"));
     drop(service);
     let restored = Coordinator::new(repo.root.join("queue"), runtime.clone()).unwrap();

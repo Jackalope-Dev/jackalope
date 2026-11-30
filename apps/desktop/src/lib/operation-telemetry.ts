@@ -1,3 +1,4 @@
+import { errorCode } from '@jackalope/contracts/errors';
 import {
   type Metric,
   type Operation,
@@ -68,7 +69,8 @@ export async function observeOperation<T>(
   try {
     result = await run();
   } catch (error) {
-    report('failed', error);
+    // Native checks the person can act on (run checks, stop a preview) reject with this code.
+    report(errorCode(error) === 'blocked' ? 'blocked' : 'failed', error);
     throw error;
   }
   if (operation) report(outcome(operation, result));
