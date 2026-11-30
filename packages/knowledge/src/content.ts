@@ -1328,13 +1328,15 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     shortTitle: 'Resolve Git locks',
     description:
       'How to safely diagnose, remove and prevent stale Git index locks and orphaned worktrees left behind by an unexpected shutdown.',
-    readingTime: '2 min read',
+    readingTime: '4 min read',
     sections: [
       {
         id: 'what-are-git-locks',
         question: 'What causes "Unable to create .git/index.lock: File exists" errors?',
         paragraphs: [
           'Git uses lockfiles while updating repository data. A lock may mean an operation is still active; after an interrupted write, a stale file may remain. The exact error identifies which operation and path were blocked.',
+          'Older Git versions follow the path with "Another git process seems to be running in this repository, e.g. an editor opened by \'git commit\'. Please make sure all processes are terminated then try again. If it still fails, a git process may have crashed in this repository earlier: remove the file manually to continue."',
+          'Recent Git versions print a shorter message: "Another git process seems to be running in this repository, or the lock file may be stale". With the core.lockfilePid setting turned on, Git also records which process took the lock and can say "Lock was held by process N, which is no longer running; the lock file appears to be stale". Both wordings describe the same situation and have the same fix.',
           'An index.lock and a locked worktree registration are different. A registration can be deliberately locked to protect a checkout on a temporarily unavailable drive. The existence or age of a lock alone does not establish that it is safe to remove.',
         ],
       },
@@ -1348,6 +1350,35 @@ export const knowledgeGuides: KnowledgeGuide[] = [
         codeBox: {
           title: 'Locate the affected lock',
           code: 'git status --short\ngit worktree list\ngit rev-parse --git-path index.lock',
+        },
+      },
+      {
+        id: 'remove-stale-index-lock',
+        question: 'How do I remove a stale index.lock file?',
+        paragraphs: [
+          'First check that no Git process is still running. If one is, let it finish or close the tool that started it; the lock is doing its job. When nothing is running, delete that one file from the affected checkout and retry the command that was blocked.',
+          'Asking Git for the path matters in a linked worktree, where the lock sits under the main repository’s .git/worktrees folder, not in the worktree’s own directory.',
+          'On Windows, an "in use" or "access denied" error on deletion means a program still holds the file: usually an editor’s Git integration, a file indexer, or antivirus scanning the repository. Close that program and delete the file again; do not force it.',
+        ],
+        codeBox: {
+          title: 'Check for a running Git, then remove only this lock',
+          code: '# macOS and Linux\npgrep -fl git\nrm "$(git rev-parse --git-path index.lock)"\n\n# Windows PowerShell\nGet-Process git -ErrorAction SilentlyContinue\nRemove-Item (git rev-parse --git-path index.lock)',
+        },
+        callout: {
+          kind: 'important',
+          text: 'Remove a lock only when no Git process is running in that repository. Deleting the lock under a live commit, rebase or checkout can corrupt the index.',
+        },
+      },
+      {
+        id: 'locked-worktree',
+        question: 'How do I unlock a locked worktree?',
+        paragraphs: [
+          'A locked worktree is a separate case with its own command. git worktree lock marks a checkout so Git will not prune, move or delete it, which is useful for a worktree on a removable or network drive. git worktree list --porcelain shows "locked" and the reason, if one was given.',
+          'Run git worktree unlock with the worktree’s path to release it. Unlock only a worktree you no longer need protected. Removing a locked worktree with git worktree remove needs --force twice, which is a strong hint to check its contents first.',
+        ],
+        codeBox: {
+          title: 'Inspect and release a worktree lock',
+          code: 'git worktree list --porcelain\ngit worktree unlock ../search-keyboard',
         },
       },
       {

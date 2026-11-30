@@ -330,7 +330,7 @@ const guideSearch: Record<string, { title: string; description: string }> = {
   'resolving-git-worktree-locks': {
     title: 'Remove a stale Git index.lock file safely | Jackalope',
     description:
-      'Fix "Unable to create .git/index.lock: File exists": find the stale lock file, confirm no Git process still owns it, then remove only that file.',
+      'Fix "Unable to create index.lock: File exists" and "the lock file may be stale": check no Git process is running, then remove only that lock. Commands inside.',
   },
 };
 
