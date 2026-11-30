@@ -22,6 +22,7 @@ import { Newsletter, Signup, WaitlistButton } from './Signup';
 import { TourPage } from './TourPage';
 import { DEFAULT_WEBSITE_THEME, readWebsiteTheme, saveWebsiteTheme } from './theme';
 import { WaitlistPage } from './Waitlist';
+import { signupCampaign } from './WaitlistPreferences';
 import './knowledge.css';
 
 function DownloadButton({ compact = false }: { compact?: boolean }) {
@@ -94,6 +95,7 @@ const faqs = [
 export function App({ path = '/' }: { path?: string }) {
   useEffect(() => {
     waitlistReferral();
+    signupCampaign();
   }, []);
   const home = path === '/';
   const marketingPage = marketingPages.find((page) => page.path === path);

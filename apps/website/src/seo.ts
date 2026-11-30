@@ -272,11 +272,12 @@ export function pageHtml(
       })),
     });
   }
-  if (post?.faq && post.faq.length >= 2) {
+  const faq = post?.faq ?? marketingPage?.faqs;
+  if (faq && faq.length >= 2) {
     graph.push({
       '@type': 'FAQPage',
       '@id': `${url}#faq`,
-      mainEntity: post.faq.map((entry) => ({
+      mainEntity: faq.map((entry) => ({
         '@type': 'Question',
         name: entry.question,
         acceptedAnswer: { '@type': 'Answer', text: entry.answer },
@@ -404,7 +405,7 @@ function marketingPageText(page: MarketingPage, origin: string) {
         '## Official sources',
         ...comparison.sources.map((source) => `- [${source.label}](${source.href})`),
       ].join('\n\n')
-    : '';
+    : (page.faqs ?? []).map((faq) => `## ${faq.question}\n\n${faq.answer}`).join('\n\n');
   return `# ${page.headline}\n${origin}${page.path}\n\n${page.lede}\n\n${body}\n\n${details}`;
 }
 

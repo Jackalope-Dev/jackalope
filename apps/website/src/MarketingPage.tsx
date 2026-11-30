@@ -156,6 +156,22 @@ export function MarketingPage({ page, dark }: { page: MarketingPageContent; dark
               </section>
             ))
           )}
+          {page.faqs && (
+            <section id="questions">
+              <div className="acquisition-section-index">
+                {String(page.sections.length + 1).padStart(2, '0')}
+              </div>
+              <div className="acquisition-questions">
+                <h2>Common questions</h2>
+                {page.faqs.map((faq) => (
+                  <div key={faq.question}>
+                    <h3>{faq.question}</h3>
+                    <p>{faq.answer}</p>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
           {comparison && (
             <>
               {comparison.faqs.length > 0 && (
