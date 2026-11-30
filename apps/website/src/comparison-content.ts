@@ -225,25 +225,25 @@ const comparisons: Comparison[] = [
     ],
   },
   {
-    slug: 'superset',
+    slug: 'paradev',
     overview: {
       jackalope: 'Local tasks, dependencies, and one combined review.',
       competitor: 'Parallel agents across local and remote hosts.',
       shared: ['Agent choice', 'Git worktrees', 'Scheduled work'],
     },
-    name: 'Superset',
+    name: 'Paradev',
     published,
-    reviewed: '2026-09-17',
-    seoTitle: 'Jackalope vs Superset (2026): parallel coding agents',
+    reviewed: '2026-11-30',
+    seoTitle: 'Jackalope vs Paradev (formerly Superset): parallel agents',
     description:
-      'Both run coding agents in parallel Git worktrees. Compare task dependencies, recurring work, remote hosts, accounts and how each change reaches review.',
+      'Paradev, formerly Superset, and Jackalope both run coding agents in parallel Git worktrees. Compare platforms, dependencies, remote hosts and review.',
     lede: 'Both bring multiple coding agents into one workspace. The useful comparison is how you organize the work between the first prompt and the final integration.',
     signals: ['Agent choice', 'Worktree isolation', 'Recurring work', 'Review workflow'],
     sources: [
-      { label: 'Superset product overview', href: 'https://superset.sh/' },
-      { label: 'Superset documentation', href: 'https://docs.superset.sh/' },
-      { label: 'Superset automations', href: 'https://docs.superset.sh/automations' },
-      { label: 'Superset remote access', href: 'https://docs.superset.sh/remote-access' },
+      { label: 'Paradev product overview', href: 'https://paradev.com/' },
+      { label: 'Paradev documentation', href: 'https://docs.paradev.com/' },
+      { label: 'Paradev automations', href: 'https://docs.paradev.com/automations' },
+      { label: 'Paradev remote access', href: 'https://docs.paradev.com/remote-access' },
     ],
     rows: [
       {
@@ -269,18 +269,18 @@ const comparisons: Comparison[] = [
     ],
     sections: [
       {
-        title: 'Where Superset fits',
+        title: 'Where Paradev fits',
         paragraphs: [
-          'Superset presents an agent-independent workspace with parallel worktrees, recurring automation, remote hosts, and a built-in review flow. It lets developers retain their agent accounts and switch agents by task. Its documentation also describes a CLI, TypeScript SDK, and MCP server for controlling the workspace programmatically.',
+          'Paradev was called Superset until its rename; superset.sh now redirects to paradev.com. It presents an agent-independent workspace with parallel worktrees, recurring automation, remote hosts, and a built-in review flow. Its site offers macOS and Linux builds and says Windows is not yet available, and lists iOS and Android apps on its Pro plan. It lets developers retain their agent accounts and switch agents by task. Its documentation also describes a CLI, TypeScript SDK, and MCP server for controlling the workspace programmatically.',
         ],
         links: [
-          { label: "Read Superset's product overview", href: 'https://superset.sh/' },
+          { label: "Read Paradev's product overview", href: 'https://paradev.com/' },
           {
-            label: "Browse Superset's documentation",
-            href: 'https://docs.superset.sh/',
+            label: "Browse Paradev's documentation",
+            href: 'https://docs.paradev.com/',
           },
-          { label: 'Superset automations', href: 'https://docs.superset.sh/automations' },
-          { label: 'Superset remote access', href: 'https://docs.superset.sh/remote-access' },
+          { label: 'Paradev automations', href: 'https://docs.paradev.com/automations' },
+          { label: 'Paradev remote access', href: 'https://docs.paradev.com/remote-access' },
         ],
       },
       {
@@ -300,7 +300,7 @@ const comparisons: Comparison[] = [
       {
         title: 'Accounts, automation, and cost',
         paragraphs: [
-          "Superset requires a Pro or Enterprise plan to create, run, or resume automations. Its automation documentation distinguishes a created workspace from a successful agent outcome: run history records dispatch, while the workspace contains the resulting work. It also documents failed dispatch to offline hosts. Include both the scheduled run and the agent's actual result when evaluating recurring work.",
+          "Paradev requires a Pro or Enterprise plan to create, run, or resume automations. Its automation documentation distinguishes a created workspace from a successful agent outcome: run history records dispatch, while the workspace contains the resulting work. It also documents failed dispatch to offline hosts. Include both the scheduled run and the agent's actual result when evaluating recurring work.",
           'For either workspace, list the agents and accounts you actually need before choosing. In Jackalope, provider support differs by adapter, and a catalog entry does not by itself mean task execution is implemented. Use the compatibility page to check your required agent and tool flow.',
           'Jackalope uses your installed agents and provider access; model usage is not included. Its public price has not been announced. Separate workspace charges, model usage, and any remote compute when estimating cost. For unattended local tasks, include the practical requirement that the host and required services remain available.',
         ],
@@ -308,14 +308,19 @@ const comparisons: Comparison[] = [
       {
         title: 'Which workflow should you try?',
         paragraphs: [
-          'Our take: put Superset on your shortlist if remote hosts or scripting the workspace are central to how you work. Try Jackalope if your main problem is keeping task continuity and bringing dependent changes together for one deliberate review.',
+          'Our take: put Paradev on your shortlist if remote hosts or scripting the workspace are central to how you work. Try Jackalope if your main problem is keeping task continuity and bringing dependent changes together for one deliberate review.',
           'Try a small feature split into a backend change, a user interface change, and a verification task. Record how often you must repeat context, how a blocked task becomes visible, and what evidence survives a follow-up. Those observations are more useful than counting how many sessions you can open.',
         ],
       },
     ],
     faqs: [
       {
-        question: 'Is Jackalope a replacement for Superset?',
+        question: 'Is Paradev the same product as Superset?',
+        answer:
+          'Yes. Paradev is the new name of the coding-agent workspace previously called Superset; its old site and documentation addresses redirect to paradev.com. It is unrelated to Apache Superset, the data visualization project.',
+      },
+      {
+        question: 'Is Jackalope a replacement for Paradev?',
         answer:
           'It is an alternative workspace for supervising coding agents. Evaluate the task and review flow against your needs; Jackalope does not currently replace a remote-host requirement.',
       },
@@ -340,16 +345,16 @@ const comparisons: Comparison[] = [
     },
     name: 'Orca',
     published,
-    reviewed,
+    reviewed: '2026-11-30',
     description:
       'Jackalope vs Orca: compare agent workspaces, browser evidence, terminals, remote access, account workflows, and review of parallel changes.',
     lede: 'Orca and Jackalope both bring agent work and code review together. Choose by the way you navigate active work, capture evidence, and finish a change.',
     signals: ['Task continuity', 'Browser tools', 'Agent accounts', 'Code review'],
     sources: [
-      { label: 'Orca product overview', href: 'https://www.onorca.dev/' },
-      { label: 'What is Orca? Official documentation', href: 'https://www.onorca.dev/docs' },
-      { label: 'Orca Design Mode', href: 'https://www.onorca.dev/docs/browser/design-mode' },
-      { label: 'Orca mobile companion', href: 'https://www.onorca.dev/docs/mobile' },
+      { label: 'Orca product overview', href: 'https://orca.dev/' },
+      { label: 'What is Orca? Official documentation', href: 'https://orca.dev/docs' },
+      { label: 'Orca Design Mode', href: 'https://orca.dev/docs/browser/design-mode' },
+      { label: 'Orca mobile companion', href: 'https://orca.dev/docs/mobile' },
     ],
     rows: [
       {
@@ -380,10 +385,10 @@ const comparisons: Comparison[] = [
           'Orca combines agent terminals, Git worktrees, editing, browser tools, and diffs. Its product page describes Design Mode, inline diff comments sent to agents, GitHub and Linear integration, SSH worktrees, and mobile access. Its documentation positions remote compute on machines and cloud accounts you control.',
         ],
         links: [
-          { label: "Explore Orca's published features", href: 'https://www.onorca.dev/' },
-          { label: "Read Orca's workspace model", href: 'https://www.onorca.dev/docs' },
-          { label: 'Orca Design Mode', href: 'https://www.onorca.dev/docs/browser/design-mode' },
-          { label: 'Orca mobile companion', href: 'https://www.onorca.dev/docs/mobile' },
+          { label: "Explore Orca's published features", href: 'https://orca.dev/' },
+          { label: "Read Orca's workspace model", href: 'https://orca.dev/docs' },
+          { label: 'Orca Design Mode', href: 'https://orca.dev/docs/browser/design-mode' },
+          { label: 'Orca mobile companion', href: 'https://orca.dev/docs/mobile' },
         ],
       },
       {

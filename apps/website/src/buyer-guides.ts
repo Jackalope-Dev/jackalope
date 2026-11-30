@@ -410,7 +410,7 @@ export const buyerGuidePages: MarketingPage[] = [
         links: [
           { href: '/compare/orca/', label: 'Jackalope vs Orca' },
           { href: '/compare/emdash/', label: 'Jackalope vs Emdash' },
-          { href: '/compare/superset/', label: 'Jackalope vs Superset' },
+          { href: '/compare/paradev/', label: 'Jackalope vs Paradev' },
         ],
       },
       {
