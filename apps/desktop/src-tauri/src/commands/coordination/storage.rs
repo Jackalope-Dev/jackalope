@@ -25,6 +25,12 @@ impl From<Busy> for String {
     }
 }
 
+impl From<Busy> for crate::commands::integration::IntegrationError {
+    fn from(busy: Busy) -> Self {
+        Self::blocked(busy.0)
+    }
+}
+
 impl From<Busy> for ToolError {
     fn from(busy: Busy) -> Self {
         ToolError::status(StatusCode::CONFLICT, busy.0)

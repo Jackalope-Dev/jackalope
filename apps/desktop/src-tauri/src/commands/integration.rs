@@ -30,6 +30,52 @@ pub struct ExecutionGuard {
     _held: std::sync::MutexGuard<'static, ()>,
 }
 
+/// Why preparing or checking an integration stopped. `code` is `blocked` when a check the
+/// person can act on refused (checks to run, a preview to stop, a conversation to pause) and
+/// absent when Git, a file or a lock failed; operation reports count the two apart.
+#[derive(Debug, Serialize)]
+pub struct IntegrationError {
+    pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code: Option<&'static str>,
+}
+
+impl IntegrationError {
+    pub(in crate::commands) fn blocked(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            code: Some("blocked"),
+        }
+    }
+}
+
+impl std::fmt::Display for IntegrationError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl From<String> for IntegrationError {
+    fn from(message: String) -> Self {
+        Self {
+            message,
+            code: None,
+        }
+    }
+}
+
+impl From<&str> for IntegrationError {
+    fn from(message: &str) -> Self {
+        message.to_string().into()
+    }
+}
+
+impl From<IntegrationError> for String {
+    fn from(error: IntegrationError) -> Self {
+        error.message
+    }
+}
+
 pub fn execution_guard() -> Result<ExecutionGuard, String> {
     let held = INTEGRATION_LOCK.lock().map_err(|e| e.to_string())?;
     if super::release::installing() {
@@ -117,7 +163,10 @@ fn common_dir(path: &Path) -> Result<PathBuf, String> {
     )?)
 }
 
-pub(super) fn snapshot(run: &TaskRun, directory: &Path) -> Result<IntegrationSource, String> {
+pub(super) fn snapshot(
+    run: &TaskRun,
+    directory: &Path,
+) -> Result<IntegrationSource, IntegrationError> {
     let workspace = canonical(&run.workspace)?;
     let head = repo::git(&workspace, &["rev-parse", "HEAD"], Snapshot)?;
     let status = repo::git(
@@ -126,7 +175,9 @@ pub(super) fn snapshot(run: &TaskRun, directory: &Path) -> Result<IntegrationSou
         Snapshot,
     )?;
     if !repo::git(&workspace, &["ls-files", "--unmerged"], Snapshot)?.is_empty() {
-        return Err("Resolve the task worktree's existing merge conflicts first.".into());
+        return Err(IntegrationError::blocked(
+            "Resolve the task worktree's existing merge conflicts first.",
+        ));
     }
     let tree = repo::with_temp_index(
         &workspace,
@@ -146,9 +197,9 @@ pub(super) fn snapshot(run: &TaskRun, directory: &Path) -> Result<IntegrationSou
                 Snapshot,
             )?
     {
-        return Err(
-            "The task worktree changed while preparing review. Try again after it is idle.".into(),
-        );
+        return Err(IntegrationError::blocked(
+            "The task worktree changed while preparing review. Try again after it is idle.",
+        ));
     }
     Ok(IntegrationSource {
         branch: repo::git(
@@ -229,53 +280,58 @@ fn save(directory: &Path, plan: &IntegrationPlan) -> Result<(), String> {
     }
 }
 
-fn selected_runs(runs: &[TaskRun], ids: &[String]) -> Result<Vec<TaskRun>, String> {
+fn selected_runs(runs: &[TaskRun], ids: &[String]) -> Result<Vec<TaskRun>, IntegrationError> {
     if ids.is_empty() || ids.len() > 32 {
-        return Err("Choose between 1 and 32 completed tasks.".into());
+        return Err(IntegrationError::blocked(
+            "Choose between 1 and 32 completed tasks.",
+        ));
     }
     let mut selected = Vec::<TaskRun>::new();
     for id in ids {
         let run = runs
             .iter()
             .find(|run| &run.id == id)
-            .ok_or("A selected task no longer exists.")?;
+            .ok_or_else(|| IntegrationError::blocked("A selected task no longer exists."))?;
         if run.persistence_error.is_some() {
-            return Err(
-                "Save the task's latest history before preparing or applying integration.".into(),
-            );
+            return Err(IntegrationError::blocked(
+                "Save the task's latest history before preparing or applying integration.",
+            ));
         }
         if !run.status.is_done() {
-            return Err(
-                "Only completed tasks awaiting review or already reviewed can be integrated."
-                    .into(),
-            );
+            return Err(IntegrationError::blocked(
+                "Only completed tasks awaiting review or already reviewed can be integrated.",
+            ));
         }
-        super::verification::ensure_idle(&run.workspace)?;
-        super::verification::ensure_idle(&run.project_path)?;
+        super::verification::ensure_idle(&run.workspace).map_err(IntegrationError::blocked)?;
+        super::verification::ensure_idle(&run.project_path).map_err(IntegrationError::blocked)?;
         let workspace = canonical(&run.workspace)?;
         if workspace == canonical(&run.project_path)? {
-            return Err("Integration requires an isolated task worktree.".into());
+            return Err(IntegrationError::blocked(
+                "Integration requires an isolated task worktree.",
+            ));
         }
         // Its folder is the person's own checkout or worktree, so the changes are already
         // where they work; merging it would also offer to remove that folder.
         if run.continues.is_some() {
-            return Err(format!(
+            return Err(IntegrationError::blocked(format!(
                 "This work continued a conversation from outside Jackalope directly in {}. Commit its changes there.",
                 run.workspace
-            ));
+            )));
         }
         if selected
             .iter()
             .any(|other| canonical(&other.workspace).ok().as_ref() == Some(&workspace))
         {
-            return Err("Choose only the latest attempt from each task worktree.".into());
+            return Err(IntegrationError::blocked(
+                "Choose only the latest attempt from each task worktree.",
+            ));
         }
         if runs.iter().any(|other| {
             (other.task_id == run.task_id
                 || canonical(&other.workspace).ok().as_ref() == Some(&workspace))
                 && (other.status.is_live() || other.started_at > run.started_at)
         }) {
-            return Err("This task has a newer, active, or interrupted attempt. Review its latest completed attempt first.".into());
+            return Err(IntegrationError::blocked("This task has a newer, active, or interrupted attempt. Review its latest completed attempt first."));
         }
         selected.push(run.clone());
     }
@@ -285,7 +341,9 @@ fn selected_runs(runs: &[TaskRun], ids: &[String]) -> Result<Vec<TaskRun>, Strin
         if canonical(&run.project_path)? != project
             || common_dir(&canonical(&run.workspace)?)? != common
         {
-            return Err("Select tasks from one project and its registered Git worktrees.".into());
+            return Err(IntegrationError::blocked(
+                "Select tasks from one project and its registered Git worktrees.",
+            ));
         }
     }
     Ok(selected)
@@ -321,20 +379,21 @@ fn preview(path: &Path, base: &str, target: &str) -> Result<(Vec<String>, String
     Ok((files, clipped))
 }
 
-fn require_verification(run: &TaskRun, tree: &str) -> Result<(), String> {
-    super::previews::ensure_idle(&run.workspace)?;
-    super::previews::ensure_idle(&run.project_path)?;
-    run.contract.require_accepted(tree)?;
+fn require_verification(run: &TaskRun, tree: &str) -> Result<(), IntegrationError> {
+    super::previews::ensure_idle(&run.workspace).map_err(IntegrationError::blocked)?;
+    super::previews::ensure_idle(&run.project_path).map_err(IntegrationError::blocked)?;
+    run.contract
+        .require_accepted(tree)
+        .map_err(IntegrationError::blocked)?;
     if run
         .verify_command
         .as_ref()
         .is_some_and(|s| !s.trim().is_empty())
         || run.verification.is_some()
     {
-        let check = run
-            .verification
-            .as_ref()
-            .ok_or("Run project verification before preparing integration.")?;
+        let check = run.verification.as_ref().ok_or_else(|| {
+            IntegrationError::blocked("Run project verification before preparing integration.")
+        })?;
         if !check.result.success
             || check.tree.as_deref() != Some(tree)
             || run
@@ -343,7 +402,7 @@ fn require_verification(run: &TaskRun, tree: &str) -> Result<(), String> {
                 .filter(|s| !s.trim().is_empty())
                 .is_some_and(|saved| saved != &check.command)
         {
-            return Err("Project verification failed or the files changed after verification. Run checks again before integration.".into());
+            return Err(IntegrationError::blocked("Project verification failed or the files changed after verification. Run checks again before integration."));
         }
     }
     Ok(())
@@ -368,7 +427,11 @@ fn check_message(message: &str) -> Result<(), String> {
 }
 
 #[cfg(test)]
-fn prepare(directory: &Path, runs: &[TaskRun], ids: &[String]) -> Result<IntegrationPlan, String> {
+fn prepare(
+    directory: &Path,
+    runs: &[TaskRun],
+    ids: &[String],
+) -> Result<IntegrationPlan, IntegrationError> {
     prepare_with_message(directory, runs, ids, None)
 }
 
@@ -377,7 +440,7 @@ pub(in crate::commands) fn prepare_with_message(
     runs: &[TaskRun],
     ids: &[String],
     message: Option<&str>,
-) -> Result<IntegrationPlan, String> {
+) -> Result<IntegrationPlan, IntegrationError> {
     fs::create_dir_all(directory).map_err(|e| e.to_string())?;
     let mut selected = selected_runs(runs, ids)?;
     selected.sort_by_key(|run| run.dependency_snapshot.sources.len());
@@ -389,10 +452,9 @@ pub(in crate::commands) fn prepare_with_message(
             .iter()
             .any(|source| !ids.contains(&source.run_id))
         {
-            return Err(
-                "Select every predecessor with this feature for combined review and integration."
-                    .into(),
-            );
+            return Err(IntegrationError::blocked(
+                "Select every predecessor with this feature for combined review and integration.",
+            ));
         }
     }
     let project = canonical(&selected[0].project_path)?;
@@ -404,7 +466,9 @@ pub(in crate::commands) fn prepare_with_message(
         .iter()
         .any(|run| run.target_branch.as_deref().unwrap_or("master") != target_branch)
     {
-        return Err("Select tasks with the same target branch.".into());
+        return Err(IntegrationError::blocked(
+            "Select tasks with the same target branch.",
+        ));
     }
     super::tasks::resolve_target_branch(
         project.to_str().ok_or("Invalid project path")?,
@@ -436,7 +500,7 @@ pub(in crate::commands) fn prepare_with_message(
                 )
             }
         });
-    check_message(&message)?;
+    check_message(&message).map_err(IntegrationError::blocked)?;
     // Merging finishes the selected tasks. Their terminals that ran a command marked to stop
     // then are stopped here, before the source checks a running terminal would fail.
     super::work_terminal::stop_when_finished(selected.iter().map(|run| run.task_id.as_str()));
@@ -484,9 +548,9 @@ pub(in crate::commands) fn prepare_with_message(
                         .any(|s| s.run_id == run.id)
             })
         {
-            return Err(
-                "The target or selected sources changed. Start a fresh reconciliation.".into(),
-            );
+            return Err(IntegrationError::blocked(
+                "The target or selected sources changed. Start a fresh reconciliation.",
+            ));
         }
         for run in &selected {
             let source = snapshot(run, directory)?;
@@ -507,7 +571,9 @@ pub(in crate::commands) fn prepare_with_message(
                     Snapshot,
                 )?;
                 if output.status.code() != Some(1) {
-                    return Err("Resolve remaining conflict markers before integration.".into());
+                    return Err(IntegrationError::blocked(
+                        "Resolve remaining conflict markers before integration.",
+                    ));
                 }
                 preview_target = source.tree.clone();
             }
@@ -1104,7 +1170,7 @@ pub async fn integration_prepare(
     state: State<'_, TaskRuntime>,
     run_ids: Vec<String>,
     commit_message: Option<String>,
-) -> Result<IntegrationPlan, String> {
+) -> Result<IntegrationPlan, IntegrationError> {
     let runtime = state.inner().clone();
     let coordinator = coordinator.inner().clone();
     let sessions = sessions.inner().clone();
@@ -1122,14 +1188,16 @@ pub async fn integration_prepare(
                     .iter()
                     .any(|a| a.run_id == source.run_id && a.tree.as_ref() != Some(&source.tree))
                 {
-                    return Err("Files changed after the scope check. Prepare review again.".into());
+                    return Err(IntegrationError::blocked(
+                        "Files changed after the scope check. Prepare review again.",
+                    ));
                 }
             }
             Ok(plan)
         })
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|e| IntegrationError::from(e.to_string()))?
 }
 
 #[tauri::command]
@@ -1162,29 +1230,31 @@ pub async fn integration_apply(
             }
         }
         let ids = load(&directory, &plan_id)?.run_ids;
-        coordinator.guarded_integration(&ids, |audits| {
-            let runs = runtime.integration_runs()?;
-            let mut plan = load(&directory, &plan_id)?;
-            for source in &plan.sources {
-                if audits
-                    .iter()
-                    .any(|a| a.run_id == source.run_id && a.tree.as_ref() != Some(&source.tree))
-                {
-                    return Err(
-                        "Files changed since the scope review. Prepare review again.".into(),
-                    );
+        coordinator
+            .guarded_integration(&ids, |audits| {
+                let runs = runtime.integration_runs()?;
+                let mut plan = load(&directory, &plan_id)?;
+                for source in &plan.sources {
+                    if audits
+                        .iter()
+                        .any(|a| a.run_id == source.run_id && a.tree.as_ref() != Some(&source.tree))
+                    {
+                        return Err(IntegrationError::blocked(
+                            "Files changed since the scope review. Prepare review again.",
+                        ));
+                    }
                 }
-            }
-            if cleanup == Some(true) {
-                plan.cleanup_requested = true;
-                save(&directory, &plan)?;
-            }
-            let mut plan = apply(&directory, &runs, &plan_id)?;
-            if plan.cleanup_requested {
-                cleanup_sources(&directory, &runs, &mut plan)?;
-            }
-            Ok(plan)
-        })
+                if cleanup == Some(true) {
+                    plan.cleanup_requested = true;
+                    save(&directory, &plan)?;
+                }
+                let mut plan = apply(&directory, &runs, &plan_id)?;
+                if plan.cleanup_requested {
+                    cleanup_sources(&directory, &runs, &mut plan)?;
+                }
+                Ok(plan)
+            })
+            .map_err(String::from)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1474,6 +1544,7 @@ mod tests {
         selected.push(resolver.id.clone());
         assert!(prepare(&f.plans, &combined, &selected)
             .unwrap_err()
+            .message
             .contains("conflict markers"));
         fs::write(
             Path::new(&resolver.workspace).join("shared.txt"),
@@ -1556,6 +1627,7 @@ mod tests {
             &[child.id.clone()]
         )
         .unwrap_err()
+        .message
         .contains("every predecessor"));
         let runs = [parent.clone(), child.clone()];
         let plan = prepare(
@@ -1812,6 +1884,7 @@ mod tests {
         });
         assert!(prepare(&fixture.plans, &[run.clone()], &[run.id.clone()])
             .unwrap_err()
+            .message
             .contains("current evidence"));
         let tree = workspace_tree(&run, &fixture.plans).unwrap();
         run.contract.requirements[0].receipt = Some(OutcomeReceipt {
@@ -1826,6 +1899,7 @@ mod tests {
         assert!(apply(&fixture.plans, &[run.clone()], &plan.id).is_err());
         assert!(prepare(&fixture.plans, &[run.clone()], &[run.id.clone()])
             .unwrap_err()
+            .message
             .contains("current evidence"));
         assert!(!fixture.project.join("feature.txt").exists());
     }
@@ -1835,9 +1909,10 @@ mod tests {
         let fixture = Fixture::new();
         let mut run = fixture.run(1, "first.txt", "first\n");
         run.verify_command = Some("test".into());
-        assert!(prepare(&fixture.plans, &[run.clone()], &[run.id.clone()])
-            .unwrap_err()
-            .contains("Run project verification"));
+        let refused = prepare(&fixture.plans, &[run.clone()], &[run.id.clone()]).unwrap_err();
+        assert!(refused.message.contains("Run project verification"));
+        // Operation reports count a check the person can act on apart from a failure.
+        assert_eq!(refused.code, Some("blocked"));
         let tree = workspace_tree(&run, &fixture.plans).unwrap();
         run.verification = Some(super::super::verification::Verification {
             command: "test".into(),
@@ -1864,6 +1939,7 @@ mod tests {
         .unwrap();
         assert!(prepare(&fixture.plans, &[run.clone()], &[run.id.clone()])
             .unwrap_err()
+            .message
             .contains("files changed"));
     }
 
@@ -2064,6 +2140,7 @@ mod tests {
         let ids = vec![original.id.clone()];
         assert!(prepare(&fixture.plans, &[original, continuation], &ids)
             .unwrap_err()
+            .message
             .contains("newer, active, or interrupted"));
     }
 
@@ -2077,6 +2154,7 @@ mod tests {
         run.persistence_error = Some("Storage unavailable".into());
         assert!(prepare(&fixture.plans, &[run.clone()], &ids)
             .unwrap_err()
+            .message
             .contains("latest history"));
         assert!(apply(&fixture.plans, &[run], &plan.id)
             .unwrap_err()

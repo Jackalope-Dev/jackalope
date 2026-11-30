@@ -189,6 +189,7 @@ fn queued_intent_blocks_merge_and_competing_manual_continuations() {
         assert!(service
             .validate_integration_locked(&inner.ledger, &runs, &["source-run".into()])
             .unwrap_err()
+            .message
             .contains("queued follow-ups"));
     }
     service.followup_action(&id, "cancel").unwrap();

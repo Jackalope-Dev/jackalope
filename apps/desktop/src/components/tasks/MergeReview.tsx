@@ -11,9 +11,10 @@ import {
 import { ArrowRight, Check, GitMerge, GitPullRequest, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { isTauriEnvironment } from '../../lib/native/env';
+import { invokeNative } from '../../lib/native/transport';
 import type { IntegrationPlan, QueueItem } from '../../lib/queue';
 import { applyIntegration, integrationPlans, prepareIntegration } from '../../lib/queue';
-import type { TaskRun } from '../../lib/run-types';
+import type { TaskRun, Verification } from '../../lib/run-types';
 import { runTitle } from '../../lib/task-title';
 import { mergeDestination } from '../../lib/task-workflow';
 import { useExecutionStore } from '../../stores/executionStore';
@@ -26,6 +27,19 @@ import { describeError } from '@jackalope/contracts/errors';
 import { isDone } from '@jackalope/contracts/runs';
 import { commitCount } from '../../lib/commit-split';
 import { ActionError } from '../ui/ActionError';
+
+/**
+ * Whether merging would be refused until the run's project checks pass: native integration
+ * requires a passing check for the saved command. It also compares the checked files, which
+ * only the native side can see, so a run this passes can still be refused as stale.
+ */
+function needsChecks(run: TaskRun) {
+  const command = run.verifyCommand?.trim();
+  const check = run.verification;
+  if (!command && !check) return false;
+  return !check?.result.success || (!!command && command !== check.command);
+}
+
 export function MergeReview({
   project,
   runs,
@@ -65,6 +79,7 @@ export function MergeReview({
   const [applying, setApplying] = useState(false);
   const [cleanup, setCleanup] = useState(true);
   const [splitting, setSplitting] = useState(false);
+  const [checking, setChecking] = useState(false);
   const preparedSelection = useRef('');
   const normalizePath = (path: string) =>
     path.replaceAll('\\', '/').replace(/\/+$/, '').toLowerCase();
@@ -83,6 +98,8 @@ export function MergeReview({
   const chosen =
     managedTitle && onlyRunIds ? candidateIds : selected.filter((id) => candidateIds.includes(id));
   const completeSelection = !managedTitle || !onlyRunIds || chosen.length === onlyRunIds.length;
+  const unchecked = candidates.filter((run) => chosen.includes(run.id) && needsChecks(run));
+  const checkCommand = (run: TaskRun) => run.verifyCommand?.trim() || run.verification?.command;
   const destination = mergeDestination(candidates[0] ?? { targetBranch: null }, project);
   const candidateKey = candidateIds.join();
   const reviewedSelection = candidates.map((run) => `${run.id}:${run.status}`).join();
@@ -139,6 +156,18 @@ export function MergeReview({
       setBusy(false);
     }
   };
+  const runChecks = async (run: TaskRun) => {
+    setChecking(true);
+    setError('');
+    try {
+      await invokeNative<Verification>('task_verify', { id: run.id, command: checkCommand(run) });
+    } catch (cause) {
+      setError(describeError(cause));
+    } finally {
+      await useExecutionStore.getState().refresh();
+      setChecking(false);
+    }
+  };
   const apply = async () => {
     if (!plan) return;
     setBusy(true);
@@ -162,6 +191,7 @@ export function MergeReview({
       !managedTitle ||
       !completeSelection ||
       !candidateKey ||
+      unchecked.length > 0 ||
       preparedSelection.current === reviewedSelection
     )
       return;
@@ -194,7 +224,7 @@ export function MergeReview({
             candidates.length > 0 && (
               <Button
                 variant="ghost"
-                disabled={busy || !completeSelection}
+                disabled={busy || checking || !completeSelection || unchecked.length > 0}
                 onClick={() => void prepare()}
                 loading={busy && !applying}
                 loadingLabel="Preparing…"
@@ -276,7 +306,9 @@ export function MergeReview({
               </label>
               <Button
                 className="mt-5"
-                disabled={busy || !chosen.length || !completeSelection}
+                disabled={
+                  busy || checking || !chosen.length || !completeSelection || unchecked.length > 0
+                }
                 onClick={() => void prepare()}
                 loading={busy}
                 loadingLabel="Preparing…"
@@ -296,6 +328,35 @@ export function MergeReview({
             : 'Finished tasks arrive here with their results and changes.'}
         </p>
       ) : null}
+      {!plan && unchecked.length > 0 && (
+        <InlineNotice
+          tone="warning"
+          action={
+            unchecked.length === 1 &&
+            !unchecked[0].finishing &&
+            checkCommand(unchecked[0]) && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy || checking}
+                loading={checking}
+                loadingLabel="Checking…"
+                onClick={() => void runChecks(unchecked[0])}
+              >
+                {unchecked[0].verification ? 'Run again' : 'Run checks'}
+              </Button>
+            )
+          }
+        >
+          {unchecked.every((run) => run.finishing)
+            ? 'Project checks are running. Merge when they pass.'
+            : unchecked.length > 1
+              ? `Run project checks for ${unchecked.map((run) => titleFor(run.id)).join(', ')} before merging.`
+              : unchecked[0].verification && !unchecked[0].verification.result.success
+                ? 'Project checks failed for this result. Fix them before merging.'
+                : 'Run project checks before merging.'}
+        </InlineNotice>
+      )}
       <ActionError error={error} />
       {managedTitle && !plan && busy && (
         <p className="task-muted" role="status">
