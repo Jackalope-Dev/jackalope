@@ -74,7 +74,9 @@ export async function syncNewsletter(env: Env, request = fetch, now = Date.now()
             duplicateStrategy: 'merge',
             // The single-use email link confirms this specific newsletter request.
             optInMode: 'confirmed',
-            enrollInSequences: false,
+            // Sequences that start when a contact is added run once, for a member joining
+            // the audience. A later refresh of a member already there must not start them.
+            enrollInSequences: member.sequenzy_state === null,
           });
           const subscriber = result.subscriber as { tags?: unknown } | undefined;
           if (
