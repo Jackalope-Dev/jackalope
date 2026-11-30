@@ -630,7 +630,8 @@ it('requires confirmation of newsletter consent before provider sync and preserv
     lists: ['fixturelist12345678901234'],
     duplicateStrategy: 'merge',
     optInMode: 'confirmed',
-    enrollInSequences: false,
+    // Joining the audience is what starts the onboarding sequence.
+    enrollInSequences: true,
   });
   expect(bodies[0].tags).toContain('signup-website-popup');
   expect(bodies[0].tags).toContain('jackalope-waitlist');
@@ -664,7 +665,7 @@ it('reconciles the audience only when a member actually changes', async () => {
     const body = JSON.parse(String(init?.body));
     bodies.push(body);
     if (request.method === 'POST') {
-      expect(body).toMatchObject({ duplicateStrategy: 'merge', enrollInSequences: false });
+      expect(body).toMatchObject({ duplicateStrategy: 'merge' });
       tags = [...new Set([...tags, ...body.tags])];
     } else {
       expect(request.method).toBe('PATCH');
@@ -685,6 +686,7 @@ it('reconciles the audience only when a member actually changes', async () => {
   await syncNewsletter(bindings, send, at(1));
   expect(bodies).toHaveLength(2);
   expect(bodies[0].tags).toContain('jackalope-waitlist');
+  expect(bodies[0].enrollInSequences).toBe(true);
   expect(tags).toContain('operator-tag');
   expect(status).toBe('unsubscribed');
 
@@ -698,6 +700,8 @@ it('reconciles the audience only when a member actually changes', async () => {
     .run();
   await syncNewsletter(bindings, send, at(15));
   expect(bodies).toHaveLength(4);
+  // A member already in the audience is refreshed without starting sequences again.
+  expect(bodies[2].enrollInSequences).toBe(false);
   expect(tags).toContain('jackalope-early-access');
   expect(tags).not.toContain('jackalope-waitlist');
   expect(tags).toContain('operator-tag');
