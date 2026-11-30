@@ -1271,7 +1271,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
   {
     slug: 'fixing-cli-path-on-windows',
     category: 'troubleshooting',
-    title: 'Fix "CLI not found" on Windows',
+    title: 'Fix "CLI not found" on Windows for Codex & Claude Code',
     shortTitle: 'Fix CLI discovery',
     description:
       'Fix Windows CLI detection for Codex, Claude Code, Grok, OpenCode, Kimi Code, and Antigravity with PATH checks and restart steps.',
@@ -1324,7 +1324,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
   {
     slug: 'resolving-git-worktree-locks',
     category: 'troubleshooting',
-    title: 'Resolve a Git lock without losing work',
+    title: 'Fix Git "index.lock: File exists" and stale lock files',
     shortTitle: 'Resolve Git locks',
     description:
       'How to safely diagnose, remove and prevent stale Git index locks and orphaned worktrees left behind by an unexpected shutdown.',
@@ -1357,16 +1357,29 @@ export const knowledgeGuides: KnowledgeGuide[] = [
         question: 'How do I remove a stale index.lock file?',
         paragraphs: [
           'First check that no Git process is still running. If one is, let it finish or close the tool that started it; the lock is doing its job. When nothing is running, delete that one file from the affected checkout and retry the command that was blocked.',
-          'Asking Git for the path matters in a linked worktree, where the lock sits under the main repository’s .git/worktrees folder, not in the worktree’s own directory.',
-          'On Windows, an "in use" or "access denied" error on deletion means a program still holds the file: usually an editor’s Git integration, a file indexer, or antivirus scanning the repository. Close that program and delete the file again; do not force it.',
+          'Asking Git for the path matters in a linked worktree, where the lock sits under the main repository’s .git/worktrees folder, not in the worktree’s own directory. On Windows, use the PowerShell steps below.',
         ],
         codeBox: {
           title: 'Check for a running Git, then remove only this lock',
-          code: '# macOS and Linux\npgrep -fl git\nrm "$(git rev-parse --git-path index.lock)"\n\n# Windows PowerShell\nGet-Process git -ErrorAction SilentlyContinue\nRemove-Item (git rev-parse --git-path index.lock)',
+          code: '# macOS and Linux\npgrep -fl git\nrm "$(git rev-parse --git-path index.lock)"',
         },
         callout: {
           kind: 'important',
           text: 'Remove a lock only when no Git process is running in that repository. Deleting the lock under a live commit, rebase or checkout can corrupt the index.',
+        },
+      },
+      {
+        id: 'windows-powershell',
+        question: 'How do I force-remove a stale index.lock in Windows PowerShell?',
+        paragraphs: [
+          'First confirm that no Git process is running. Get-Process git lists every running git.exe; when it prints nothing, no Git command holds the lock. If something is listed, let it finish or close the editor or tool that started it, then check again.',
+          'Then delete that one file with Remove-Item -Force, run from the top of the repository. In the main checkout the lock is .git\\index.lock. A linked worktree keeps its lock in the main repository at .git\\worktrees\\<name>\\index.lock, where <name> is the worktree’s folder under .git\\worktrees. Inside the worktree, git rev-parse --git-path index.lock prints the exact path.',
+          '-Force lets PowerShell delete the file when it is hidden or read-only. It cannot delete a file another program has open: "being used by another process" or "access denied" means an editor’s Git integration, a file indexer or antivirus still holds it. Close that program and try again.',
+          'A locked worktree is a different lock. If git worktree list shows the checkout as locked, release it with git worktree unlock and its path. If the worktree folder itself was deleted, git worktree prune clears the leftover registration. Prune does not remove an index.lock, and it skips locked worktrees.',
+        ],
+        codeBox: {
+          title: 'Windows PowerShell: confirm, then remove only this lock',
+          code: '# 1. Should print nothing\nGet-Process git -ErrorAction SilentlyContinue\n\n# 2. Main checkout\nRemove-Item -Force .git\\index.lock\n\n# Or a linked worktree, from the main repository\nRemove-Item -Force .git\\worktrees\\<name>\\index.lock\n\n# Or let Git print the path from inside the checkout\nRemove-Item -Force (git rev-parse --git-path index.lock)\n\n# Worktree registrations: unlock one, or prune deleted folders\ngit worktree unlock ..\\search-keyboard\ngit worktree prune --dry-run --verbose\ngit worktree prune',
         },
       },
       {

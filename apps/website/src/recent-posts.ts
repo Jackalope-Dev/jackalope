@@ -298,6 +298,8 @@ export const recentPosts: BlogPost[] = [
     readingTime: '3 min read',
     description:
       'Keeping the whole request in view, passing on checked work, and bringing related changes back for one considered review.',
+    seoDescription:
+      'How Jackalope keeps the whole request in view across parallel coding-agent tasks, passes checked work to the next task, and brings it back for one review.',
     cover: { kind: 'parallel', tone: 'mint', label: 'From one task to the next' },
     sections: [
       {

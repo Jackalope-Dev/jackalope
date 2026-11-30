@@ -258,7 +258,7 @@ export const marketingPages: MarketingPage[] = [
         links: [
           {
             href: '/knowledge/resolving-git-worktree-locks/',
-            label: 'Diagnose worktree locks',
+            label: 'Fix "index.lock: File exists" and worktree locks',
           },
         ],
       },
@@ -976,6 +976,10 @@ export const marketingPages: MarketingPage[] = [
           {
             href: 'https://learn.chatgpt.com/docs/environments/git-worktrees',
             label: 'OpenAI: worktrees and handoff',
+          },
+          {
+            href: '/knowledge/resolving-git-worktree-locks/',
+            label: 'Fix a stale "index.lock: File exists" error',
           },
         ],
       },

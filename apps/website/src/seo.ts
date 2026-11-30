@@ -115,8 +115,11 @@ export function pageHtml(
       '@type': 'Organization',
       '@id': `${origin}/#organization`,
       name: 'Jackalope',
+      // "Jackalope" alone also names the folklore animal; these tie the brand to the product.
+      alternateName: 'Jackalope AI',
       url: `${origin}/`,
-      description: pages[0].description,
+      description:
+        'Jackalope makes a desktop app for AI coding agents: run Codex, Claude Code, Gemini CLI and more in parallel, each in its own Git worktree, and review every change.',
       logo: { '@type': 'ImageObject', url: `${origin}/icon-256.png`, width: 256, height: 256 },
       sameAs: [
         GITHUB_URL,
@@ -213,6 +216,7 @@ export function pageHtml(
       '@type': 'SoftwareApplication',
       '@id': `${origin}/#application`,
       name: 'Jackalope',
+      alternateName: 'Jackalope AI',
       url: `${origin}/`,
       applicationCategory: 'DeveloperApplication',
       // macOS and Linux always have public release builds; Windows is listed once configured.

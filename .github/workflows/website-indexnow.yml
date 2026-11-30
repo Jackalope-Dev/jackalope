@@ -1,0 +1,87 @@
+name: Website IndexNow
+# Tells IndexNow (Bing, Yandex and others) about website pages a master deploy added
+# or changed. Workers Builds deploys the website on every master push; this waits for
+# that deploy's check, hashes the live sitemap pages and submits only those whose hash
+# differs from the last accepted submission (apps/website/scripts/indexnow.mjs).
+#
+# The hashes live in the Actions cache and are saved only after IndexNow accepts a
+# submission. Without them (the first run, or after a week without deploys evicts the
+# cache), a snapshot taken before the deploy went live is the baseline; when the
+# deploy finished first, the run records a baseline and submits nothing.
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+permissions:
+  contents: read
+  checks: read
+# One run at a time, never cancelled: a run that has not started is replaced by the
+# newest push, whose comparison with the saved hashes covers the skipped commits.
+concurrency:
+  group: website-indexnow
+  cancel-in-progress: false
+jobs:
+  submit:
+    if: github.repository == 'Jackalope-Dev/jackalope' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      ORIGIN: https://jackalope.dev
+      DEPLOY_CHECK: 'Workers Builds: jackalope-website'
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: '.node-version'
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        id: state
+        with:
+          path: .indexnow/state.json
+          key: indexnow-state-${{ github.run_id }}
+          restore-keys: indexnow-state-
+      - name: Snapshot the live pages before the deploy
+        if: steps.state.outputs.cache-matched-key == ''
+        run: |
+          deployed() {
+            gh api --method GET "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs" \
+              -f check_name="$DEPLOY_CHECK" --jq '[.check_runs[] | select(.status == "completed")] | length > 0'
+          }
+          mkdir -p .indexnow
+          if [ "$(deployed)" = true ]; then
+            echo "The deploy already finished; this run records a baseline only."
+            exit 0
+          fi
+          node apps/website/scripts/indexnow.mjs snapshot "$ORIGIN" .indexnow/baseline.json
+          if [ "$(deployed)" = true ]; then
+            echo "The deploy finished during the snapshot; discarding it."
+            rm .indexnow/baseline.json
+          fi
+      - name: Wait for the website deploy
+        id: deploy
+        run: |
+          for _ in $(seq 1 60); do
+            conclusion=$(gh api --method GET "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs" \
+              -f check_name="$DEPLOY_CHECK" --jq '[.check_runs[] | select(.status == "completed")][0].conclusion // empty' || true)
+            if [ -n "$conclusion" ]; then
+              echo "$DEPLOY_CHECK: $conclusion"
+              echo "deployed=$([ "$conclusion" = success ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "::error::$DEPLOY_CHECK did not finish within 30 minutes."
+          exit 1
+      - name: Submit new and changed pages
+        if: steps.deploy.outputs.deployed == 'true'
+        run: |
+          mkdir -p .indexnow
+          sleep 30
+          node apps/website/scripts/indexnow.mjs submit "$ORIGIN" .indexnow/state.json .indexnow/baseline.json
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        if: steps.deploy.outputs.deployed == 'true'
+        with:
+          path: .indexnow/state.json
+          key: indexnow-state-${{ github.run_id }}-${{ github.run_attempt }}
