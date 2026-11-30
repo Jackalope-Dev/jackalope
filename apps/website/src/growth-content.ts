@@ -38,7 +38,7 @@ export const growthPages: MarketingPage[] = [
     kind: 'Workspace comparison',
     title: 'Compare coding-agent workspaces | Jackalope',
     description:
-      'Compare Jackalope with Codex app, Cursor, Superset, Orca, and other coding-agent workspaces by agent choice, execution, and review.',
+      'Compare Jackalope with Codex app, Cursor, Paradev, Orca, and other coding-agent workspaces by agent choice, execution, and review.',
     headline: 'Your agents are a choice. So is your workspace.',
     lede: "Choose a workspace around the way you brief agents, follow parallel work, and review changes. Here's how Jackalope fits.",
     image: 'review',
@@ -71,7 +71,7 @@ export const growthPages: MarketingPage[] = [
             ],
             [
               'Remote machines and scheduled work',
-              'Superset, Codius, Emdash',
+              'Paradev, Codius, Emdash',
               'Where the task runs, whether it survives disconnects, and how you recover a result.',
             ],
             [
@@ -110,8 +110,8 @@ export const growthPages: MarketingPage[] = [
           { href: '/compare/codex-app/', label: 'Jackalope vs Codex app' },
           { href: '/compare/cursor/', label: 'Jackalope vs Cursor' },
           {
-            href: '/compare/superset/',
-            label: 'Jackalope vs Superset',
+            href: '/compare/paradev/',
+            label: 'Jackalope vs Paradev',
           },
           {
             href: '/compare/orca/',
