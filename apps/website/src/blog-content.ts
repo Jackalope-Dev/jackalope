@@ -443,6 +443,14 @@ export const practicalPosts: BlogPost[] = [
         label: 'Coordinate Claude Code and Codex',
         href: '/guides/run-codex-and-claude-code-in-parallel/',
       },
+      {
+        label: 'Undo AI code changes: a Git checklist',
+        href: '/blog/undo-ai-code-changes-checklist/',
+      },
+      {
+        label: 'Score models on a real bug fix',
+        href: '/blog/coding-agent-model-evaluation-bug-fix-scorecard/',
+      },
     ],
   },
   {

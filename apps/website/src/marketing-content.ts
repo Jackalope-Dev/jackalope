@@ -112,6 +112,10 @@ export const marketingPages: MarketingPage[] = [
         label: 'Run Codex and Claude Code together',
       },
       { href: '/blog/review-ai-generated-code-checklist/', label: 'Review agent-generated code' },
+      {
+        href: '/blog/run-ai-coding-agents-in-parallel/',
+        label: 'How to run AI coding agents in parallel',
+      },
     ],
   },
   {
@@ -262,6 +266,10 @@ export const marketingPages: MarketingPage[] = [
         href: '/blog/review-ai-generated-code-checklist/',
         label: 'A practical AI code review checklist',
       },
+      {
+        href: '/blog/coding-agent-sandboxing/',
+        label: 'Sandbox coding agents with testable boundaries',
+      },
     ],
   },
   {
@@ -403,6 +411,14 @@ export const marketingPages: MarketingPage[] = [
       {
         href: '/guides/run-codex-and-claude-code-in-parallel/',
         label: 'Run Codex and Claude Code in parallel',
+      },
+      {
+        href: '/blog/coding-agent-subscription-vs-api/',
+        label: 'Subscription or API access: a decision table',
+      },
+      {
+        href: '/blog/open-source-coding-agents-cost-control/',
+        label: 'Open source coding agents compared',
       },
     ],
   },
