@@ -4,10 +4,11 @@ name: Website IndexNow
 # that deploy's check, hashes the live sitemap pages and submits only those whose hash
 # differs from the last accepted submission (apps/website/scripts/indexnow.mjs).
 #
-# The hashes live in the Actions cache and are saved only after IndexNow accepts a
-# submission. Without them (the first run, or after a week without deploys evicts the
-# cache), a snapshot taken before the deploy went live is the baseline; when the
-# deploy finished first, the run records a baseline and submits nothing.
+# The hashes live in the Actions cache, which saves them only when the job succeeds,
+# so a rejected submission is retried by the next deploy. Without them (the first
+# run, or after a week without deploys evicts the cache), a snapshot taken before the
+# deploy went live is the baseline; when the deploy finished first, the run records a
+# baseline and submits nothing.
 on:
   push:
     branches: [master]
@@ -36,14 +37,14 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version-file: '.node-version'
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        id: state
+      # Restores the newest saved hashes and saves this run's after the job succeeds.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .indexnow/state.json
-          key: indexnow-state-${{ github.run_id }}
+          key: indexnow-state-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: indexnow-state-
       - name: Snapshot the live pages before the deploy
-        if: steps.state.outputs.cache-matched-key == ''
+        if: hashFiles('.indexnow/state.json') == ''
         run: |
           deployed() {
             gh api --method GET "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs" \
@@ -80,8 +81,3 @@ jobs:
           mkdir -p .indexnow
           sleep 30
           node apps/website/scripts/indexnow.mjs submit "$ORIGIN" .indexnow/state.json .indexnow/baseline.json
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        if: steps.deploy.outputs.deployed == 'true'
-        with:
-          path: .indexnow/state.json
-          key: indexnow-state-${{ github.run_id }}-${{ github.run_attempt }}
