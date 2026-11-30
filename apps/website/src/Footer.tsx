@@ -9,6 +9,7 @@ const groups: Array<{ title: string; links: Array<[string, string, ReactNode?]> 
     title: 'Product',
     links: [
       ['Download Jackalope', '/download/'],
+      ['Pricing', '/pricing/'],
       ['App tour', '/tour/'],
       ['Compare workflows', '/compare/'],
       ['Parallel agents', '/parallel-coding-agents/'],
@@ -23,6 +24,7 @@ const groups: Array<{ title: string; links: Array<[string, string, ReactNode?]> 
     links: [
       ['Knowledgebase', '/knowledge/'],
       ['Run agents together', '/guides/run-codex-and-claude-code-in-parallel/'],
+      ['Claude Code and Codex on Windows', '/guides/run-claude-code-and-codex-on-windows/'],
       ['Review AI-generated code', '/blog/review-ai-generated-code-checklist/'],
       ['AGENTS.md vs CLAUDE.md', '/blog/agents-md-claude-md-project-instructions/'],
       ['Field notes', '/blog/'],

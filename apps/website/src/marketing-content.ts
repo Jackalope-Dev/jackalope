@@ -1,3 +1,4 @@
+import { buyerGuidePages } from './buyer-guides.ts';
 import { comparisonPages } from './comparison-content.ts';
 import { growthPages } from './growth-content.ts';
 
@@ -31,12 +32,15 @@ export type MarketingPage = {
     links?: Array<{ href: string; label: string }>;
     table?: { columns: string[]; rows: string[][] };
   }>;
+  /** Questions shown at the end of the page and published as FAQPage structured data. */
+  faqs?: Array<{ question: string; answer: string }>;
   related: Array<{ href: string; label: string }>;
 };
 
 export const marketingPages: MarketingPage[] = [
   ...growthPages,
   ...comparisonPages,
+  ...buyerGuidePages,
   {
     path: '/parallel-coding-agents/',
     kind: 'Product guide',
@@ -121,11 +125,11 @@ export const marketingPages: MarketingPage[] = [
   {
     path: '/git-worktrees-for-ai-agents/',
     kind: 'Workflow guide',
-    title: 'Git worktrees for AI coding agents: setup to cleanup',
+    title: 'Git worktree tutorial for AI coding agents, with commands',
     description:
-      'Run AI coding agents in parallel with Git worktrees: commands to create each checkout, separate ports and data, review the combined patch, and clean up.',
-    headline: 'Give every coding-agent task its own Git worktree.',
-    lede: 'Worktrees let several coding agents work on one repository without sharing a working directory. This guide walks through the Git commands from setup to cleanup, then shows how Jackalope keeps each worktree connected to its task, history, and review.',
+      'A Git worktree tutorial for AI coding agents: what a working tree is, the commands to add one per task, review the combined patch, and remove it safely.',
+    headline: 'Git worktrees for AI coding agents: a tutorial with commands.',
+    lede: 'A Git worktree is a second working folder attached to the same repository, with its own branch. Give each coding agent its own worktree and several can work on one project without overwriting each other. This tutorial covers the commands from git worktree add to cleanup, then shows how Jackalope keeps each worktree connected to its task, history, and review.',
     image: 'review',
     signals: [
       'One task per checkout',
@@ -133,9 +137,31 @@ export const marketingPages: MarketingPage[] = [
       'Combined patch review',
       'Recoverable cleanup',
     ],
+    faqs: [
+      {
+        question: 'Do AI coding agents need a local repository or a working tree?',
+        answer:
+          'An agent that edits files on your computer needs a working tree: a folder of checked-out files it can read, change and test. It does not need its own clone. A linked worktree gives each agent a separate folder and branch while sharing one local repository. Cloud agents work the same way inside a checkout on a remote machine.',
+      },
+      {
+        question: 'What is the difference between a Git worktree and a branch?',
+        answer:
+          'A branch is a line of commits. A worktree is a folder where one branch is checked out. Without worktrees you have one folder and switch branches inside it; with worktrees you have several folders, each on its own branch, at the same time.',
+      },
+      {
+        question: 'Does a Git worktree copy the whole repository?',
+        answer:
+          'No. Worktrees share one object database, so history is stored once. Each worktree does get its own copy of the checked-out files, and ignored files such as installed packages or .env files are not carried over, so install dependencies in each one.',
+      },
+      {
+        question: 'Can two worktrees check out the same branch?',
+        answer:
+          'Not by default. Git refuses to check out a branch that is already checked out in another worktree. Create one branch per worktree with git worktree add -b instead of overriding that safeguard.',
+      },
+    ],
     sections: [
       {
-        title: 'What a working tree is.',
+        title: 'What is a Git worktree?',
         paragraphs: [
           'A working tree is the folder of checked-out files you edit, as opposed to the history Git stores in the .git directory. A normal clone has one: the main working tree. The git worktree add command creates a linked working tree, a second folder attached to the same repository.',
           'Each working tree has its own checked-out branch, HEAD, and staging area, so editing or switching branches in one leaves the others untouched. They all share one history: a commit made in any of them is immediately visible from the rest, with no push or fetch between folders.',

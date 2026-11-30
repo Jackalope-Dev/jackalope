@@ -145,6 +145,14 @@ export const growthPages: MarketingPage[] = [
             href: '/compare/terminal-tabs/',
             label: 'Jackalope and terminal tabs',
           },
+          {
+            href: '/guides/conductor-alternatives/',
+            label: 'Conductor alternatives for Windows and Linux',
+          },
+          {
+            href: '/guides/cross-platform-coding-agent-orchestrators/',
+            label: 'Cross-platform agent orchestrators',
+          },
         ],
       },
       {
@@ -167,7 +175,7 @@ export const growthPages: MarketingPage[] = [
       {
         title: 'Separate availability from a roadmap.',
         paragraphs: [
-          "Signing up for Jackalope is free, and downloads are public for Windows, macOS and Linux. Its tour uses sample data, and public pricing has not been announced. Your installed agents and provider accounts supply model access. Check current downloads and plans on each alternative's own site before making a purchase or migration decision.",
+          "Signing up for Jackalope is free, and downloads are public for Windows, macOS and Linux. Its tour uses sample data, and [paid plans have not been announced](/pricing/). Your installed agents and provider accounts supply model access. Check current downloads and plans on each alternative's own site before making a purchase or migration decision.",
           'Treat workspace fees, model usage, and remote compute as separate costs. A documented feature is a reason to run a trial, not evidence that a particular account, repository, or deployment has passed one.',
         ],
         links: [
