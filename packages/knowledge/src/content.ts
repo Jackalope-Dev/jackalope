@@ -146,6 +146,8 @@ export interface KnowledgeGuide {
   shortTitle: string;
   description: string;
   readingTime: string;
+  /** Date (YYYY-MM-DD) of the guide's last substantive change, for the website sitemap. */
+  updated: string;
   sections: KnowledgeGuideSection[];
 }
 
@@ -158,6 +160,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'Install Jackalope, optionally connect a free account, find your way around and send feedback.',
     readingTime: '3 min read',
+    updated: '2026-12-02',
     sections: [
       {
         id: 'install',
@@ -223,6 +226,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'The sidebar keeps your projects and work in view. Inbox shows what needs you, Library keeps screenshots and files, and pins and folders keep work close.',
     readingTime: '3 min read',
+    updated: '2026-11-24',
     sections: [
       {
         id: 'which-mode',
@@ -310,6 +314,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'Dictate into any composer. Jackalope turns speech into text on your computer with a Whisper model you download once.',
     readingTime: '2 min read',
+    updated: '2026-11-20',
     sections: [
       {
         id: 'dictate',
@@ -367,6 +372,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'Save an agent with a role, instructions and the tools it may use, then talk to it, let it wake up on its own and work with other bots.',
     readingTime: '4 min read',
+    updated: '2026-10-30',
     sections: [
       {
         id: 'what-is-a-bot',
@@ -426,6 +432,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'Use the jackalope command to start and rejoin conversations from the current directory, and move a conversation between the app and your terminal.',
     readingTime: '3 min read',
+    updated: '2026-11-20',
     sections: [
       {
         id: 'start-terminal',
@@ -472,6 +479,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'Start a conversation, queue corrections, pause work, and review a saved result in Jackalope. Recover after a failed attempt or restart.',
     readingTime: '3 min read',
+    updated: '2026-11-24',
     sections: [
       {
         id: 'start-chat',
@@ -533,6 +541,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'Inspect changed files and checks, approve a task outcome, and merge into your target branch. Learn why a merge can be blocked and how to recover.',
     readingTime: '3 min read',
+    updated: '2026-11-24',
     sections: [
       {
         id: 'review-changes',
@@ -615,6 +624,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'Use your configured agent to find answers, personalize Jackalope and prepare work. Connect external agents to the same local tools.',
     readingTime: '4 min read',
+    updated: '2026-11-20',
     sections: [
       {
         id: 'open-helper',
@@ -706,6 +716,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'How Jackalope uses native Git worktrees to isolate parallel coding agents, prevent dirty checkout collisions, and enforce guarded fast-forward integration.',
     readingTime: '3 min read',
+    updated: '2026-11-20',
     sections: [
       {
         id: 'why-worktrees',
@@ -797,6 +808,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'Connect your Cloudflare account, create a project backed by an Artifacts repository or move an existing one, push branches, and share expiring review snapshots.',
     readingTime: '3 min read',
+    updated: '2026-11-20',
     sections: [
       {
         id: 'what-artifacts-is',
@@ -856,6 +868,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'Choose eligible agents using reported capacity, preserve work during quota handoff, and understand pinned tasks and limits.',
     readingTime: '3 min read',
+    updated: '2026-11-22',
     sections: [
       {
         id: 'lock-hierarchy',
@@ -935,6 +948,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'Set up supported agent CLIs, choose project accounts, and understand credential storage limits.',
     readingTime: '3 min read',
+    updated: '2026-11-20',
     sections: [
       {
         id: 'supported-adapters',
@@ -1022,6 +1036,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'Choose tools for a task, check agent compatibility, and inspect browser results with useful evidence.',
     readingTime: '3 min read',
+    updated: '2026-11-20',
     sections: [
       {
         id: 'central-broker',
@@ -1096,6 +1111,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'Grant a window, an app or your desktop for a task, see which platforms support which grants, and pause or cancel when you need your computer.',
     readingTime: '3 min read',
+    updated: '2026-11-24',
     sections: [
       {
         id: 'window-grants',
@@ -1194,6 +1210,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'Narrow a failure to setup, routing, execution, or recovery, then collect the right evidence for support.',
     readingTime: '2 min read',
+    updated: '2026-11-23',
     sections: [
       {
         id: 'missing-cli-path',
@@ -1287,6 +1304,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'Fix Windows CLI detection for Codex, Claude Code, Grok, OpenCode, Kimi Code, and Antigravity with PATH checks and restart steps.',
     readingTime: '2 min read',
+    updated: '2026-11-30',
     sections: [
       {
         id: 'root-cause',
@@ -1340,6 +1358,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'How to safely diagnose, remove and prevent stale Git index locks and orphaned worktrees left behind by an unexpected shutdown.',
     readingTime: '4 min read',
+    updated: '2026-11-30',
     sections: [
       {
         id: 'what-are-git-locks',
@@ -1444,6 +1463,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'Add local commands or remote HTTP endpoints, choose the project and agent, and verify a real tool request.',
     readingTime: '2 min read',
+    updated: '2026-11-20',
     sections: [
       {
         id: 'mcp-overview',
@@ -1518,6 +1538,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'Create a repeatable check, choose a timezone and missed-run policy, and inspect each scheduled result.',
     readingTime: '3 min read',
+    updated: '2026-11-20',
     sections: [
       {
         id: 'why-schedules',
@@ -1589,6 +1610,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'Describe outcomes, match project guidance, choose effort, and review changes with their saved evidence.',
     readingTime: '2 min read',
+    updated: '2026-11-25',
     sections: [
       {
         id: 'first-task',
@@ -1712,6 +1734,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'Preview colors, appearance, and atmosphere, keep a comfortable theme, and understand companion activity.',
     readingTime: '2 min read',
+    updated: '2026-11-20',
     sections: [
       {
         id: 'try-a-theme',

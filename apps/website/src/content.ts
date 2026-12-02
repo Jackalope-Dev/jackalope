@@ -431,6 +431,7 @@ export const pages: SitePage[] = [
   },
   {
     path: '/benchmarks/',
+    updated: '2026-11-25',
     title: 'Agent performance benchmarks & methodology | Jackalope',
     description:
       'Measured task performance through Jackalope and the native agent CLI, with token usage, independent checks, limitations, and reproducible methodology.',
@@ -460,12 +461,14 @@ export const pages: SitePage[] = [
   },
   {
     path: '/privacy/',
+    updated: '2026-11-25',
     title: 'Privacy policy | Jackalope',
     description:
       'How Jackalope handles information from website visits, accounts, the desktop app, connected providers, feedback and optional usage reports, and your choices.',
   },
   {
     path: '/terms/',
+    updated: '2026-11-20',
     title: 'Terms of service | Jackalope',
     description:
       "Terms for Jackalope's website and hosted account service: availability, access, the open-source desktop license, generated output, feedback and liability.",
@@ -507,6 +510,7 @@ export const pages: SitePage[] = [
     path: guidePath(guide.slug),
     title: guideSearch[guide.slug]?.title ?? `${guide.shortTitle} | Jackalope`,
     description: guideSearch[guide.slug]?.description ?? guide.description,
+    updated: guide.updated,
   })),
 ];
 
