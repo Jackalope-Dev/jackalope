@@ -14,6 +14,7 @@ export type MarketingPage = {
   /**
    * Editorial dates (YYYY-MM-DD) for pages without a comparison. They appear in the
    * byline, structured data and sitemap; change `updated` only for a substantive revision.
+   * A page without `published` uses `updated` for the sitemap only.
    */
   published?: string;
   updated?: string;
@@ -49,6 +50,7 @@ export const marketingPages: MarketingPage[] = [
   ...buyerGuidePages,
   {
     path: '/parallel-coding-agents/',
+    updated: '2026-11-29',
     kind: 'Product guide',
     title: 'Parallel coding agents with one review workflow | Jackalope',
     description:
@@ -308,6 +310,7 @@ export const marketingPages: MarketingPage[] = [
   },
   {
     path: '/agents/',
+    updated: '2026-11-29',
     kind: 'Agent compatibility',
     title: 'Supported AI coding agents | Jackalope',
     description:
@@ -458,6 +461,7 @@ export const marketingPages: MarketingPage[] = [
   },
   {
     path: '/agents/gemini-cli/',
+    updated: '2026-11-20',
     kind: 'Agent integration',
     title: 'Gemini CLI desktop workspace and GUI | Jackalope',
     description:
@@ -516,6 +520,7 @@ export const marketingPages: MarketingPage[] = [
   },
   {
     path: '/agents/codex/',
+    updated: '2026-11-20',
     kind: 'Agent integration',
     title: 'Run Codex in a desktop project workspace | Jackalope',
     description:
@@ -606,6 +611,7 @@ export const marketingPages: MarketingPage[] = [
   },
   {
     path: '/agents/claude-code/',
+    updated: '2026-11-22',
     kind: 'Agent integration',
     title: 'Claude Code GUI: run tasks in parallel worktrees | Jackalope',
     description:
@@ -691,6 +697,7 @@ export const marketingPages: MarketingPage[] = [
   },
   {
     path: '/agents/grok/',
+    updated: '2026-11-22',
     kind: 'Agent integration',
     title: 'Run Grok in isolated Git worktrees | Jackalope',
     description:
@@ -768,6 +775,7 @@ export const marketingPages: MarketingPage[] = [
   },
   {
     path: '/agents/opencode/',
+    updated: '2026-11-22',
     kind: 'Agent integration',
     title: 'Run OpenCode tasks in isolated Git worktrees | Jackalope',
     description:
@@ -850,6 +858,7 @@ export const marketingPages: MarketingPage[] = [
   },
   {
     path: '/agents/kimi-code/',
+    updated: '2026-11-22',
     kind: 'Agent integration',
     title: 'Use Kimi Code for project tasks | Jackalope',
     description:
@@ -1067,6 +1076,7 @@ export const marketingPages: MarketingPage[] = [
   },
   {
     path: '/features/project-context-for-coding-agents/',
+    updated: '2026-11-22',
     kind: 'Feature',
     title: 'Project context for AI coding agents | Jackalope',
     description:
@@ -1140,6 +1150,7 @@ export const marketingPages: MarketingPage[] = [
   },
   {
     path: '/features/recurring-coding-agent-tasks/',
+    updated: '2026-11-22',
     kind: 'Feature',
     title: 'Recurring coding-agent tasks & review history | Jackalope',
     description:

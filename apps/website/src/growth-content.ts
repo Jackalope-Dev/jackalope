@@ -5,6 +5,7 @@ import { roadmapHeadline, roadmapLede, roadmapStages } from './roadmap-content.t
 export const growthPages: MarketingPage[] = [
   {
     path: '/roadmap/',
+    updated: '2026-11-30',
     kind: 'Roadmap',
     title: 'Jackalope roadmap | What comes next',
     description:
@@ -38,8 +39,10 @@ export const growthPages: MarketingPage[] = [
     kind: 'Workspace comparison',
     title: 'Compare coding-agent workspaces | Jackalope',
     description:
-      'Compare Jackalope with Codex app, Cursor, Paradev, Orca, and other coding-agent workspaces by agent choice, execution, and review.',
+      'Compare Jackalope with Codex app, Cursor (now Grok Build), Paradev, Orca, and other coding-agent workspaces by agent choice, execution, and review.',
     headline: 'Your agents are a choice. So is your workspace.',
+    published: '2026-09-09',
+    updated: '2026-12-02',
     lede: "Choose a workspace around the way you brief agents, follow parallel work, and review changes. Here's how Jackalope fits.",
     image: 'review',
     signals: ['Your agent accounts', 'Project context', 'Parallel worktrees', 'Combined review'],
@@ -48,13 +51,13 @@ export const growthPages: MarketingPage[] = [
         title: 'Choose the requirement you cannot compromise on.',
         paragraphs: [
           'Start with where the code must run, who needs access, and which agents and accounts you already use. Then compare how a change reaches review. A remote host, a shared human conversation, and a local plan of dependent agent tasks solve different problems.',
-          'The table below is an editorial starting point based on official product documentation reviewed September 9, 2026. It is not a performance ranking or a claim that other products lack unlisted features. Open a detailed comparison for the relevant sources and tradeoffs.',
+          'The table below is an editorial starting point based on official product documentation, last updated December 2, 2026. It is not a performance ranking or a claim that other products lack unlisted features. Open a detailed comparison for the relevant sources, the date they were reviewed and the tradeoffs.',
         ],
       },
       {
         title: 'Match the workspace to the requirement.',
         paragraphs: [
-          "Use this to narrow a trial to the workflows you actually need. Jackalope's current focus is local task continuity, project context, and combined review; remote hosts and shared human teams remain future work.",
+          "Use this to narrow a trial to the workflows you actually need. Jackalope's focus is task continuity, project context, and combined review on your computer. Its desktop app can pair a phone over HTTPS, but the phone companion is still in testing and the Android and iOS apps are not in the app stores. Running agents on a computer you pair, such as a Docker container or your own Agent37 account, is in beta builds only, and Jackalope does not host computers. Shared human teams remain future work.",
         ],
         table: {
           columns: ['Requirement', 'Products to examine', 'What to check'],
@@ -66,7 +69,7 @@ export const growthPages: MarketingPage[] = [
             ],
             [
               'An integrated agent and cloud workflow',
-              'Cursor',
+              'Cursor, now Grok Build',
               'Worktrees in the Agents Window, cloud execution, and how results reach review.',
             ],
             [
@@ -108,7 +111,7 @@ export const growthPages: MarketingPage[] = [
         },
         links: [
           { href: '/compare/codex-app/', label: 'Jackalope vs Codex app' },
-          { href: '/compare/cursor/', label: 'Jackalope vs Cursor' },
+          { href: '/compare/cursor/', label: 'Jackalope vs Cursor (now Grok Build)' },
           {
             href: '/compare/paradev/',
             label: 'Jackalope vs Paradev',
@@ -283,6 +286,7 @@ export const growthPages: MarketingPage[] = [
   },
   {
     path: '/features/browser-automation-for-coding-agents/',
+    updated: '2026-11-22',
     kind: 'Product guide',
     title: 'Browser automation for coding agents: screenshots & a11y',
     description:

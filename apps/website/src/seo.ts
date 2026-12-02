@@ -57,12 +57,13 @@ const indexablePages = pages.filter((page) => !page.noindex);
 function lastModified(path: string) {
   const marketingPage = marketingPages.find((page) => page.path === path);
   if (marketingPage?.comparison) return marketingPage.comparison.reviewed;
-  if (marketingPage?.published) return marketingPage.updated ?? marketingPage.published;
+  const marketingDate = marketingPage?.updated ?? marketingPage?.published;
+  if (marketingDate) return marketingDate;
   const updated = pages.find((page) => page.path === path)?.updated;
   if (updated) return updated;
-  if (path === '/compare/')
-    return marketingPages
-      .flatMap((page) => page.comparison?.reviewed ?? [])
+  if (path === '/knowledge/')
+    return knowledgeGuides
+      .map((guide) => guide.updated)
       .sort()
       .at(-1);
   if (path === '/tour/') return tour.published;
