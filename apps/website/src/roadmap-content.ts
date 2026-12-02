@@ -95,9 +95,10 @@ export const roadmapStages = [
     items: [
       {
         title: 'Continue from another device.',
-        summary: 'Trusted hosts, a phone companion and Android and iOS apps, in development.',
+        summary:
+          'Phone pairing and trusted hosts are in the app for testing; phone apps are not in the stores yet.',
         detail:
-          'Pair a device, choose shared projects, and check tasks, answer questions, send follow-ups or review changes. Desktop hosts connect over SSH or HTTPS; phones use HTTPS with optional private Tailscale setup. Work stays on its host when a client disconnects. Android and iOS companion apps that show work from all your paired computers in one list, with notifications when work needs you, are in development. Native multi-device and platform acceptance remain in progress; this is not a released hosting service.',
+          'Pairing is in the desktop app today: Remote access shows a QR code or a short code, and a paired phone or computer can check tasks, answer questions, send follow-ups or review changes in the projects you share. Desktop hosts connect over SSH or HTTPS; phones use HTTPS with optional private Tailscale setup. Work stays on its host when a client disconnects. The phone companion is still in testing. Android and iOS apps that show work from all your paired computers in one list are in development and not in the App Store or Google Play; notifications when work needs you are not built yet. Native multi-device and platform acceptance remain in progress; this is not a released hosting service.',
       },
       {
         title: 'Build iOS apps, not just websites.',

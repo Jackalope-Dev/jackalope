@@ -142,6 +142,10 @@ export const growthPages: MarketingPage[] = [
             label: 'Jackalope vs Hermes Agent',
           },
           {
+            href: '/compare/claude-squad/',
+            label: 'A Claude Squad alternative with a GUI',
+          },
+          {
             href: '/compare/terminal-tabs/',
             label: 'Jackalope and terminal tabs',
           },
@@ -152,6 +156,10 @@ export const growthPages: MarketingPage[] = [
           {
             href: '/guides/cross-platform-coding-agent-orchestrators/',
             label: 'Cross-platform agent orchestrators',
+          },
+          {
+            href: '/guides/compare-claude-code-and-codex-on-the-same-task/',
+            label: 'Give Claude Code and Codex the same task',
           },
         ],
       },

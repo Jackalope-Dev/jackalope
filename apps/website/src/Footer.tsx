@@ -25,6 +25,8 @@ const groups: Array<{ title: string; links: Array<[string, string, ReactNode?]> 
       ['Knowledgebase', '/knowledge/'],
       ['Run agents together', '/guides/run-codex-and-claude-code-in-parallel/'],
       ['Claude Code and Codex on Windows', '/guides/run-claude-code-and-codex-on-windows/'],
+      ['Coding agents on Linux', '/guides/run-coding-agents-side-by-side-on-linux/'],
+      ['Same task, two agents', '/guides/compare-claude-code-and-codex-on-the-same-task/'],
       ['Review AI-generated code', '/blog/review-ai-generated-code-checklist/'],
       ['AGENTS.md vs CLAUDE.md', '/blog/agents-md-claude-md-project-instructions/'],
       ['Field notes', '/blog/'],

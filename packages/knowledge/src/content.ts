@@ -163,17 +163,28 @@ export const knowledgeGuides: KnowledgeGuide[] = [
         id: 'install',
         question: 'How do I install Jackalope?',
         paragraphs: [
-          'On Windows, install Jackalope from the Microsoft Store. On macOS, download the Apple silicon or Intel build. On Linux, download the AppImage. The download page lists each one.',
-          'The download page offers the Stable release by default. Beta builds arrive sooner and may be less polished; choose Beta in the release picker only if you want them.',
+          'On Windows 10 or later (x64), install Jackalope from the Microsoft Store. On macOS 11 or later, download the Apple silicon or Intel build, or install it with Homebrew. On Linux, download the x64 AppImage, make it executable with chmod +x and run it. The download page lists each one.',
+          'The Homebrew cask is jackalope in the jackalope-dev/tap tap. It installs the Stable build and links the jackalope terminal command into the Homebrew bin folder. Homebrew 7 and later asks you to trust a third-party tap once with brew trust.',
+          'The download page offers the Stable release by default. Beta builds arrive sooner and may be less polished; choose Beta in the release picker only if you want them. On Windows, Beta builds come through the Microsoft Store beta program, which you join from Settings → Updates with a free account.',
         ],
-        links: [{ label: 'Download Jackalope', href: '/download/' }],
+        codeBox: {
+          title: 'Install on macOS with Homebrew',
+          code: 'brew tap jackalope-dev/tap\nbrew trust jackalope-dev/tap\nbrew install --cask jackalope',
+        },
+        links: [
+          { label: 'Download Jackalope', href: '/download/' },
+          {
+            label: 'Jackalope Homebrew tap',
+            href: 'https://github.com/Jackalope-Dev/homebrew-tap',
+          },
+        ],
       },
       {
         id: 'connect',
         question: 'Do I need a Jackalope account?',
         paragraphs: [
           'No. Tasks, conversations, terminals and the jackalope command run with your own agent CLIs without one. Choose Continue without an account on the welcome screen, and connect later from Settings → Jackalope account or the sidebar.',
-          'A free account syncs settings, lessons and skills across your computers and adds invitations and the Microsoft Store beta. To connect, choose Connect account; your browser opens and the app shows a code. Sign in or create your account, check that the code matches and confirm. Account features keep working offline for up to 72 hours.',
+          'A free account syncs settings, lessons and skills across your computers and adds invitations and the Windows beta program, which delivers Beta builds through Microsoft Store. To connect, choose Connect account; your browser opens and the app shows a code. Sign in or create your account, check that the code matches and confirm. Account features keep working offline for up to 72 hours.',
         ],
       },
       {

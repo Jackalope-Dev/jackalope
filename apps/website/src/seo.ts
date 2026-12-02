@@ -55,8 +55,11 @@ function personSchema(author: Author, origin: string) {
 const indexablePages = pages.filter((page) => !page.noindex);
 
 function lastModified(path: string) {
-  const comparison = marketingPages.find((page) => page.path === path)?.comparison;
-  if (comparison) return comparison.reviewed;
+  const marketingPage = marketingPages.find((page) => page.path === path);
+  if (marketingPage?.comparison) return marketingPage.comparison.reviewed;
+  if (marketingPage?.published) return marketingPage.updated ?? marketingPage.published;
+  const updated = pages.find((page) => page.path === path)?.updated;
+  if (updated) return updated;
   if (path === '/compare/')
     return marketingPages
       .flatMap((page) => page.comparison?.reviewed ?? [])
@@ -201,8 +204,12 @@ export function pageHtml(
                     datePublished: entry.date,
                   })),
               }
-            : isArticle
+            : isArticle || marketingPage?.published
               ? {
+                  ...(marketingPage?.published && {
+                    datePublished: marketingPage.published,
+                    dateModified: marketingPage.updated ?? marketingPage.published,
+                  }),
                   author: { '@type': 'Organization', name: company.name, url: company.url },
                   publisher: { '@id': `${origin}/#organization` },
                   image: `${origin}${SOCIAL_IMAGE}`,
@@ -411,7 +418,10 @@ function marketingPageText(page: MarketingPage, origin: string) {
         ...comparison.sources.map((source) => `- [${source.label}](${source.href})`),
       ].join('\n\n')
     : (page.faqs ?? []).map((faq) => `## ${faq.question}\n\n${faq.answer}`).join('\n\n');
-  return `# ${page.headline}\n${origin}${page.path}\n\n${page.lede}\n\n${body}\n\n${details}`;
+  const dates = page.published
+    ? `Published ${page.published} by Jackalope.${page.updated && page.updated !== page.published ? ` Updated ${page.updated}.` : ''}\n\n`
+    : '';
+  return `# ${page.headline}\n${origin}${page.path}\n\n${dates}${page.lede}\n\n${body}\n\n${details}`;
 }
 
 /**
@@ -448,7 +458,7 @@ export function discoveryFiles(
           ? `${platform.name} version ${env.VITE_RELEASE_VERSION?.trim()}`
           : platform.name,
     );
-  const availability = `Desktop downloads are available for ${new Intl.ListFormat('en', { type: 'conjunction' }).format(platforms)}. See ${origin}/download/ for current availability. The app runs without an account. Signup is open: a free Jackalope account with a confirmed email adds settings, lesson and skill sync across computers, invitations and the Microsoft Store beta. Model access is separate.`;
+  const availability = `Desktop downloads are available for ${new Intl.ListFormat('en', { type: 'conjunction' }).format(platforms)}. See ${origin}/download/ for current availability. The app runs without an account. Signup is open: a free Jackalope account with a confirmed email adds settings, lesson and skill sync across computers, invitations and a request to join the beta program, which delivers beta builds through Microsoft Store. The Microsoft Store download itself needs no account. On macOS 11 or later, Jackalope also installs with Homebrew: brew tap jackalope-dev/tap, then brew install --cask jackalope (Homebrew 7 and later first asks you to run brew trust jackalope-dev/tap). Model access is separate.`;
   const intro = `# Jackalope\n\n> A desktop workspace for coding agents, local Git projects, tasks, worktrees, and review.\n\nJackalope is a product of Jackalope Digital LLC (${company.url}). The canonical product website is ${origin}.\n\n## Availability\n\n${availability} Users bring their own locally installed agents and provider accounts; an AI subscription is not included.\n\n## Product\n\nTasks keep ideas, attempts, results, and review together. Isolated Git worktrees separate working directories. Users inspect patches and run project checks before deciding what to integrate. Website screenshots and the recorded tour use Atlas sample project data.\n\n`;
   const publicPages = indexablePages;
   const links = publicPages

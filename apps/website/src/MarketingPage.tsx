@@ -53,6 +53,17 @@ export function MarketingPage({ page, dark }: { page: MarketingPageContent; dark
                 </time>
               </p>
             )}
+            {!comparison && page.published && (
+              <p className="comparison-byline">
+                By Jackalope · Published <DateLabel date={page.published} />
+                {page.updated && page.updated !== page.published && (
+                  <>
+                    {' '}
+                    · Updated <DateLabel date={page.updated} />
+                  </>
+                )}
+              </p>
+            )}
             <div className="acquisition-actions">
               <WaitlistButton />
               <a
@@ -222,6 +233,19 @@ export function MarketingPage({ page, dark }: { page: MarketingPageContent; dark
         </aside>
       </div>
     </main>
+  );
+}
+
+function DateLabel({ date }: { date: string }) {
+  return (
+    <time dateTime={date}>
+      {new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', {
+        month: 'long',
+        day: 'numeric',
+        year: 'numeric',
+        timeZone: 'UTC',
+      })}
+    </time>
   );
 }
 

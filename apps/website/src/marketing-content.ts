@@ -11,6 +11,12 @@ export type MarketingPage = {
   lede: string;
   image: 'tasks' | 'review' | 'agents';
   signals: string[];
+  /**
+   * Editorial dates (YYYY-MM-DD) for pages without a comparison. They appear in the
+   * byline, structured data and sitemap; change `updated` only for a substantive revision.
+   */
+  published?: string;
+  updated?: string;
   comparison?: {
     name: string;
     published: string;
@@ -129,8 +135,10 @@ export const marketingPages: MarketingPage[] = [
     description:
       'A Git worktree tutorial for AI coding agents: what a working tree is, the commands to add one per task, review the combined patch, and remove it safely.',
     headline: 'Git worktrees for AI coding agents: a tutorial with commands.',
-    lede: 'A Git worktree is a second working folder attached to the same repository, with its own branch. Give each coding agent its own worktree and several can work on one project without overwriting each other. This tutorial covers the commands from git worktree add to cleanup, then shows how Jackalope keeps each worktree connected to its task, history, and review.',
+    lede: 'To run several coding agents on one repository, give each agent its own Git worktree: run git worktree add -b task/name ../task-name main once per agent, start each agent inside its own folder, review each branch with git diff main...HEAD, and remove the folder with git worktree remove when the work is merged. A worktree is a second working folder attached to the same repository, with its own branch, so agents do not overwrite each other. The commands below go from setup to cleanup. If you would rather not manage the folders yourself, Jackalope is a free desktop app that creates a worktree for each task and keeps it with the task, its history and its review.',
     image: 'review',
+    published: '2026-09-10',
+    updated: '2026-12-02',
     signals: [
       'One task per checkout',
       'Copyable Git commands',
@@ -924,8 +932,10 @@ export const marketingPages: MarketingPage[] = [
     description:
       'Use Claude Code and Codex together: a shared contract, one Git worktree each, a handoff format, cross-review, and checks on the combined result.',
     headline: 'Run Codex and Claude Code together without sharing a checkout.',
-    lede: 'Give each agent a focused outcome, isolate its files in a Git worktree, and make the combined result a deliberate review step. This workflow works with plain terminals; the last section shows where Jackalope helps.',
+    lede: 'Claude Code and Codex can work on the same repository at the same time if each one has its own Git worktree: create two worktrees on separate branches with git worktree add, run claude in one folder and codex in the other, then review each branch and test the merged result before it reaches main. Give each agent a separate outcome so they do not edit the same files. The steps below work with two terminals and nothing else. Jackalope is a free desktop app that does the same with a worktree per task, and the last section shows where it helps.',
     image: 'tasks',
+    published: '2026-09-10',
+    updated: '2026-12-02',
     signals: ['Shared contract', 'Two worktrees', 'Handoff format', 'One combined review'],
     sections: [
       {
@@ -968,6 +978,12 @@ export const marketingPages: MarketingPage[] = [
           'Create a separate Git worktree for each implementation task from the same commit, make the project build there first, and reserve different ports and disposable data if both agents run the application. The [Git worktree setup and cleanup guide](/git-worktrees-for-ai-agents/) has the commands.',
           'Claude Code documents worktree sessions, and OpenAI documents managed worktrees for Codex. You can also prepare ordinary worktrees and start each CLI inside its folder. Pick one method per task instead of mixing checkout managers. Sign in to each provider through its supported flow and check you are on the intended work or personal account.',
         ],
+        code: {
+          label: 'From your repository; replace main if your base branch differs',
+          language: 'sh',
+          value:
+            'git worktree add -b task/filter-storage ../filter-storage main\ngit worktree add -b task/filter-docs ../filter-docs main\n\n# Terminal 1\ncd ../filter-storage && codex\n\n# Terminal 2\ncd ../filter-docs && claude',
+        },
         links: [
           {
             href: 'https://code.claude.com/docs/en/worktrees',
@@ -1043,6 +1059,10 @@ export const marketingPages: MarketingPage[] = [
       { href: '/agents/codex/', label: 'Codex in Jackalope' },
       { href: '/agents/claude-code/', label: 'Claude Code in Jackalope' },
       { href: '/git-worktrees-for-ai-agents/', label: 'Git worktree setup and cleanup' },
+      {
+        href: '/guides/compare-claude-code-and-codex-on-the-same-task/',
+        label: 'Give both agents the same task',
+      },
     ],
   },
   {

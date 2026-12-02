@@ -5,6 +5,8 @@ type Comparison = {
   name: string;
   /** Search title; defaults to "Jackalope vs <name>: Workflow comparison". */
   seoTitle?: string;
+  /** Page heading; defaults to "Jackalope vs <name>". */
+  headline?: string;
   description: string;
   lede: string;
   signals: string[];
@@ -448,10 +450,10 @@ const comparisons: Comparison[] = [
     },
     name: 'Conductor',
     published,
-    reviewed,
+    reviewed: '2026-12-02',
     description:
-      'Jackalope vs Conductor: compare local agent coordination with cloud workspaces, shared sessions, agent subscriptions, and code review workflows.',
-    lede: 'The important question is where your agents should work and who needs to participate. Local task coordination and shared cloud sessions solve different needs.',
+      'Jackalope vs Conductor, now part of Meta: compare platforms, cloud workspaces, shared sessions, phone access and how agent changes reach review.',
+    lede: 'Conductor announced on November 4, 2026 that it is joining Meta, then said on November 13 that it is not shutting down. It is a Mac app with cloud workspaces and shared sessions. Jackalope is an open-source desktop app for Windows, macOS and Linux that coordinates agent tasks on your computer. Choose by where your agents should work and who needs to take part.',
     signals: [
       'Local or cloud',
       'Shared sessions',
@@ -465,11 +467,23 @@ const comparisons: Comparison[] = [
         label: 'Conductor multiplayer',
         href: 'https://www.conductor.build/docs/cloud/collaboration',
       },
+      { label: 'Conductor: joining Meta', href: 'https://www.conductor.build/announcement' },
+      {
+        label: 'Conductor 0.94.2: Conductor is back',
+        href: 'https://www.conductor.build/changelog/0.94.2-conductor-is-back',
+      },
+      { label: 'Conductor: install', href: 'https://www.conductor.build/docs/installation' },
     ],
     rows: [
       {
+        topic: 'Platforms',
+        jackalope: 'Windows, macOS and Linux.',
+        competitor: 'macOS; its install guide says Windows and Linux are not available yet.',
+      },
+      {
         topic: 'Execution',
-        jackalope: 'Installed agents working in local project workspaces.',
+        jackalope:
+          'Agents on your computer; beta builds can also run them on a computer you pair, such as a Docker container.',
         competitor: 'Local workspaces and isolated cloud environments.',
       },
       {
@@ -487,12 +501,42 @@ const comparisons: Comparison[] = [
         jackalope: 'Dependency-aware plans and explicit combined patch review.',
         competitor: 'Workspace diffs, pull requests, merge, and archive flows.',
       },
+      {
+        topic: 'Away from the desk',
+        jackalope: 'Phone pairing over HTTPS, still in testing; no phone app in the app stores.',
+        competitor: 'An iOS app and an API, per its home page.',
+      },
     ],
     sections: [
       {
+        title: 'Conductor and Meta',
+        paragraphs: [
+          'On November 4, 2026, Conductor\'s founder announced that "Conductor is joining Meta". Reports at the time said new sign-ups and downloads had stopped and that Conductor Cloud would go read-only on November 13 and shut down on November 20. On November 13, Conductor\'s changelog said "Conductor isn\'t shutting down. It\'s back, and we\'re building again", and the announcement now reads "Plans have changed! We\'ll still be developing Conductor."',
+          'As of December 2, 2026, its site carries the line "Conductor from Meta", offers a Mac download, and lists a December 1 release.',
+        ],
+        links: [
+          {
+            label: 'Conductor: the announcement',
+            href: 'https://www.conductor.build/announcement',
+          },
+          {
+            label: 'SiliconANGLE, November 4, 2026',
+            href: 'https://siliconangle.com/2026/11/04/meta-acquires-ai-coding-startup-conductor-whose-app-runs-several-coding-agents-at-once/',
+          },
+          {
+            label: 'The Register, November 5, 2026',
+            href: 'https://www.theregister.com/a/5307711',
+          },
+          {
+            label: 'Conductor 0.94.2: Conductor is back',
+            href: 'https://www.conductor.build/changelog/0.94.2-conductor-is-back',
+          },
+        ],
+      },
+      {
         title: 'Where Conductor fits',
         paragraphs: [
-          "Conductor's current site emphasizes cloud sandboxes and multiplayer workspaces. It describes isolated microVMs, shared workspace links, presence, and prompting agents together. Its documentation also describes local workspaces and a workflow from agent execution through diff review, pull requests, merge, and archive.",
+          "Conductor's current site emphasizes cloud sandboxes and multiplayer workspaces. It describes isolated microVMs, shared workspace links, presence, and prompting agents together, and lists the desktop app, an iOS app and an API. Its documentation also describes local workspaces on a Mac and a workflow from agent execution through diff review, pull requests, merge, and archive.",
         ],
         links: [
           {
@@ -509,7 +553,7 @@ const comparisons: Comparison[] = [
       {
         title: "Local coordination is Jackalope's starting point",
         paragraphs: [
-          'Jackalope operates around installed agents and local Git projects. The task carries its instructions, account, context, attempts, and review evidence. This is useful when your development workflow depends on tools and services already configured on your computer and you want to supervise the work there.',
+          "Jackalope operates around installed agents and local Git projects, on Windows, macOS and Linux. The task carries its instructions, account, context, attempts, and review evidence. This is useful when your development workflow depends on tools and services already configured on your computer and you want to supervise the work there. Beta builds can also run a project's agents on another computer you pair, either a Docker container you start or an Agent37 computer on your own key, while review and merging stay on your machine. That is in beta, and Jackalope does not host computers.",
           "For multiple tasks, Jackalope can [create isolated worktrees](/git-worktrees-for-ai-agents/) and record dependencies. If a migration or API change needs to land first, dependent work waits for integration. Human collaboration in a shared live session is a different requirement; Jackalope's agent coordination should not be mistaken for a multiplayer product.",
         ],
       },
@@ -531,16 +575,26 @@ const comparisons: Comparison[] = [
       {
         title: 'Availability and the right fit',
         paragraphs: [
-          'Our take: look at Conductor first if you need shared cloud workspaces and live teammate participation. Try Jackalope if you want to coordinate local agents with project context and explicit review of dependent changes.',
+          'Our take: look at Conductor first if you are on a Mac and need shared cloud workspaces, live teammate participation or an iOS app today. Try Jackalope if you work on Windows or Linux, want an Apache 2.0 codebase, or want to coordinate local agents with project context and explicit review of dependent changes.',
           'Signing up for Jackalope is free, and public pricing has not been announced. Your provider account supplies model access. If you are budgeting for a cloud workflow, compare workspace subscription, execution resources, and model usage separately rather than treating the agent subscription as the whole cost.',
         ],
       },
     ],
     faqs: [
       {
+        question: 'Is Conductor shutting down after joining Meta?',
+        answer:
+          'Not as of December 2, 2026. Conductor announced on November 4 that it is joining Meta and planned to wind down, then said on November 13 that it is not shutting down and is still being developed.',
+      },
+      {
         question: 'Does Jackalope run agents in hosted cloud sandboxes?',
         answer:
-          'No. Its current workflow uses local agents and local workspaces. Remote hosts and distributed execution remain roadmap work.',
+          "No. Agents run on your computer by default. Beta builds can run a project's agents on a computer you pair, such as a Docker container you start or an Agent37 computer on your own key. That is still in beta, and Jackalope does not host computers.",
+      },
+      {
+        question: 'Can I follow Jackalope work from my phone?',
+        answer:
+          'The desktop app can pair a phone over HTTPS, for example through Tailscale, to follow tasks, answer questions and review changes. Its release notes say the phone companion is still in testing, and the Android and iOS apps are not in the App Store or Google Play.',
       },
       {
         question: 'Is agent coordination the same as multiplayer?',
@@ -1092,6 +1146,132 @@ const comparisons: Comparison[] = [
       },
     ],
   },
+  {
+    slug: 'claude-squad',
+    overview: {
+      jackalope: 'A desktop app: tasks, worktrees, questions and review in one window.',
+      competitor: 'A terminal UI with one tmux session and Git worktree per agent.',
+      shared: ['Git worktrees', 'Your own agent CLIs', 'Free and open source'],
+    },
+    name: 'Claude Squad',
+    seoTitle: 'Claude Squad alternative with a desktop GUI | Jackalope',
+    headline: 'A Claude Squad alternative with a desktop GUI',
+    published: '2026-12-02',
+    reviewed: '2026-12-02',
+    description:
+      'Claude Squad runs coding agents in tmux and Git worktrees from your terminal. Compare it with Jackalope, an open-source desktop app for the same job.',
+    lede: 'Claude Squad is a free, open-source terminal app that runs Claude Code, Codex, Gemini and other agents in separate tmux sessions and Git worktrees. If you want the same parallel workflow in a desktop window, with native Windows support and review in one place, Jackalope is an open-source alternative. Here is what each one does well.',
+    signals: ['Terminal or desktop', 'Windows support', 'Agent choice', 'Review before merge'],
+    sources: [
+      { label: 'Claude Squad on GitHub', href: 'https://github.com/smtg-ai/claude-squad' },
+      { label: 'Claude Squad website', href: 'https://smtg-ai.github.io/claude-squad/' },
+      {
+        label: 'Claude Squad install script',
+        href: 'https://github.com/smtg-ai/claude-squad/blob/main/install.sh',
+      },
+      {
+        label: 'Claude Squad v1.0.20 release',
+        href: 'https://github.com/smtg-ai/claude-squad/releases/tag/v1.0.20',
+      },
+    ],
+    rows: [
+      {
+        topic: 'Interface',
+        jackalope: 'Desktop app, plus a jackalope terminal command that shares its conversations.',
+        competitor: 'Terminal UI, started with cs, that manages tmux sessions.',
+      },
+      {
+        topic: 'Platforms',
+        jackalope: 'Windows (Microsoft Store), macOS and Linux; agents run natively on Windows.',
+        competitor:
+          'Builds for macOS, Linux and Windows; needs tmux, which its installer says to get through WSL or another method on Windows.',
+      },
+      {
+        topic: 'Agents',
+        jackalope:
+          'Native adapters for Codex, Claude Code, Gemini CLI, Grok Build, OpenCode, Kimi Code and Antigravity, plus other ACP agents.',
+        competitor:
+          'Any command you configure; its README names Claude Code, Codex, Gemini and Aider, and its repository description adds OpenCode and Amp.',
+      },
+      {
+        topic: 'Review',
+        jackalope:
+          "Each task's diff, checks and evidence, a combined patch for related tasks, and a merge only after you approve.",
+        competitor:
+          'Preview and diff tabs; commit and push a branch to GitHub, or check out changes and pause the session.',
+      },
+      {
+        topic: 'License',
+        jackalope: 'Apache 2.0.',
+        competitor: 'AGPL-3.0.',
+      },
+    ],
+    sections: [
+      {
+        title: 'What Claude Squad does well',
+        paragraphs: [
+          "Claude Squad is a terminal program, installed as cs through Homebrew or an install script, with tmux and the GitHub CLI as prerequisites. Each session runs an agent in its own tmux session on its own Git worktree branch, so several agents work at once without conflicts, and you move between them from one terminal window. A preview tab shows the agent's output and a diff tab shows its changes. You can attach to a session to prompt it again, check out its changes and pause it, or commit and push its branch to GitHub.",
+          "An experimental --autoyes flag accepts prompts automatically for background work, and profiles let you switch between agent commands when you create a session. Because it runs in a terminal and leaves each agent's own interface as it is, it suits people who already work in tmux, including in an SSH session on another machine.",
+        ],
+        links: [{ label: 'Claude Squad README', href: 'https://github.com/smtg-ai/claude-squad' }],
+      },
+      {
+        title: 'What Jackalope adds',
+        paragraphs: [
+          "Jackalope is a desktop app for the same job. Instead of tmux panes, each task has a page with its brief, the agent's questions and permission requests, the result, the diff, the checks that ran and any screenshots. A work list and an Inbox show what needs you across projects.",
+        ],
+        bullets: [
+          'Runs natively on Windows from the Microsoft Store, with no tmux or WSL, as well as on macOS and Linux.',
+          'Tasks can depend on each other, and related results can be reviewed as one combined patch before merging.',
+          'Send one prompt to up to four agents and compare the results side by side.',
+          'Named account profiles per agent, so a work and a personal account can both stay signed in.',
+          'MCP connections, a built-in browser for agents and scheduled tasks.',
+          'A jackalope terminal command that shares conversations with the app, for starting work from a shell.',
+        ],
+        links: [
+          {
+            label: 'Give two agents the same task',
+            href: '/guides/compare-claude-code-and-codex-on-the-same-task/',
+          },
+          { label: 'The jackalope terminal command', href: '/knowledge/terminal-command/' },
+          { label: 'Agents Jackalope runs', href: '/agents/' },
+        ],
+      },
+      {
+        title: 'Where Claude Squad is the better fit',
+        paragraphs: [
+          'Pick Claude Squad if you want everything inside tmux, work mostly in SSH sessions, or prefer one small command-line program to a desktop app. Jackalope is a larger app with more to learn, and its agents run on the computer where the app runs. Running agents on another machine is a beta feature in Jackalope that needs Docker or your own Agent37 account.',
+        ],
+      },
+      {
+        title: 'Moving from Claude Squad to Jackalope',
+        paragraphs: [
+          'Both use the agent CLIs you already installed and their existing sign-ins, so nothing changes on the agent side. Finish or check out your open Claude Squad sessions first, then add the repository as a project in Jackalope, pick its agents and start a task; Jackalope creates the worktree for it. The app is free to download and an account is optional.',
+        ],
+        links: [
+          { label: 'Download Jackalope', href: '/download/' },
+          { label: 'Git worktrees for AI agents', href: '/git-worktrees-for-ai-agents/' },
+        ],
+      },
+    ],
+    faqs: [
+      {
+        question: 'Is there a GUI for Claude Squad?',
+        answer:
+          'Claude Squad itself is a terminal UI. For the same workflow in a desktop window, Jackalope runs Claude Code, Codex and other agents in parallel Git worktrees in a desktop app for Windows, macOS and Linux.',
+      },
+      {
+        question: 'Does Claude Squad work on Windows?',
+        answer:
+          'It publishes Windows builds, but it needs tmux, and its install script says to install tmux through WSL or another method on Windows. Jackalope runs agent CLIs natively on Windows.',
+      },
+      {
+        question: 'Are Claude Squad and Jackalope free?',
+        answer:
+          'Yes. Claude Squad is open source under AGPL-3.0 and Jackalope under Apache 2.0. Both run your own agent CLIs, so model usage is billed by your provider.',
+      },
+    ],
+  },
 ];
 
 export const comparisonLinks = comparisons.map(({ slug, name }) => ({
@@ -1104,7 +1284,7 @@ export const comparisonPages: MarketingPage[] = comparisons.map((comparison) => 
   kind: 'Workspace comparison',
   title: comparison.seoTitle ?? `Jackalope vs ${comparison.name}: Workflow comparison`,
   description: comparison.description,
-  headline: `Jackalope vs ${comparison.name}`,
+  headline: comparison.headline ?? `Jackalope vs ${comparison.name}`,
   lede: comparison.lede,
   image: 'review',
   signals: comparison.signals,

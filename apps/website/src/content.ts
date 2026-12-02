@@ -155,20 +155,48 @@ export const posts: BlogPost[] = [
     slug: 'work-and-personal-accounts',
     cover: { kind: 'accounts', tone: 'rose', label: 'A place for both' },
     title: 'Work and personal accounts, with room for both.',
-    seoTitle: 'Separate work and personal coding-agent accounts',
+    seoTitle: 'Work and personal Claude Code accounts: CLAUDE_CONFIG_DIR',
     category: 'Working with agents',
     date: '2026-09-06',
-    readingTime: '3 min read',
+    updated: '2026-12-02',
+    readingTime: '4 min read',
     description:
-      'Set up separate agent sign-ins, choose accounts for each project, and inspect task usage together in Jackalope.',
+      'Keep a work and a personal Claude Code account signed in at once with CLAUDE_CONFIG_DIR, do the same for Codex with CODEX_HOME, or let Jackalope manage the profiles.',
     seoDescription:
-      'Set up separate work and personal sign-ins for Codex, Claude Code and other agents, pick an account per project, and inspect task usage in Jackalope.',
+      'Run work and personal Claude Code accounts side by side: give each its own CLAUDE_CONFIG_DIR (and CODEX_HOME for Codex), or let Jackalope manage the profiles.',
     sections: [
       {
-        title: 'One workspace, deliberate account choices.',
+        title: 'The short answer: one config directory per account.',
         paragraphs: [
-          'A client repository and a weekend project can call for different accounts, instructions, and tools. Jackalope brings their tasks into one workspace while giving you explicit choices about which agent and account each project uses.',
-          'Create separate account profiles for Codex, Claude Code, Grok, and OpenCode. Give each sign-in a useful name, then choose which projects use it.',
+          "Claude Code keeps its settings, session history and sign-in in one configuration directory, ~/.claude by default. Set the CLAUDE_CONFIG_DIR environment variable to a different directory for each account, and each directory gets its own settings, history and claude.ai login or API key. Anthropic's authentication docs use an alias for this: claude-work starts Claude Code with your work account, and plain claude keeps your personal one.",
+          'Open a new terminal and run claude-work once; Claude Code walks you through login for the new directory. On macOS it keys its Keychain entry to the directory too, so the two sign-ins stay apart. One exception from the same docs: separate directories do not keep two Claude Console sign-ins made without an API key apart, because Claude Code stores that kind of sign-in outside the configuration directory.',
+          'Codex works the same way with CODEX_HOME, which defaults to ~/.codex. When Codex stores credentials in a file, they are in auth.json under CODEX_HOME, so a second directory holds a second login.',
+        ],
+        code: {
+          label: 'Add to ~/.zshrc or ~/.bashrc, then open a new terminal',
+          language: 'sh',
+          value:
+            "alias claude-work='CLAUDE_CONFIG_DIR=~/.claude-work claude'\n\nmkdir -p ~/.codex-work\nalias codex-work='CODEX_HOME=~/.codex-work codex'",
+        },
+        links: [
+          {
+            label: 'Anthropic: stay signed in to multiple accounts',
+            href: 'https://code.claude.com/docs/en/authentication',
+          },
+          {
+            label: 'Anthropic: CLAUDE_CONFIG_DIR',
+            href: 'https://code.claude.com/docs/en/env-vars',
+          },
+          {
+            label: 'OpenAI: Codex config and state locations',
+            href: 'https://learn.chatgpt.com/docs/config-file/config-advanced',
+          },
+        ],
+      },
+      {
+        title: 'Or let Jackalope keep the profiles for you.',
+        paragraphs: [
+          'Aliases work well for one or two accounts. If you also want each project to remember which account it uses, Jackalope, a free desktop app for running coding agents side by side, manages this for you. Each named account profile gets its own directory, and Jackalope starts Claude Code with CLAUDE_CONFIG_DIR and Codex with CODEX_HOME pointed at it. Create separate profiles for Codex, Claude Code, Grok and OpenCode, give each a useful name, then choose which projects use it.',
         ],
       },
       {
@@ -320,6 +348,8 @@ export type SitePage = {
   title: string;
   description: string;
   noindex?: boolean;
+  /** Date (YYYY-MM-DD) of the page's last substantive content change, for the sitemap. */
+  updated?: string;
 };
 
 // A published Markdown post must not take over a hand-written post's URL.
@@ -388,12 +418,14 @@ export const pages: SitePage[] = [
   {
     path: '/',
     title: 'Jackalope: Run AI coding agents in parallel',
+    updated: '2026-12-02',
     description:
       'Run Codex, Claude Code, Gemini CLI and more in parallel, each in its own Git worktree. Review every change in one desktop app for Windows, macOS and Linux.',
   },
   {
     path: '/download/',
     title: 'Jackalope download for Windows, macOS and Linux',
+    updated: '2026-12-02',
     description:
       'Download Jackalope for Windows, macOS or Linux and run coding agents side by side. No account needed; a free one adds sync across computers.',
   },

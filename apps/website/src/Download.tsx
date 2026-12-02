@@ -252,6 +252,49 @@ export function DownloadPage({ downloads = desktopDownloads }: { downloads?: Pla
           : 'Jackalope is a desktop app. Choose the platform you use on your computer.'}
       </p>
 
+      <section className="download-install" aria-labelledby="download-install-title">
+        <h2 id="download-install-title">Other ways to install</h2>
+        <div className="download-install-grid">
+          <div>
+            <h3>macOS with Homebrew</h3>
+            <p>
+              The cask installs the same Stable build and links the <code>jackalope</code> terminal
+              command. Homebrew 7 and later asks you to trust the tap once. Jackalope needs macOS 11
+              or later.
+            </p>
+            {/* biome-ignore lint/a11y/noNoninteractiveTabindex: Overflowing commands must be keyboard-scrollable. */}
+            <pre tabIndex={0}>
+              <code>
+                {
+                  'brew tap jackalope-dev/tap\nbrew trust jackalope-dev/tap\nbrew install --cask jackalope'
+                }
+              </code>
+            </pre>
+            <a className="text-link" href="https://github.com/Jackalope-Dev/homebrew-tap">
+              The Jackalope Homebrew tap <ArrowRight size={15} aria-hidden="true" />
+            </a>
+          </div>
+          <div>
+            <h3>Windows beta builds</h3>
+            <p>
+              Microsoft Store installs the Stable release and needs no account. To get Beta builds
+              on Windows, join the beta program in Settings → Updates; that request needs a free
+              account, and the beta builds then arrive through Microsoft Store.
+            </p>
+          </div>
+          <div>
+            <h3>Linux</h3>
+            <p>
+              Make the AppImage executable with <code>chmod +x</code>, then run it. Desktop control
+              works on X11 and on Wayland desktops with the remote desktop portal.
+            </p>
+            <a className="text-link" href="/guides/run-coding-agents-side-by-side-on-linux/">
+              Run agents side by side on Linux <ArrowRight size={15} aria-hidden="true" />
+            </a>
+          </div>
+        </div>
+      </section>
+
       <section className="download-access" aria-labelledby="download-access-title">
         <div className="download-access-copy">
           <Ticket size={23} strokeWidth={1.5} aria-hidden="true" />

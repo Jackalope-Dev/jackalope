@@ -32,10 +32,11 @@ Jackalope uses the agents you already have installed and their existing sign-ins
 | Platform | Install |
 | --- | --- |
 | Windows 10 or later (x64) | [Get it from Microsoft Store](https://apps.microsoft.com/detail/9NM89QFJQ244) |
-| macOS | Download the DMG for [Apple silicon](https://cdn.crabnebula.app/download/jackalope-digital/jackalope/latest/platform/dmg-aarch64?channel=stable) or [Intel](https://cdn.crabnebula.app/download/jackalope-digital/jackalope/latest/platform/dmg-x86_64?channel=stable) |
+| macOS 11 or later | Download the DMG for [Apple silicon](https://cdn.crabnebula.app/download/jackalope-digital/jackalope/latest/platform/dmg-aarch64?channel=stable) or [Intel](https://cdn.crabnebula.app/download/jackalope-digital/jackalope/latest/platform/dmg-x86_64?channel=stable) |
 | Linux (x64) | Download the [AppImage](https://cdn.crabnebula.app/download/jackalope-digital/jackalope/latest/platform/appimage-x86_64?channel=stable) |
 
-On macOS you can also install with [Homebrew](https://github.com/Jackalope-Dev/homebrew-tap), which adds the `jackalope` command too:
+On macOS you can also install with [Homebrew](https://github.com/Jackalope-Dev/homebrew-tap), which adds the `jackalope` command too
+(Homebrew 7 and later asks you to trust the tap once):
 
 ```sh
 brew tap jackalope-dev/tap
@@ -46,7 +47,8 @@ brew install --cask jackalope
 These are the same builds as the [download page](https://jackalope.dev/download/), or you
 can [build from source](#run-from-source). A free Jackalope account is optional: tasks,
 conversations and terminals run with your own agents without one, and connecting adds
-settings, lesson and skill sync across computers, invitations and the Microsoft Store beta.
+settings, lesson and skill sync across computers, invitations and the Windows beta program,
+which delivers Beta builds through Microsoft Store. The Microsoft Store download itself needs no account.
 See [current status](docs/STATUS.md) and [release requirements](docs/CROSS-PLATFORM-RELEASES.md)
 for what is still being validated on each platform.
 
