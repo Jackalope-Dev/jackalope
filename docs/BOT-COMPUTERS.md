@@ -86,7 +86,9 @@ adopted: its idle time starts when Jackalope first sees it.
 
 Jackalope never stops a cloud machine. It only drops idle connections to it; the
 machine's own provider schedule (or the person) decides when it runs. Agent37 computers
-sleep through Agent37's own auto sleep (see [Agent37](#agent37)). A Jackalope-hosted
+sleep through Agent37's own auto sleep (see [Agent37](#agent37)). Boat computers stop
+through the same idle stop as local sandboxes, with Boat's auto-stop as a backstop (see
+[Boat](#boat)); quitting does not stop them. A Jackalope-hosted
 provider would stop its machines on the server side.
 
 ## Local sandboxes
@@ -800,7 +802,7 @@ list prices kept with each provider; only spend comes from the provider.
 | Provider | Connects with | Saved on this device | Computers |
 | --- | --- | --- | --- |
 | Agent37 (`agent37`) | An API key, checked with Agent37 | `computers/secrets/agent37.bin` | Yes (see [Agent37](#agent37)) |
-| Boat (`boat`) | **Sign in with Boat** in the browser | The OAuth grant and login, `computers/secrets/boat.bin` | Not in this version |
+| Boat (`boat`) | **Sign in with Boat** in the browser | The OAuth grant and login, `computers/secrets/boat.bin` | Yes (see [Boat](#boat)) |
 | GitHub Codespaces (`github-codespaces`) | The GitHub CLI's own sign-in | Nothing | Not in this version |
 | Fly.io Sprites (`fly-sprites`) | A Sprites token for an organization | The token and organization name, `computers/secrets/fly-sprites.bin` | Not in this version |
 
@@ -820,6 +822,70 @@ one is revoked and refused with the scopes it lacks. The account name comes from
 replaces the old one, so every Boat request takes its token from one function that
 refreshes under a lock and saves the new grant before using it; a grant Boat no longer
 accepts is forgotten. Disconnecting revokes the refresh token.
+
+### Boat
+
+Each Boat computer is one sandbox on the person's Boat account, in the wallet Boat has
+active for that account. It is created with `POST /api/v1/sandboxes` and an
+`Idempotency-Key` made from the computer id and kept in `computers/boat.json` until Boat
+answers, so a start retried after a lost answer gets the same sandbox and a later
+sandbox gets a new key. The body names it `jackalope-<computer name>`, labels it
+`jackalope-computer=<id>`, sets `noEnv` so it holds none of the account's environment
+secrets and cannot act on the account, and sets its type from the computer's size
+(`small`, `default` or `large`; `default` for records without a size). Before creating
+it Jackalope reads `GET /limits`: a size the account cannot create is refused with
+Boat's reason, and a trial account gets the trial's auto-stop. The sandbox id is kept in
+`computers/boat.json`; the pairing secret, viewer password and hosted port addresses in
+`computers/secrets/boat-<id>.bin`.
+
+Once the sandbox is `ready`, `idle` or `running`, one command (`POST
+/sandboxes/{id}/commands`, its secrets passed in the command's environment, which Boat
+keeps out of its command history) waits for Docker and runs the image in container
+`jackalope-computer` with `--restart unless-stopped`, the home folder in the named volume
+`jackalope-computer-home` (Boat saves named volumes with the disk), the agent on
+`127.0.0.1:8765` and the viewer on `127.0.0.1:16080` (Boat uses 6080 itself). The
+container is labelled with the image definition; a container from another definition is
+replaced over the same volume. The image is the local `jackalope-computer:<definition>`
+tag when the sandbox has it, else this version's [published image](#the-image); when
+neither exists the build context is sent on the command's standard input and built in
+the sandbox under the local tag, which names no registry, so Boat keeps it with the
+disk. Then `POST /sandboxes/{id}/host` hosts 8765 and 16080 as private addresses with
+`localhost: true`, which relays them to loopback. Jackalope reaches the agent at
+`https://<subdomain>-8765.on.boat.dev` with the port's token as `Cookie:
+_port_auth=<token>` and the pairing secret as `Authorization`, which Boat passes through;
+it sends no `Origin`, which Boat checks on writes. A start waits up to five minutes for
+the agent's `hello`.
+
+**Stop** is `POST /sandboxes/{id}/stop`: Boat saves the disk and keeps it at least 14
+days. Starting a stopped computer waits out a stop in progress, resumes the sandbox
+(moving it to a changed size), runs the same setup, which starts the existing container
+if Docker has not, and hosts the ports again. A sandbox whose stopped disk Boat deleted,
+or that was cancelled, counts as missing, and the next start creates a new one. Deleting
+the computer deletes the sandbox (`X-Ascii-Confirm-Delete`), its record and its secret.
+`ready`, `idle` and `running` read as running; starting, stopping, stopped and `error`
+as stopped.
+
+Boat's auto-stop counts from each start or resume, not from the last use, and moving it
+needs a permission the sign-in does not ask for, so Jackalope's own idle stop stops an
+idle Boat computer, as for a local sandbox. Boat's auto-stop is set at each create and
+resume only as a backstop for when Jackalope is not running: 8 hours, or off for
+**Never**; on Boat's trial, which requires one, 2 hours.
+
+**Watch** and **Take over** open noVNC on the hosted viewer port in the browser:
+`/vnc_lite.html?_token=<token>`, which Boat answers by setting its cookie, with the
+viewer's options and password in the fragment, which the redirect keeps and the browser
+never sends.
+
+The card's spend is this calendar month's machine time at list price: the `cost` of
+every sandbox `GET /sandboxes?include=cost,deletedCost` lists plus `deletedCost`, and each
+computer's from `GET /sandboxes/{id}/usage?since=<first of the month>`.
+
+Boat's refusals read in plain words: a sign-in Boat no longer accepts and a missing
+permission both ask to sign in again (keeping every permission ticked); a missing or
+lapsed plan (402, `billing_required`, `subscription_required`) gives Boat's reason and
+`https://boat.dev/dashboard?tab=billing`; the trial's limits (two sandboxes at once,
+small and default sizes, 25 hours, start rate, 2-hour auto-stop) each say what the trial
+allows.
 
 **GitHub Codespaces** uses `gh auth token` when it is needed and never stores it. `GET
 https://api.github.com/user` reports the token's scopes in `X-OAuth-Scopes`; without
@@ -1101,7 +1167,13 @@ continuation still brings them back; `computers::agent37` covers keys, instance
 creation bodies (including sizes), states, errors and the template build context;
 `computers::accounts` covers every provider's details and registration, computer counts,
 refusing to disconnect a provider in use and the messages of a disconnected one;
-`computers::boat` covers the sign-in address, refused scopes, `/me` and saved grants;
+`computers::boat` covers the sign-in address, refused scopes, `/me` and saved grants,
+the create and resume bodies, sizes, the trial read from `/limits`, state mapping, error
+messages, the create key, hosted port addresses, the viewer address, the setup script and
+a transport sending the port cookie and pairing secret without `Origin` to a local
+stand-in; its ignored `live_round_trip` (`JACKALOPE_BOAT_LIVE=1
+JACKALOPE_BOAT_TOKEN=<token with the sign-in's scopes>`) creates, uses, stops, resumes and
+deletes a real sandbox;
 `computers::codespaces` covers the `codespace` scope and the exact commands;
 `computers::sprites` covers refusing Fly.io tokens before any request and reading the
 organization; `computers::linux` covers the install script carrying this version's
@@ -1112,7 +1184,7 @@ per-client sign-ins and saving a rotated grant before it is used.
 a bot's computer chooser with a fake native bridge: each connect kind (a refused Fly.io
 token, waiting for and cancelling Boat's browser sign-in, the Codespaces command), the
 options menu from the keyboard, spend in the computers list, a size sent with a new
-computer, light and dark at 1280, 960 and 680 pixels.
+computer on Agent37 and on a connected Boat, light and dark at 1280, 960 and 680 pixels.
 `computers::platform` covers reading `os`, `arch` and Xcode from `hello`, records
 without them reading as Linux, and which projects need Xcode; `computers::tests` covers
 a paired machine keeping what its agent reported; `computers::pool` also covers Xcode
@@ -1157,5 +1229,6 @@ computer, bridge tools used by a real agent there, stdio connections and their a
 hook in a real Claude Code or Codex run there, the runner's local bridge and agent-browser
 in a built image, lost-contact recovery against a real computer, Git-synced workspaces
 and artifact transfers against a built image from Windows and macOS hosts, a swarm spread
-across this device and several real computers, a live Agent37 account, or a real Boat
-sign-in, GitHub CLI scope check or Sprites token in the installed app.
+across this device and several real computers, a live Agent37 account, a Boat computer
+created, resumed and deleted on a live account, or a real Boat sign-in, GitHub CLI scope
+check or Sprites token in the installed app.
