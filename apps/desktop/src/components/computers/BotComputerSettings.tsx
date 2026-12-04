@@ -42,6 +42,7 @@ import '../settings/settings.css';
 import './computers.css';
 import { describeError } from '@jackalope/contracts/errors';
 import { PairMachineForm } from './PairMachineForm';
+import { RepositoryChoice } from './RepositoryChoice';
 
 /** No computer, a local sandbox, a paired machine, or a compute provider's id. */
 type Kind = 'none' | 'local-docker' | 'remote-machine' | (string & {});
@@ -201,6 +202,7 @@ function OwnerComputerSettings({
   const [kind, setKind] = useState<Kind>('none');
   const { providers, error: providersError, replace: replaceProvider } = useComputeProviders();
   const [size, setSize] = useState<string | null>(null);
+  const [repository, setRepository] = useState<string | null>(null);
   const [machineId, setMachineId] = useState('');
   const [pairing, setPairing] = useState(false);
   const [settings, setSettings] = useState<ComputerSettings>(DEFAULT_COMPUTER_SETTINGS);
@@ -265,7 +267,9 @@ function OwnerComputerSettings({
     setKind(next);
     const provider = providers?.find((item) => item.id === next);
     setSize(provider ? defaultSize(provider) : null);
+    setRepository(null);
   };
+  const needsRepository = !!chosenProvider?.repository && !repository;
 
   const create = () =>
     run('create', async () => {
@@ -273,7 +277,7 @@ function OwnerComputerSettings({
         owner,
         kind === 'none' ? 'local-docker' : kind,
         kind === 'remote-machine' ? machineId : null,
-        chosenProvider ? { ...settings, size } : settings,
+        chosenProvider ? { ...settings, size, repository } : settings,
       );
       edited.current = false;
       await startComputer(created.id);
@@ -323,6 +327,7 @@ function OwnerComputerSettings({
               [
                 computerUsage(status),
                 computerProviderLabel(status),
+                status.settings.repository,
                 ...(status.provider === 'local-docker'
                   ? [`${status.settings.cpus} CPUs`, `${status.settings.memoryMb / 1024} GB`]
                   : []),
@@ -361,7 +366,7 @@ function OwnerComputerSettings({
           {status.idleStop && (
             <SettingRow
               title="Stop when idle"
-              description="Stops the sandbox after this long with no agent work and no open viewer. Its files are kept, and it starts again when an agent or viewer needs it."
+              description="Stops the computer after this long with no agent work and no open viewer. Its files are kept, and it starts again when an agent or viewer needs it."
             >
               <IdleStopSelect computer={status} disabled={!!busy} onChanged={setStatus} />
             </SettingRow>
@@ -496,6 +501,16 @@ function OwnerComputerSettings({
               ) : (
                 <>
                   <ProviderConnection provider={chosenProvider} />
+                  {chosenProvider.repository && (
+                    <RepositoryChoice
+                      provider={chosenProvider}
+                      owner={owner}
+                      settings={{ ...settings, size }}
+                      value={repository}
+                      disabled={!!busy}
+                      onChange={setRepository}
+                    />
+                  )}
                   <SizeChoices
                     provider={chosenProvider}
                     value={size}
@@ -508,7 +523,7 @@ function OwnerComputerSettings({
                   <Button
                     loading={busy === 'create'}
                     loadingLabel="Creating…"
-                    disabled={!!busy}
+                    disabled={!!busy || needsRepository}
                     onClick={() => void create()}
                   >
                     Create and start

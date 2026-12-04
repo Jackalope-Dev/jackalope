@@ -23,7 +23,7 @@ const fixture = `
 import React from '/node_modules/.vite/deps/react.js';
 import ReactDOM from '/node_modules/.vite/deps/react-dom_client.js';
 import { ComputersSettings } from '/src/components/settings/ComputersSettings.tsx';
-import { BotComputerSettings } from '/src/components/computers/BotComputerSettings.tsx';
+import { BotComputerSettings, ProjectComputerSettings } from '/src/components/computers/BotComputerSettings.tsx';
 import { applyThemeTokens, DEFAULT_THEME } from '/node_modules/@jackalope/brand/src/theme.ts';
 import '/src/index.css';
 import '/src/components/settings/settings.css';
@@ -43,17 +43,25 @@ const providers={
   command:'gh auth refresh -h github.com -s codespace',
   pitch:'Codespaces on your GitHub account, through the GitHub CLI sign-in you already have.',
   pricing:'From $0.18/h · billed by GitHub · free monthly hours on personal accounts',regions:'US, Europe, Asia, Australia',
-  sizes:[size('basicLinux32gb','2 cores · 8 GB',2,8,0.18),size('standardLinux32gb','4 cores · 16 GB',4,16,0.36),size('premiumLinux','8 cores · 32 GB',8,32,0.72)],defaultSize:'basicLinux32gb'}),
+  sizes:[size('basicLinux32gb','2 cores · 8 GB',2,8,0.18),size('standardLinux32gb','4 cores · 16 GB',4,16,0.36),size('premiumLinux','8 cores · 32 GB',8,32,0.72)],defaultSize:'basicLinux32gb',
+  createsComputers:true,repository:true}),
  'fly-sprites':provider('fly-sprites','Fly.io Sprites','token',{
   pitch:'Linux machines on your own Sprites organization that sleep when idle and wake on use.',
   pricing:'About $0.039 per CPU-hour + $0.022 per GB-hour of memory actually used · asleep: storage only',regions:'Global',
   token:{label:'Sprites token',placeholder:'org-name/…',help:'A Sprites token, created at sprites.dev for an organization. A Fly.io token does not work here.',url:'https://sprites.dev/',urlLabel:'Get a token at sprites.dev',
    refuse:{prefixes:['FlyV1 ','fm2_','fo1_','fm1r_'],message:"That's a Fly.io token. Create a Sprites token at sprites.dev instead."}}}),
 };
+if(location.search.includes('connected'))providers['github-codespaces']={...providers['github-codespaces'],connected:true,detail:null,command:null};
+const repositories=[
+ {name:'acme/web-app',private:true,description:'The storefront and its admin',pushedAt:'2026-12-02T10:00:00Z'},
+ {name:'octocat/hello-world',private:false,description:null,pushedAt:'2026-11-20T10:00:00Z'},
+ {name:'acme/infrastructure',private:true,description:'Terraform for every environment',pushedAt:'2026-11-01T10:00:00Z'},
+];
 const base={ownerKind:'bot',ownerId:'b',machineId:null,createdAt:'2026-12-01T00:00:00Z',lastUsedAt:null,settings:{cpus:2,memoryMb:4096,network:true,idleStopMinutes:10},phase:null,error:null,viewer:false,startable:false,inUse:false,stoppedIdle:false,usage:null};
 const computers=[
  {...base,id:'c1',name:'Scout computer',provider:'local-docker',providerLabel:'Local sandbox',canStop:true,idleStop:true,state:'running',viewer:true,usage:'idle 3 min · stops in 7 min'},
  {...base,id:'c2',name:'Web App agents',ownerKind:'project',ownerId:'p',provider:'agent37',providerLabel:'Agent37',canStop:true,idleStop:false,state:'stopped',settings:{...base.settings,size:'4x8'}},
+ {...base,id:'c4',name:'Docs computer',provider:'github-codespaces',providerLabel:'GitHub Codespaces',canStop:true,idleStop:true,state:'running',viewer:true,usage:'idle 2 min · stops in 8 min',settings:{...base.settings,size:'basicLinux32gb',repository:'acme/web-app'}},
 ];
 const f=window.computeFixture={calls:[],providers,signIn:null,
  theme:(isDark)=>applyThemeTokens({...DEFAULT_THEME,isDark}),
@@ -80,6 +88,10 @@ window.__TAURI_INTERNALS__={metadata:{currentWindow:{label:'main'},currentWebvie
   case 'computer_provider_disconnect':
    if(providers[args.id].computers)throw new Error('Delete your '+providers[args.id].label+' computer before disconnecting.');
    providers[args.id]={...providers[args.id],connected:false,account:null};return providers[args.id];
+  case 'computer_provider_repositories':return repositories;
+  case 'computer_prepare':
+   if(location.search.includes('gitlab'))throw new Error("This project's origin is on gitlab.com, not GitHub. Codespaces are made from a repository on github.com.");
+   return {...args.settings,repository:args.settings.repository??'acme/web-app'};
   case 'computer_configure':return {...base,id:'c3',name:'Scout computer',provider:args.provider,providerLabel:providers[args.provider]?.label,canStop:true,idleStop:false,state:'not-created',settings:args.settings};
   case 'computer_start':return {...base,id:'c3',name:'Scout computer',provider:'agent37',state:'starting',phase:'Starting'};
   case 'plugin:opener|open_url':return null;
@@ -87,9 +99,10 @@ window.__TAURI_INTERNALS__={metadata:{currentWindow:{label:'main'},currentWebvie
  }
 }};
 const bot=location.search.includes('bot');
+const project=location.search.includes('project');
 ReactDOM.createRoot(document.getElementById('root')).render(React.createElement('main',{className:'settings-section',style:{padding:24}},
  React.createElement('p',{style:{position:'fixed',bottom:0,right:4,zIndex:90,fontSize:10,pointerEvents:'none'}},'Browser fixture only; no provider is reached'),
- bot?React.createElement(BotComputerSettings,{bot:{id:'b',name:'Scout'}}):React.createElement(ComputersSettings)));
+ bot?React.createElement(BotComputerSettings,{bot:{id:'b',name:'Scout'}}):project?React.createElement(ProjectComputerSettings,{project:{id:'p',name:'Web App'}}):React.createElement(ComputersSettings)));
 `;
 const browser = await chromium.launch({
   channel: process.env.UI_BROWSER_CHANNEL ?? (process.platform === 'win32' ? 'msedge' : 'chrome'),
@@ -129,6 +142,7 @@ try {
   // The computers list names each computer's provider and its spend.
   await page.getByText('Agent37 · $1.37 this month', { exact: false }).waitFor();
   await page.getByText('Local sandbox', { exact: false }).first().waitFor();
+  await page.getByText('GitHub Codespaces · acme/web-app', { exact: false }).waitFor();
 
   for (const width of [1280, 960, 680]) {
     await page.setViewportSize({ width, height: width === 1280 ? 840 : 640 });
@@ -274,6 +288,85 @@ try {
     .click();
   await page.getByLabel('Sprites token').waitFor();
   await page.screenshot({ path: `${output}/chooser-connect-light.png`, fullPage: true });
+
+  // A bot's codespace is made from a repository the person picks: searched, or typed.
+  await page.goto(`${url}/?bot&connected`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+  await theme(page, false);
+  await page
+    .getByRole('group', { name: 'Computer' })
+    .getByRole('button', { name: /GitHub Codespaces/ })
+    .click();
+  const repository = page.getByRole('group', { name: 'Repository' });
+  await repository.getByRole('button', { name: /acme\/web-app/ }).waitFor();
+  const create = page.getByRole('button', { name: 'Create and start' });
+  assert.ok(await create.isDisabled(), 'a codespace needs a repository first');
+  const search = repository.getByRole('searchbox', { name: 'Search your repositories' });
+  await search.fill('terraform');
+  await repository.getByRole('button', { name: /acme\/infrastructure/ }).waitFor();
+  assert.equal(await repository.getByRole('button', { name: /acme\/web-app/ }).count(), 0);
+  await search.fill('octo/new-repo');
+  await repository.getByText('Use this repository').waitFor();
+  await search.fill('web');
+  await repository.getByRole('button', { name: /acme\/web-app/ }).focus();
+  await page.keyboard.press('Space');
+  assert.equal(
+    await repository.getByRole('button', { name: /acme\/web-app/ }).getAttribute('aria-pressed'),
+    'true',
+  );
+  await search.fill('');
+  assert.ok(!(await create.isDisabled()));
+  await page
+    .getByRole('group', { name: 'Size' })
+    .getByRole('button', { name: /4 cores/ })
+    .click();
+  for (const width of [1280, 680]) {
+    await page.setViewportSize({ width, height: width === 1280 ? 840 : 640 });
+    for (const dark of [false, true]) {
+      await theme(page, dark);
+      await noOverflow(page, width);
+      await page.screenshot({
+        path: `${output}/codespaces-repository-${width}-${dark ? 'dark' : 'light'}.png`,
+        fullPage: true,
+      });
+    }
+  }
+  await page.setViewportSize({ width: 1280, height: 840 });
+  await theme(page, false);
+  await create.click();
+  await page.waitForFunction(() =>
+    window.computeFixture.calls.some((call) => call.command === 'computer_start'),
+  );
+  const codespace = await page.evaluate(() =>
+    window.computeFixture.calls.find((call) => call.command === 'computer_configure'),
+  );
+  assert.equal(codespace.provider, 'github-codespaces');
+  assert.equal(codespace.settings.repository, 'acme/web-app');
+  assert.equal(codespace.settings.size, 'standardLinux32gb');
+
+  // A project's codespace uses the project's own repository, or says why it cannot.
+  await page.goto(`${url}/?project&connected`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+  await theme(page, false);
+  await page
+    .getByRole('group', { name: 'Agents run on' })
+    .getByRole('button', { name: /GitHub Codespaces/ })
+    .click();
+  await page.getByText('this project’s repository', { exact: false }).waitFor();
+  await page.getByText('acme/web-app', { exact: true }).waitFor();
+  assert.equal(await page.getByRole('group', { name: 'Repository' }).count(), 0);
+  assert.ok(!(await page.getByRole('button', { name: 'Create and start' }).isDisabled()));
+  await page.screenshot({ path: `${output}/codespaces-project-light.png`, fullPage: true });
+  await page.goto(`${url}/?project&connected&gitlab`, {
+    waitUntil: 'domcontentloaded',
+    timeout: 60000,
+  });
+  await theme(page, true);
+  await page
+    .getByRole('group', { name: 'Agents run on' })
+    .getByRole('button', { name: /GitHub Codespaces/ })
+    .click();
+  await page.getByText("This project's origin is on gitlab.com", { exact: false }).waitFor();
+  assert.ok(await page.getByRole('button', { name: 'Create and start' }).isDisabled());
+  await page.screenshot({ path: `${output}/codespaces-project-gitlab-dark.png`, fullPage: true });
   assert.deepEqual(errors, []);
   console.log('Compute providers fixture passed; screenshots in', output);
 } finally {

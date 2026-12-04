@@ -254,6 +254,7 @@ export function ComputersSettings() {
             description={[
               computerUsage(computer),
               computerProviderLabel(computer),
+              computer.settings.repository,
               spendThisMonth(compute.usage[computer.provider]?.computers[computer.id]),
               computer.ownerKind === 'bot'
                 ? 'Bot'
