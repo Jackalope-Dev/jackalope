@@ -37,7 +37,7 @@ const providers={
   token:{label:'Agent37 API key',placeholder:'sk_live_…',help:'Computers run and bill on your own Agent37 account.',url:'https://www.agent37.com/',urlLabel:'Get a key from Agent37',refuse:null}}),
  boat:provider('boat','Boat','oauth',{pitch:'Linux sandboxes on your own Boat account that keep their disk when stopped.',
   pricing:'From $0.018/h · $20 a month minimum plan · 7-day trial',regions:'EU: Germany, Finland, France',
-  sizes:[size('small','2 vCPU · 4 GB',2,4,0.018),size('default','4 vCPU · 8 GB',4,8,0.036),size('large','8 vCPU · 16 GB',8,16,0.072)],defaultSize:'default'}),
+  sizes:[size('small','2 vCPU · 4 GB',2,4,0.018),size('default','4 vCPU · 8 GB',4,8,0.036),size('large','8 vCPU · 16 GB',8,16,0.072)],defaultSize:'default',createsComputers:true}),
  'github-codespaces':provider('github-codespaces','GitHub Codespaces','github-cli',{account:'octocat',
   detail:'Your GitHub CLI sign-in cannot use Codespaces yet. Run gh auth refresh -h github.com -s codespace in a terminal, then check again.',
   command:'gh auth refresh -h github.com -s codespace',
@@ -50,6 +50,7 @@ const providers={
   token:{label:'Sprites token',placeholder:'org-name/…',help:'A Sprites token, created at sprites.dev for an organization. A Fly.io token does not work here.',url:'https://sprites.dev/',urlLabel:'Get a token at sprites.dev',
    refuse:{prefixes:['FlyV1 ','fm2_','fo1_','fm1r_'],message:"That's a Fly.io token. Create a Sprites token at sprites.dev instead."}}}),
 };
+if(location.search.includes('boat-connected'))providers.boat={...providers.boat,connected:true,account:'octocat'};
 const base={ownerKind:'bot',ownerId:'b',machineId:null,createdAt:'2026-12-01T00:00:00Z',lastUsedAt:null,settings:{cpus:2,memoryMb:4096,network:true,idleStopMinutes:10},phase:null,error:null,viewer:false,startable:false,inUse:false,stoppedIdle:false,usage:null};
 const computers=[
  {...base,id:'c1',name:'Scout computer',provider:'local-docker',providerLabel:'Local sandbox',canStop:true,idleStop:true,state:'running',viewer:true,usage:'idle 3 min · stops in 7 min'},
@@ -177,7 +178,11 @@ try {
   await page.waitForFunction(() => window.computeFixture.signIn);
   await page.evaluate(() => window.computeFixture.finishSignIn());
   await boat.getByText('Connected as octocat').waitFor();
-  await boat.getByText('cannot create Boat computers yet', { exact: false }).waitFor();
+  assert.equal(
+    await boat.getByText('cannot create Boat computers yet', { exact: false }).count(),
+    0,
+    'Boat creates computers',
+  );
 
   // Codespaces shows the exact command for the missing scope, then checks again.
   const codespaces = card('GitHub Codespaces');
@@ -262,6 +267,36 @@ try {
   );
   assert.equal(configured.provider, 'agent37');
   assert.equal(configured.settings.size, '4x8');
+
+  // A connected Boat offers its sizes and creates a computer there.
+  await page.goto(`${url}/?bot&boat-connected`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+  await theme(page, false);
+  await page.getByRole('group', { name: 'Computer' }).getByRole('button', { name: /Boat/ }).click();
+  const boatSizes = page.getByRole('group', { name: 'Size' });
+  await boatSizes.getByText('$0.036/h while running').waitFor();
+  assert.equal(
+    await boatSizes.getByRole('button', { name: /4 vCPU · 8 GB/ }).getAttribute('aria-pressed'),
+    'true',
+    "Boat's default size starts chosen",
+  );
+  await boatSizes.getByRole('button', { name: /2 vCPU · 4 GB/ }).click();
+  for (const dark of [false, true]) {
+    await theme(page, dark);
+    await page.screenshot({
+      path: `${output}/chooser-boat-${dark ? 'dark' : 'light'}.png`,
+      fullPage: true,
+    });
+  }
+  await theme(page, false);
+  await page.getByRole('button', { name: 'Create and start' }).click();
+  await page.waitForFunction(() =>
+    window.computeFixture.calls.some((call) => call.command === 'computer_start'),
+  );
+  const boatConfigured = await page.evaluate(() =>
+    window.computeFixture.calls.find((call) => call.command === 'computer_configure'),
+  );
+  assert.equal(boatConfigured.provider, 'boat');
+  assert.equal(boatConfigured.settings.size, 'small');
 
   // An unconnected provider offers its connect action in place.
   await page.goto(`${url}/?bot`, { waitUntil: 'domcontentloaded', timeout: 60000 });
