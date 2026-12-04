@@ -118,11 +118,15 @@ release dates.
 - [ ] Run the Boat live round trip (`computers::boat::tests::live_round_trip`) on an
   account with an active plan: create, the in-sandbox image build, agent requests through
   the port cookie, the viewer, stop, resume and Docker's restart, delete.
-- [ ] Create computers on GitHub Codespaces and Fly.io Sprites behind their existing
-  connections: codespaces reached through a supervised local `gh codespace ports
-  forward` that Jackalope's idle stop ends, and Sprites with the Linux install script as
-  a Sprites service; then accept each connection and computer, Boat's included, in an
-  installed app, including Boat's rotating refresh token across restarts.
+- [ ] Create computers on GitHub Codespaces behind its existing connection: codespaces
+  reached through a supervised local `gh codespace ports forward` that Jackalope's idle
+  stop ends; then accept each connection and computer, Boat's included, in an installed
+  app, including Boat's rotating refresh token across restarts.
+- [ ] Run the Sprites live round trip on an organization with a payment method and accept
+  a Sprites computer in an installed app: the install on a real Sprite, the service route
+  and `0.0.0.0` bind, waking from warm and cold, that an idle Sprite with Chrome running
+  does go to sleep, and spend; then give Sprites computers a viewer through Sprites' port
+  proxy (`/v1/sprites/{name}/proxy`).
 
 - [ ] Enforce Keep and combine worktree retention in native cleanup and integration (it is
   enforced only in Project worktrees today).

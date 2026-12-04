@@ -562,8 +562,10 @@ separate acceptance; smaller responses do not establish general cost or speed ga
   Codespaces through the GitHub CLI's sign-in with the `codespace` scope, and Sprites
   with an organization token. Boat computers are sandboxes running the computer image in
   Docker, reached through Boat's private hosted ports, stopped by Jackalope's idle stop
-  and resumed with their disk; this version cannot create Codespaces or Sprites
-  computers yet.
+  and resumed with their disk. Sprites computers are one Sprite each, the agent installed
+  with the Linux script and run as a Sprites service on the Sprite's URL, which wakes it;
+  it sleeps by itself and shows this month's estimated spend. This version cannot create
+  Codespaces computers yet.
   Tasks get one only after the person approves `computer_request`. Desktop control acts
   on the computer without an access question, browser tools drive its Chromium for local
   sandboxes with networking on, each site still asks first, and `computer_exec` runs
@@ -1007,7 +1009,11 @@ tests and a browser fixture only, and have not been accepted in an installed app
 computers are covered by unit tests, a local stand-in for the hosted port and a browser
 fixture; no Boat sandbox has yet been created, resumed or reached by this code on a live
 account, and the in-sandbox image build, the viewer through Boat's port cookie and
-Docker's restart after a resume are unverified.
+Docker's restart after a resume are unverified. Sprites computers are covered by unit
+tests, the install script on an Ubuntu 26.04 container and a browser fixture; no Sprite has
+been created yet (the test organization has no payment method), so the install on a real
+Sprite, the service route, waking and the bind address are unverified, and Sprites
+computers have no viewer.
 Placing swarm forks across hosts is covered by unit tests of the placer, the dispatcher and
 the lost-host retry; no swarm has yet run across this device and real computers, and host
 health is learned only from runs and resets when the app restarts.

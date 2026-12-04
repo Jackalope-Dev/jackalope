@@ -44,13 +44,14 @@ const providers={
   pitch:'Codespaces on your GitHub account, through the GitHub CLI sign-in you already have.',
   pricing:'From $0.18/h · billed by GitHub · free monthly hours on personal accounts',regions:'US, Europe, Asia, Australia',
   sizes:[size('basicLinux32gb','2 cores · 8 GB',2,8,0.18),size('standardLinux32gb','4 cores · 16 GB',4,16,0.36),size('premiumLinux','8 cores · 32 GB',8,32,0.72)],defaultSize:'basicLinux32gb'}),
- 'fly-sprites':provider('fly-sprites','Fly.io Sprites','token',{
-  pitch:'Linux machines on your own Sprites organization that sleep when idle and wake on use.',
-  pricing:'About $0.039 per CPU-hour + $0.022 per GB-hour of memory actually used · asleep: storage only',regions:'Global',
+ 'fly-sprites':provider('fly-sprites','Fly.io Sprites','token',{createsComputers:true,
+  pitch:'Linux machines with 8 vCPUs on your own Sprites organization that sleep seconds after use and wake on the next request.',
+  pricing:'$0.0385/CPU-hour + $0.022/GB-hour of memory while active · asleep: storage only',regions:'Global',
   token:{label:'Sprites token',placeholder:'org-name/…',help:'A Sprites token, created at sprites.dev for an organization. A Fly.io token does not work here.',url:'https://sprites.dev/',urlLabel:'Get a token at sprites.dev',
    refuse:{prefixes:['FlyV1 ','fm2_','fo1_','fm1r_'],message:"That's a Fly.io token. Create a Sprites token at sprites.dev instead."}}}),
 };
 if(location.search.includes('boat-connected'))providers.boat={...providers.boat,connected:true,account:'octocat'};
+if(location.search.includes('sprites'))providers['fly-sprites']={...providers['fly-sprites'],connected:true,account:'acme'};
 const base={ownerKind:'bot',ownerId:'b',machineId:null,createdAt:'2026-12-01T00:00:00Z',lastUsedAt:null,settings:{cpus:2,memoryMb:4096,network:true,idleStopMinutes:10},phase:null,error:null,viewer:false,startable:false,inUse:false,stoppedIdle:false,usage:null};
 const computers=[
  {...base,id:'c1',name:'Scout computer',provider:'local-docker',providerLabel:'Local sandbox',canStop:true,idleStop:true,state:'running',viewer:true,usage:'idle 3 min · stops in 7 min'},
@@ -157,6 +158,10 @@ try {
   await tokenField.fill('acme/1234/abcd/fixture');
   await sprites.getByRole('button', { name: 'Connect' }).click();
   await sprites.getByText('Connected as acme').waitFor();
+  assert.equal(
+    await sprites.getByText('cannot create Fly.io Sprites computers yet', { exact: false }).count(),
+    0,
+  );
   const tokenCalls = await page.evaluate(() =>
     window.computeFixture.calls.filter((call) => call.command === 'computer_provider_token'),
   );
@@ -309,6 +314,42 @@ try {
     .click();
   await page.getByLabel('Sprites token').waitFor();
   await page.screenshot({ path: `${output}/chooser-connect-light.png`, fullPage: true });
+
+  // A connected Sprites organization creates computers with its one shape.
+  await page.goto(`${url}/?bot&sprites`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+  await theme(page, false);
+  await page
+    .getByRole('group', { name: 'Computer' })
+    .getByRole('button', { name: /Fly.io Sprites/ })
+    .click();
+  await page.getByText('8 vCPUs', { exact: false }).first().waitFor();
+  assert.equal(await page.getByRole('group', { name: 'Size' }).count(), 0);
+  for (const width of [1280, 680]) {
+    await page.setViewportSize({ width, height: width === 1280 ? 840 : 640 });
+    for (const dark of [false, true]) {
+      await theme(page, dark);
+      await noOverflow(page, width);
+      await page.getByRole('button', { name: 'Create and start' }).waitFor();
+      await page.evaluate(
+        () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+      );
+      await page.screenshot({
+        path: `${output}/chooser-sprites-${width}-${dark ? 'dark' : 'light'}.png`,
+        fullPage: true,
+      });
+    }
+  }
+  await page.setViewportSize({ width: 1280, height: 840 });
+  await theme(page, false);
+  await page.getByRole('button', { name: 'Create and start' }).click();
+  await page.waitForFunction(() =>
+    window.computeFixture.calls.some((call) => call.command === 'computer_start'),
+  );
+  const spritesConfigured = await page.evaluate(() =>
+    window.computeFixture.calls.find((call) => call.command === 'computer_configure'),
+  );
+  assert.equal(spritesConfigured.provider, 'fly-sprites');
+  assert.equal(spritesConfigured.settings.size ?? null, null);
   assert.deepEqual(errors, []);
   console.log('Compute providers fixture passed; screenshots in', output);
 } finally {

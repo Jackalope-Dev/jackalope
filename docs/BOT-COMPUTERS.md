@@ -804,7 +804,7 @@ list prices kept with each provider; only spend comes from the provider.
 | Agent37 (`agent37`) | An API key, checked with Agent37 | `computers/secrets/agent37.bin` | Yes (see [Agent37](#agent37)) |
 | Boat (`boat`) | **Sign in with Boat** in the browser | The OAuth grant and login, `computers/secrets/boat.bin` | Yes (see [Boat](#boat)) |
 | GitHub Codespaces (`github-codespaces`) | The GitHub CLI's own sign-in | Nothing | Not in this version |
-| Fly.io Sprites (`fly-sprites`) | A Sprites token for an organization | The token and organization name, `computers/secrets/fly-sprites.bin` | Not in this version |
+| Fly.io Sprites (`fly-sprites`) | A Sprites token for an organization | The token and organization name, `computers/secrets/fly-sprites.bin` | Yes (see [Fly.io Sprites](#flyio-sprites)) |
 
 Every saved connection is a protected record. A provider that cannot create computers yet
 keeps its connection and refuses a new computer with "<Provider> computers are not
@@ -899,17 +899,71 @@ checks it with `GET https://api.sprites.dev/v1/sprites?max_results=1`, which nam
 organization. A Fly.io token (`FlyV1 …`, `fm2_`, `fo1_` or `fm1r_`) is refused as it is
 pasted and again before any request: Sprites does not accept it.
 
+### Fly.io Sprites
+
+Each Sprites computer is one Sprite on the connected organization, named
+`jackalope-<computer name>-<first 8 characters of its id>` (at most 40 characters, for its
+URL's host name). Sprites have fixed resources (8 vCPUs, memory Sprites sizes and grows,
+100 GB of disk), so there is no size to choose. The Sprite's name, id, URL and the key of
+the agent installed there are kept in `computers/fly-sprites.json`; its pairing secret and
+viewer password in `computers/secrets/fly-sprites-<computer id>.bin`.
+
+The first start creates the Sprite (`POST /v1/sprites` with `url_settings.auth: public`;
+a name already taken by an earlier interrupted start is adopted), then installs the agent
+with the [Linux script](#compute-providers), since Sprites have no Docker. The script and a
+small installer go to `/opt/jackalope` with `fs/write`; the secrets go to the root-only
+`/etc/jackalope/install.env`, which the install reads and removes, so no secret is ever in
+a request address. One `exec` starts the installer detached as root (`sudo -n`; Sprites
+run commands as the `sprite` user). It holds the Sprite awake with a Tasks API task
+(`jackalope-install`, 30 minutes) while it runs, since a Sprite pauses about 30 seconds
+after its last request, and leaves its exit code in `/var/log/jackalope-install.exit`,
+which Jackalope reads with `fs/read` every five seconds for up to 25 minutes; a failure
+reports the last lines of `/var/log/jackalope-install.log`. Sprites run Ubuntu, whose
+`chromium` package is a snap stub that cannot work without snapd, so the script installs
+Google Chrome from Google's signed apt repository there and links it as `chromium`.
+
+The agent then runs as the Sprites service `jackalope` (`/opt/jackalope/run.sh` as root,
+which runs `start.sh` as `bot`) with `http_port` 8765. The Sprite's URL routes to that port,
+and a request to a sleeping Sprite wakes it and starts the service first. The URL is public
+because Sprites' URL authentication (`sprite`) takes the `Authorization` header, which the
+agent's pairing secret needs; every request without that secret is refused by the agent,
+as on a cloud machine. The Sprites proxy reaches the service over the Sprite's network, so
+the agent listens on `0.0.0.0` there (`JACKALOPE_AGENT_HOST`, kept in
+`/etc/jackalope/computer.env`); the URL routes only that one port to the Sprite. A start
+of an installed Sprite only makes sure the service runs and the agent answers `hello`; a
+new Jackalope version (a different script) installs again and restarts the service, and a
+new Sprite under the same name (another id) is set up from the start.
+
+A Sprite pauses by itself and then costs only its storage, so Sprites computers have no
+Stop and no idle stop. Sprites' `running` and `warm` (paused with its processes kept,
+resuming in under a second) count as running; `cold` and `suspended` (processes dropped)
+count as stopped, and the next agent work starts it, which waits for the agent. A Sprite
+that no longer exists (404 or `deleting`) is not created yet. Deleting the computer
+deletes the Sprite and its files. There is no viewer: the URL serves only the agent's port.
+
+This month's spend comes from `GET /v1/usage?group_by=sprite`, priced at Sprites' list
+prices ($0.0385 per CPU-hour of CPU time used, $0.021875 per GB-hour of memory while
+running, $0.000683 per GB-hour of hot storage and $0.000027 per GB-hour of retained
+storage), so it is an estimate before plan allowances; per-computer spend matches each
+bucket's `sprite_ref` to the Sprite's name. Sprites' errors are shown in plain words: a
+refused token, a missing payment method (Sprites' own message with its link), the
+organization's limit of running Sprites, creating Sprites too fast and a Sprite that could
+not start, with when to try again where Sprites says.
+
 Providers whose machines have no published image or no Docker run the agent through
 `computers/linux.rs`: one root script for Debian or Ubuntu that writes the pairing secret
 and viewer password to the root-only `/etc/jackalope/computer.env`, then either runs this
 version's [published image](#the-image) with Docker, its agent and viewer ports bound to
 `127.0.0.1` and restarted with the machine, or, when Docker or the image is unavailable,
 installs what the image holds (its Dockerfile's Debian packages, npm tools and
-environment, read from the bundled Dockerfile so it stays the only list, plus this
+environment, with Google Chrome from Google's signed repository where the `chromium`
+package is missing or a snap stub, as on Ubuntu, read from the bundled Dockerfile so it stays the only list, plus this
 version's `agent.py`, `protocol.json` and `start.sh` in `/opt/jackalope` and the `bot`
 user) and starts `/opt/jackalope/run.sh` unless the provider's own service manager will.
-Outside a container the agent listens on `127.0.0.1` (`JACKALOPE_AGENT_HOST`), so only the
-provider's own route or a forward reaches it. The script holds no secret.
+Outside a container the agent listens on `127.0.0.1` (`JACKALOPE_AGENT_HOST`, unless the
+provider sets another address, which the script keeps in the environment file), so only
+the provider's own route or a forward reaches it. A restarted `run.sh` first ends the
+previous start's agent and display. The script holds no secret.
 
 ## Agent37
 
@@ -1175,8 +1229,12 @@ stand-in; its ignored `live_round_trip` (`JACKALOPE_BOAT_LIVE=1
 JACKALOPE_BOAT_TOKEN=<token with the sign-in's scopes>`) creates, uses, stops, resumes and
 deletes a real sandbox;
 `computers::codespaces` covers the `codespace` scope and the exact commands;
-`computers::sprites` covers refusing Fly.io tokens before any request and reading the
-organization; `computers::linux` covers the install script carrying this version's
+`computers::sprites` covers refusing Fly.io tokens before any request, reading the
+organization, Sprite names, the create, install and service requests, the exec exit
+frame, state mapping, plan and capacity errors and usage pricing, and has an ignored live
+round trip (`JACKALOPE_SPRITES_LIVE=1 cargo test --lib sprites_live -- --ignored
+--nocapture`, reading the token from `scratch/compute-providers/sprites-token`) that
+creates, installs, calls, lets sleep, wakes and deletes a real Sprite; `computers::linux` covers the install script carrying this version's
 agent and the Dockerfile's packages, the loopback ports and agent address, and valid
 shell; `oauth_loopback` covers the consent address, PKCE, the state check, granted scopes,
 per-client sign-ins and saving a rotated grant before it is used.
@@ -1230,5 +1288,5 @@ hook in a real Claude Code or Codex run there, the runner's local bridge and age
 in a built image, lost-contact recovery against a real computer, Git-synced workspaces
 and artifact transfers against a built image from Windows and macOS hosts, a swarm spread
 across this device and several real computers, a live Agent37 account, a Boat computer
-created, resumed and deleted on a live account, or a real Boat sign-in, GitHub CLI scope
-check or Sprites token in the installed app.
+created, resumed and deleted on a live account, a Sprites computer on a live organization,
+or a real Boat sign-in, GitHub CLI scope check or Sprites token in the installed app.
