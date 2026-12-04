@@ -1,11 +1,11 @@
 import {
   Badge,
   Button,
+  Choice,
   ConfirmDialog,
   FormField,
   InlineNotice,
   Input,
-  SegmentedControl,
   Select,
   SelectItem,
   SettingBody,
@@ -16,10 +16,12 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   type CloudMachine,
+  type ComputeProvider,
   type ComputerOwner,
   type ComputerSettings,
   type ComputerStatus,
   cloudMachines,
+  computerProviderLabel,
   computerStateLabel,
   computerUsage,
   configureOwnerComputer,
@@ -27,13 +29,13 @@ import {
   type DockerStatus,
   deleteComputer,
   dockerStatus,
+  formatHourly,
   ownerComputer,
-  providerLabel,
   startComputer,
   stopComputer,
 } from '../../lib/computers';
 import { isTauriEnvironment, openExternalUrl } from '../../lib/native/env';
-import { Agent37KeyForm, useAgent37 } from './Agent37Connect';
+import { ProviderConnect, ProviderConnection, useComputeProviders } from './ComputeProviders';
 import { ComputerViewer } from './ComputerViewer';
 import { IdleStopSelect } from './IdleStopSelect';
 import '../settings/settings.css';
@@ -41,7 +43,51 @@ import './computers.css';
 import { describeError } from '@jackalope/contracts/errors';
 import { PairMachineForm } from './PairMachineForm';
 
-type Kind = 'none' | 'local-docker' | 'remote-machine' | 'agent37';
+/** No computer, a local sandbox, a paired machine, or a compute provider's id. */
+type Kind = 'none' | 'local-docker' | 'remote-machine' | (string & {});
+
+/** The size a new computer on `provider` gets unless the person picks another. */
+const defaultSize = (provider: ComputeProvider) =>
+  provider.defaultSize ?? provider.sizes[0]?.id ?? null;
+
+/** What a provider's computers cost and whether it is ready, for its row in the chooser. */
+function providerSummary(provider: ComputeProvider) {
+  if (!provider.connected) return `Not connected · ${provider.pricing}`;
+  if (!provider.createsComputers) return `Connected · not available yet · ${provider.pricing}`;
+  return provider.account ? `${provider.account} · ${provider.pricing}` : provider.pricing;
+}
+
+/** A connected provider's sizes with their price per running hour. */
+function SizeChoices({
+  provider,
+  value,
+  disabled,
+  onChange,
+}: {
+  provider: ComputeProvider;
+  value: string | null;
+  disabled?: boolean;
+  onChange: (size: string) => void;
+}) {
+  if (!provider.sizes.length) return null;
+  return (
+    <fieldset className="compute-provider-sizes">
+      <legend className="swarm-hosts-legend">Size</legend>
+      <div className="ui-choice-list">
+        {provider.sizes.map((size) => (
+          <Choice
+            key={size.id}
+            selected={value === size.id}
+            disabled={disabled}
+            title={size.label}
+            description={`${formatHourly(size.usdPerHour)} while running`}
+            onClick={() => onChange(size.id)}
+          />
+        ))}
+      </div>
+    </fieldset>
+  );
+}
 
 /** Status refresh while a computer runs, so its idle countdown stays current. */
 const RUNNING_REFRESH_MS = 30_000;
@@ -153,7 +199,8 @@ function OwnerComputerSettings({
   const [machines, setMachines] = useState<CloudMachine[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [kind, setKind] = useState<Kind>('none');
-  const [agent37, setAgent37] = useAgent37();
+  const { providers, error: providersError, replace: replaceProvider } = useComputeProviders();
+  const [size, setSize] = useState<string | null>(null);
   const [machineId, setMachineId] = useState('');
   const [pairing, setPairing] = useState(false);
   const [settings, setSettings] = useState<ComputerSettings>(DEFAULT_COMPUTER_SETTINGS);
@@ -213,13 +260,20 @@ function OwnerComputerSettings({
     }
   };
 
+  const chosenProvider = providers?.find((provider) => provider.id === kind) ?? null;
+  const choose = (next: Kind) => {
+    setKind(next);
+    const provider = providers?.find((item) => item.id === next);
+    setSize(provider ? defaultSize(provider) : null);
+  };
+
   const create = () =>
     run('create', async () => {
       const created = await configureOwnerComputer(
         owner,
         kind === 'none' ? 'local-docker' : kind,
         kind === 'remote-machine' ? machineId : null,
-        settings,
+        chosenProvider ? { ...settings, size } : settings,
       );
       edited.current = false;
       await startComputer(created.id);
@@ -268,7 +322,7 @@ function OwnerComputerSettings({
               status.error ??
               [
                 computerUsage(status),
-                providerLabel(status.provider),
+                computerProviderLabel(status),
                 ...(status.provider === 'local-docker'
                   ? [`${status.settings.cpus} CPUs`, `${status.settings.memoryMb / 1024} GB`]
                   : []),
@@ -277,8 +331,7 @@ function OwnerComputerSettings({
                 .join(' · ')
             }
           >
-            {status.state === 'running' &&
-            (status.provider === 'local-docker' || status.provider === 'agent37') ? (
+            {status.state === 'running' && status.canStop ? (
               <Button
                 variant="outline"
                 loading={busy === 'stop'}
@@ -305,7 +358,7 @@ function OwnerComputerSettings({
               <ComputerViewer computer={status} />
             </SettingBody>
           )}
-          {status.provider === 'local-docker' && (
+          {status.idleStop && (
             <SettingRow
               title="Stop when idle"
               description="Stops the sandbox after this long with no agent work and no open viewer. Its files are kept, and it starts again when an agent or viewer needs it."
@@ -344,11 +397,11 @@ function OwnerComputerSettings({
           <SettingRow
             title="Delete computer"
             description={
-              status.provider === 'agent37'
-                ? 'Deletes the computer from your Agent37 account with everything stored in it.'
-                : status.provider === 'remote-machine'
-                  ? `Disconnects ${owner.kind === 'bot' ? 'the bot' : 'this project'} from this machine. The machine and its files stay where they run.`
-                  : 'Removes the computer and everything stored in it, including its browser sign-ins.'
+              status.provider === 'remote-machine'
+                ? `Disconnects ${owner.kind === 'bot' ? 'the bot' : 'this project'} from this machine. The machine and its files stay where they run.`
+                : status.provider === 'local-docker'
+                  ? 'Removes the computer and everything stored in it, including its browser sign-ins.'
+                  : `Deletes the computer from your ${computerProviderLabel(status)} account with everything stored in it.`
             }
           >
             <ConfirmDialog
@@ -370,7 +423,7 @@ function OwnerComputerSettings({
                 try {
                   await deleteComputer(status.id);
                   setStatus(null);
-                  setKind('none');
+                  choose('none');
                 } catch (cause) {
                   setError(describeError(cause));
                 }
@@ -380,25 +433,77 @@ function OwnerComputerSettings({
         </>
       ) : (
         <SettingBody>
-          <SegmentedControl
-            label={title}
-            value={kind}
-            onChange={setKind}
-            items={[
-              { id: 'none', label: emptyLabel },
-              { id: 'local-docker', label: 'Local sandbox' },
-              { id: 'remote-machine', label: 'Cloud machine' },
-              { id: 'agent37', label: 'Agent37' },
-            ]}
-          />
-          {kind === 'agent37' && (
-            <div className="mt-3 space-y-3">
-              {agent37 ? (
+          <fieldset className="compute-provider-chooser" aria-label={title}>
+            <div className="ui-choice-list">
+              <Choice
+                selected={kind === 'none'}
+                title={emptyLabel}
+                description={
+                  ownerKind === 'project'
+                    ? 'Agents run on this device, as they do without a computer'
+                    : 'No computer of its own'
+                }
+                onClick={() => choose('none')}
+              />
+              <Choice
+                selected={kind === 'local-docker'}
+                title="Local sandbox"
+                description="A Linux desktop in Docker on this device · free"
+                onClick={() => choose('local-docker')}
+              />
+              <Choice
+                selected={kind === 'remote-machine'}
+                title="Your cloud machine"
+                description={
+                  machines.length
+                    ? `${machines.length} paired · you run and pay for it`
+                    : 'A machine you run and pair · you pay for it'
+                }
+                onClick={() => choose('remote-machine')}
+              />
+              {providers?.map((provider) => (
+                <Choice
+                  key={provider.id}
+                  selected={kind === provider.id}
+                  title={provider.label}
+                  description={providerSummary(provider)}
+                  onClick={() => choose(provider.id)}
+                />
+              ))}
+            </div>
+          </fieldset>
+          {providersError && (
+            <InlineNotice tone="error" className="mt-3">
+              {providersError}
+            </InlineNotice>
+          )}
+          {chosenProvider && (
+            <div className="compute-provider-panel">
+              <p className="form-field-description">
+                <Badge variant="accent">Beta</Badge> {chosenProvider.pitch} It bills to your{' '}
+                {chosenProvider.label} account. Regions: {chosenProvider.regions}.
+              </p>
+              {!chosenProvider.connected ? (
                 <>
+                  <ProviderConnection provider={chosenProvider} />
+                  <ProviderConnect provider={chosenProvider} onConnected={replaceProvider} />
+                </>
+              ) : !chosenProvider.createsComputers ? (
+                <InlineNotice tone="info">
+                  This version of Jackalope cannot create {chosenProvider.label} computers yet. Your
+                  connection is saved for when it can.
+                </InlineNotice>
+              ) : (
+                <>
+                  <ProviderConnection provider={chosenProvider} />
+                  <SizeChoices
+                    provider={chosenProvider}
+                    value={size}
+                    disabled={!!busy}
+                    onChange={setSize}
+                  />
                   <p className="form-field-description">
-                    <Badge variant="accent">Beta</Badge> A Linux computer on your Agent37 account,
-                    billed to your balance while it runs. It sleeps after 10 idle minutes. The first
-                    start builds its image there, which takes several minutes.
+                    The first start sets the computer up there, which takes several minutes.
                   </p>
                   <Button
                     loading={busy === 'create'}
@@ -409,8 +514,6 @@ function OwnerComputerSettings({
                     Create and start
                   </Button>
                 </>
-              ) : (
-                <Agent37KeyForm beta onConnected={() => setAgent37(true)} />
               )}
             </div>
           )}

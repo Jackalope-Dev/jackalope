@@ -15,22 +15,27 @@ import {
   type ComputerStatus,
   cloudMachines,
   computerPreferences,
+  computerProviderLabel,
   computerStateLabel,
   computerUsage,
   type DockerStatus,
   deleteComputer,
   dockerStatus,
+  formatSpend,
   listComputers,
-  providerLabel,
   setComputerPreferences,
   stopComputer,
 } from '../../lib/computers';
 import { isTauriEnvironment, openExternalUrl } from '../../lib/native/env';
 import { useViewTabStore } from '../../stores/viewTabStore';
-import { Agent37Settings } from '../computers/Agent37Connect';
 import { AgentSignIns } from '../computers/AgentSignIns';
+import { ComputeProvidersSettings, useComputeProviders } from '../computers/ComputeProviders';
 import { IdleStopSelect } from '../computers/IdleStopSelect';
 import { ActionError } from '../ui/ActionError';
+
+/** A computer's spend this month, when its provider reports it. */
+const spendThisMonth = (usd: number | undefined) =>
+  usd === undefined ? null : `${formatSpend(usd)} this month`;
 
 function dockerSummary(status: DockerStatus) {
   const engine =
@@ -42,8 +47,9 @@ function dockerSummary(status: DockerStatus) {
   return `${engine} ${status.serverVersion ?? ''}${status.arch ? ` · ${status.arch}` : ''}`.trim();
 }
 
-/** Docker readiness, where cloud machines live, and every bot or task computer. */
+/** Docker readiness, compute providers, where cloud machines live, and every computer. */
 export function ComputersSettings() {
+  const compute = useComputeProviders();
   const [docker, setDocker] = useState<DockerStatus | null>(null);
   const [machineCount, setMachineCount] = useState<number | null>(null);
   const [computers, setComputers] = useState<ComputerStatus[]>([]);
@@ -122,7 +128,7 @@ export function ComputersSettings() {
     setError('');
     try {
       await action();
-      await refresh();
+      await Promise.all([refresh(), compute.refresh()]);
     } catch (cause) {
       setError(describeError(cause));
     } finally {
@@ -203,7 +209,12 @@ export function ComputersSettings() {
         </SettingRow>
       </SettingGroup>
 
-      <Agent37Settings />
+      <ComputeProvidersSettings
+        providers={compute.providers}
+        usage={compute.usage}
+        error={compute.error}
+        onChange={compute.replace}
+      />
 
       <AgentSignIns
         keepApiKeysOnDevice={preferences?.keepApiKeysOnDevice ?? false}
@@ -234,14 +245,16 @@ export function ComputersSettings() {
                 <Badge variant={computer.state === 'running' ? 'accent' : 'default'}>
                   {computerStateLabel(computer)}
                 </Badge>
-                {(computer.ownerKind === 'project' || computer.provider === 'agent37') && (
+                {(computer.ownerKind === 'project' ||
+                  compute.providers?.some((provider) => provider.id === computer.provider)) && (
                   <Badge variant="accent">Beta</Badge>
                 )}
               </span>
             }
             description={[
               computerUsage(computer),
-              providerLabel(computer.provider),
+              computerProviderLabel(computer),
+              spendThisMonth(compute.usage[computer.provider]?.computers[computer.id]),
               computer.ownerKind === 'bot'
                 ? 'Bot'
                 : computer.ownerKind === 'project'
@@ -253,10 +266,10 @@ export function ComputersSettings() {
               .join(' · ')}
           >
             <div className="flex flex-wrap gap-2">
-              {computer.provider === 'local-docker' && (
+              {computer.idleStop && (
                 <IdleStopSelect computer={computer} disabled={!!busy} onChanged={replace} />
               )}
-              {computer.state === 'running' && computer.provider === 'local-docker' && (
+              {computer.state === 'running' && computer.canStop && (
                 <Button
                   variant="outline"
                   loading={busy === `stop:${computer.id}`}

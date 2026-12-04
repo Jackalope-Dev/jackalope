@@ -30,7 +30,7 @@ static INFO: Info = Info {
     label: "Fly.io Sprites",
     connect: Connect::Token,
     pitch: "Linux machines on your own Sprites organization that sleep when idle and wake on use.",
-    pricing: "About $0.039 per CPU-hour + $0.022 per GB-hour of memory, for what is used · nothing while asleep",
+    pricing: "About $0.039 per CPU-hour + $0.022 per GB-hour of memory actually used · asleep: storage only",
     regions: "Global",
     sizes: &[],
     default_size: None,

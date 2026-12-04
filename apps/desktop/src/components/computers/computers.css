@@ -120,3 +120,152 @@
   font-size: var(--text-sm);
   font-weight: 500;
 }
+
+.compute-provider-section {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.compute-provider-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  min-width: 0;
+}
+
+@container (max-width: 620px) {
+  .compute-provider-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.compute-provider-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.compute-provider-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: var(--control-height-compact);
+}
+
+.compute-provider-header h3 {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+
+.compute-provider-pitch,
+.compute-provider-note {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+.compute-provider-facts {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.compute-provider-facts > div {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+  gap: 8px;
+}
+
+.compute-provider-facts dt {
+  color: var(--color-text-secondary);
+}
+
+.compute-provider-facts dd {
+  margin: 0;
+  color: var(--color-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.compute-provider-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+.compute-provider-state[data-connected] {
+  color: var(--color-text-primary);
+  font-weight: 500;
+}
+
+.compute-provider-state[data-connected] > svg {
+  flex-shrink: 0;
+  color: var(--color-success);
+}
+
+.compute-provider-connect {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin-top: auto;
+}
+
+.compute-provider-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.compute-provider-waiting {
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+.compute-provider-chooser,
+.compute-provider-sizes {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.compute-provider-command {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xs);
+  background: var(--color-surface-sunken);
+}
+
+.compute-provider-command code {
+  max-width: 100%;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+/* The chosen provider under the computer chooser; its rows set their own margins to 0. */
+.compute-provider-panel {
+  margin-top: 12px;
+}
+
+.compute-provider-panel > * + * {
+  margin-top: 12px;
+}
