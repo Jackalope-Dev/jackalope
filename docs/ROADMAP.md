@@ -172,8 +172,8 @@ grant state with revoke controls. Persistent agent browser profiles, one per pro
 optionally per bot, keep sign-ins between tasks with per-site permission and a
 person-only sign-in window. Bots can also have their own computer, a Linux sandbox in
 Docker, a paired cloud machine the person runs or a machine on their own Agent37
-account, their Boat account or a Sprite on their own Fly.io Sprites organization (GitHub
-Codespaces connects today; its computers are next), where desktop and browser tools act instead of on the person's desktop; tasks
+account, their Boat account, a GitHub codespace or a Sprite on their own Fly.io Sprites
+organization, where desktop and browser tools act instead of on the person's desktop; tasks
 get one only with the person's approval. A project can run its Claude Code and Codex
 task agents on such a computer while checks, review and merging stay local, and a
 swarm can spread its tasks across this device and the person's computers, each placed by

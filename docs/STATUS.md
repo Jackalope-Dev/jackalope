@@ -564,8 +564,11 @@ separate acceptance; smaller responses do not establish general cost or speed ga
   Docker, reached through Boat's private hosted ports, stopped by Jackalope's idle stop
   and resumed with their disk. Sprites computers are one Sprite each, the agent installed
   with the Linux script and run as a Sprites service on the Sprite's URL, which wakes it;
-  it sleeps by itself and shows this month's estimated spend. This version cannot create
-  Codespaces computers yet.
+  it sleeps by itself and shows this month's estimated spend. GitHub Codespaces computers
+  are codespaces made from the project's GitHub repository or one the person picks for a
+  bot, running the computer image in the codespace's Docker (built there when it is not
+  published) and reached through a supervised `gh codespace ports forward`, with a viewer
+  and Jackalope's idle stop.
   Tasks get one only after the person approves `computer_request`. Desktop control acts
   on the computer without an access question, browser tools drive its Chromium for local
   sandboxes with networking on, each site still asks first, and `computer_exec` runs
@@ -1014,6 +1017,8 @@ tests, the install script on an Ubuntu 26.04 container and a browser fixture; no
 been created yet (the test organization has no payment method), so the install on a real
 Sprite, the service route, waking and the bind address are unverified, and Sprites
 computers have no viewer.
+Codespaces computers passed a live create, agent call, stop, start and delete from the unit
+test against a real codespace, but have not been accepted in an installed app.
 Placing swarm forks across hosts is covered by unit tests of the placer, the dispatcher and
 the lost-host retry; no swarm has yet run across this device and real computers, and host
 health is learned only from runs and resets when the app restarts.

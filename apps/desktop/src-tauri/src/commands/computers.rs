@@ -107,6 +107,10 @@ pub struct ComputerSettings {
     /// provider's default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<String>,
+    /// The `owner/name` repository the computer is made from, for providers
+    /// that make computers from one ([`Provider::prepare`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository: Option<String>,
 }
 
 fn default_cpus() -> f32 {
@@ -131,6 +135,7 @@ impl Default for ComputerSettings {
             project_mount: None,
             idle_stop_minutes: default_idle(),
             size: None,
+            repository: None,
         }
     }
 }
@@ -277,7 +282,10 @@ pub(crate) fn configure(
         .iter_mut()
         .find(|c| c.owner_kind == kind && c.owner_id == owner)
     {
-        if existing.provider != provider || existing.machine_id != machine_id {
+        if existing.provider != provider
+            || existing.machine_id != machine_id
+            || existing.settings.repository != settings.repository
+        {
             return Err("Delete this computer before choosing another kind of machine.".into());
         }
         existing.name = name;
@@ -459,6 +467,17 @@ pub(crate) trait Provider: Send + Sync {
     /// Whether a computer can be given to this provider now, before its record
     /// is saved: its account is connected, or its paired machine exists.
     fn check(&self, _root: &Path, _machine_id: Option<&str>) -> Result<(), String> {
+        Ok(())
+    }
+    /// Completes and checks what the provider needs from the owner before the
+    /// record is saved, such as the repository a computer is made from.
+    /// `project` is the owner's folder for a project computer.
+    fn prepare(
+        &self,
+        _root: &Path,
+        _settings: &mut ComputerSettings,
+        _project: Option<&Path>,
+    ) -> Result<(), String> {
         Ok(())
     }
     /// Ends anything this device keeps open for the computer, such as a local
@@ -1024,6 +1043,7 @@ macro_rules! tauri_commands {
             commands::computers::computer_list,
             commands::computers::computer_status,
             commands::computers::computer_configure,
+            commands::computers::computer_prepare,
             commands::computers::computer_start,
             commands::computers::computer_stop,
             commands::computers::computer_delete,
@@ -1045,6 +1065,7 @@ macro_rules! tauri_commands {
             commands::computers::accounts::computer_providers,
             commands::computers::accounts::computer_provider_check,
             commands::computers::accounts::computer_provider_usage,
+            commands::computers::accounts::computer_provider_repositories,
             commands::computers::accounts::computer_provider_token,
             commands::computers::accounts::computer_provider_oauth_begin,
             commands::computers::accounts::computer_provider_oauth_complete,
@@ -1106,8 +1127,10 @@ pub async fn computer_configure(
             "Only bots and projects get a computer from settings; tasks ask for one.".into(),
         );
     }
+    let runtime = state.inner().clone();
     let root = state.computers_root();
     blocking(move || {
+        let settings = prepare(&runtime, &owner_kind, &owner_id, &provider, settings)?;
         let (name, decisions) = if owner_kind == PROJECT {
             (format!("{} agents", owner_name.trim()), owner_id.clone())
         } else {
@@ -1129,6 +1152,40 @@ pub async fn computer_configure(
         Ok(status(&root, computer))
     })
     .await
+}
+
+/// The owner's settings as [`Provider::prepare`] completes them, for a
+/// provider that knows it.
+fn prepare(
+    runtime: &TaskRuntime,
+    owner_kind: &str,
+    owner_id: &str,
+    provider: &str,
+    mut settings: ComputerSettings,
+) -> Result<ComputerSettings, String> {
+    let Ok(chosen) = self::provider(provider) else {
+        return Ok(settings);
+    };
+    let folder = (owner_kind == PROJECT)
+        .then(|| super::project_registry::record(runtime, owner_id))
+        .flatten()
+        .map(|project| PathBuf::from(project.path));
+    chosen.prepare(&runtime.computers_root(), &mut settings, folder.as_deref())?;
+    Ok(settings)
+}
+
+/// What [`computer_configure`] would save for these settings, such as the
+/// repository a project's computer is made from, or why it would refuse.
+#[tauri::command]
+pub async fn computer_prepare(
+    owner_kind: String,
+    owner_id: String,
+    provider: String,
+    settings: ComputerSettings,
+    state: tauri::State<'_, TaskRuntime>,
+) -> Result<ComputerSettings, String> {
+    let runtime = state.inner().clone();
+    blocking(move || prepare(&runtime, &owner_kind, &owner_id, &provider, settings)).await
 }
 
 #[tauri::command]

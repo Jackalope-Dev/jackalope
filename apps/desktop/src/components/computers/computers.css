@@ -269,3 +269,9 @@
 .compute-provider-panel > * + * {
   margin-top: 12px;
 }
+
+.compute-provider-repository {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}

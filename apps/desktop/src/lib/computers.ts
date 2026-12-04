@@ -21,6 +21,8 @@ export interface ComputerSettings {
   idleStopMinutes?: number;
   /** The provider's size id; absent uses the provider's default. */
   size?: string | null;
+  /** The `owner/name` repository the computer is made from, for providers that need one. */
+  repository?: string | null;
 }
 
 export interface ComputerStatus {
@@ -200,6 +202,44 @@ export interface ComputeProvider {
   } | null;
   /** Whether this version can create computers there yet. */
   createsComputers: boolean;
+  /** Each computer is made from a repository chosen for it. Absent from older builds. */
+  repository?: boolean;
+}
+
+/** A repository a computer can be made from. */
+export interface ProviderRepository {
+  /** `owner/name`. */
+  name: string;
+  private: boolean;
+  description: string | null;
+  pushedAt: string | null;
+}
+
+/** The repositories a computer on this provider can be made from, most recently pushed first. */
+export const computeProviderRepositories = (id: string) =>
+  invokeNative<ProviderRepository[]>('computer_provider_repositories', { id });
+
+/**
+ * The settings a new computer would be saved with, such as the repository a project's
+ * computer is made from, or the reason it would be refused.
+ */
+export const prepareOwnerComputer = (
+  owner: Pick<ComputerOwner, 'kind' | 'id'>,
+  provider: string,
+  settings: ComputerSettings,
+) =>
+  invokeNative<ComputerSettings>('computer_prepare', {
+    ownerKind: owner.kind,
+    ownerId: owner.id,
+    provider,
+    settings,
+  });
+
+/** `owner/name` when the text could name a repository. */
+export function repositoryName(text: string): string | null {
+  const match = /^([A-Za-z0-9][A-Za-z0-9-]{0,38})\/([A-Za-z0-9._-]{1,100})$/.exec(text.trim());
+  if (!match || match[2] === '.' || match[2] === '..') return null;
+  return `${match[1]}/${match[2]}`;
 }
 
 /** This month's spend in US dollars, overall and by computer id. */

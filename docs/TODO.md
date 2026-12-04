@@ -118,10 +118,10 @@ release dates.
 - [ ] Run the Boat live round trip (`computers::boat::tests::live_round_trip`) on an
   account with an active plan: create, the in-sandbox image build, agent requests through
   the port cookie, the viewer, stop, resume and Docker's restart, delete.
-- [ ] Create computers on GitHub Codespaces behind its existing connection: codespaces
-  reached through a supervised local `gh codespace ports forward` that Jackalope's idle
-  stop ends; then accept each connection and computer, Boat's included, in an installed
-  app, including Boat's rotating refresh token across restarts.
+- [ ] Accept every compute provider connection and computer in an installed app: Boat's
+  sign-in and its rotating refresh token across restarts, a bot's and a project's
+  codespace with Watch and Take over through the forward, the idle stop, and quit ending
+  every `gh` forward.
 - [ ] Run the Sprites live round trip on an organization with a payment method and accept
   a Sprites computer in an installed app: the install on a real Sprite, the service route
   and `0.0.0.0` bind, waking from warm and cold, that an idle Sprite with Chrome running
