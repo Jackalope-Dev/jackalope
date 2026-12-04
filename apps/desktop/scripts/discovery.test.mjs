@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import {
   discoverCodebaseContext,
@@ -163,4 +164,49 @@ test('discovery tags Swift packages and iOS apps from their project files', asyn
   }
   assert.ok(result.testCommands.includes('swift test'));
   assert.ok(result.sourceFilesDetected.includes('Podfile'));
+});
+
+test('discovery only reads files the native context reader accepts', async () => {
+  const read = new Set();
+  await discoverCodebaseContext(
+    { projectId: 'allowlist', projectName: 'Allowlist', projectPath: '/fixture' },
+    async (path) => {
+      read.add(path);
+      return null;
+    },
+  );
+  const source = await readFile(
+    new URL('../src-tauri/src/commands/tasks.rs', import.meta.url),
+    'utf8',
+  );
+  const list = source.match(/fn task_read_context[\s\S]*?let allowed = \[([\s\S]*?)\];/)?.[1];
+  assert.ok(list, 'task_read_context allowlist not found');
+  const allowed = new Set([...list.matchAll(/"([^"]+)"/g)].map((match) => match[1]));
+  assert.deepEqual(
+    [...read].filter((path) => !allowed.has(path)),
+    [],
+  );
+});
+
+test('discovery skips a file it cannot read and fails only when nothing can be read', async () => {
+  const result = await discoverCodebaseContext(
+    { projectId: 'skip', projectName: 'Skip', projectPath: '/fixture' },
+    async (path) => {
+      if (path === 'TODO.md') throw new Error('Context file exceeds 256 KiB.');
+      return path === 'docs/TODO.md' ? '- [ ] Still read' : null;
+    },
+  );
+  assert.deepEqual(result.unreadFiles, [
+    { path: 'TODO.md', error: 'Context file exceeds 256 KiB.' },
+  ]);
+  assert.equal(result.openTasks[0].title, 'Still read');
+  await assert.rejects(
+    discoverCodebaseContext(
+      { projectId: 'gone', projectName: 'Gone', projectPath: '/missing' },
+      async () => {
+        throw new Error('No such file or directory');
+      },
+    ),
+    /No such file or directory/,
+  );
 });

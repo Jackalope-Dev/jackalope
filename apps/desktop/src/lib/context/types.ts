@@ -23,6 +23,8 @@ export interface DiscoveredCodebaseMemory {
   tokenUsageEstimate: number;
   scanDurationMs: number;
   sourceFilesDetected: string[];
+  /** Context files the reader failed on, with its error. */
+  unreadFiles?: { path: string; error: string }[];
   metaAgent?: string;
   projectDefaults?: ProjectDefaults;
 }

@@ -76,6 +76,16 @@ export const useContextMemoryStore = create<ContextMemoryState>()(
             },
           });
 
+          if (memory.unreadFiles?.length)
+            useAuditStore.getState().addEntry({
+              projectId: id,
+              projectName: name,
+              category: 'discovery',
+              severity: 'warning',
+              title: 'Some context files were skipped',
+              message: memory.unreadFiles.map((file) => `${file.path}: ${file.error}`).join('\n'),
+            });
+
           return memory;
         } catch (error) {
           set((state) => ({ scanning: { ...state.scanning, [id]: false } }));

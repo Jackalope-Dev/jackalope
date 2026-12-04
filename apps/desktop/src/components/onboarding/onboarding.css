@@ -508,11 +508,6 @@
   font-size: var(--text-sm);
   line-height: 1.65;
 }
-.workspace-transition-error {
-  max-height: 120px;
-  overflow: auto;
-  overflow-wrap: anywhere;
-}
 .workspace-transition-checks {
   display: grid;
   gap: 6px;
@@ -522,12 +517,38 @@
 }
 .workspace-transition-checks li {
   display: flex;
-  align-items: baseline;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  column-gap: 16px;
 }
-.workspace-transition-checks li > span:last-child {
+.workspace-transition-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   flex-shrink: 0;
+}
+.workspace-transition-failed {
+  font-weight: 600;
+}
+.workspace-transition-failure {
+  flex-basis: 100%;
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--color-on-action) 35%, transparent);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-on-action) 10%, transparent);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  line-height: 1.5;
+}
+.workspace-transition-error {
+  max-height: 120px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  opacity: 0.85;
 }
 .workspace-transition-actions {
   display: flex;
@@ -537,19 +558,35 @@
   gap: 12px;
   margin-top: 8px;
 }
-.workspace-transition-actions button {
+.workspace-transition-actions .ui-button {
+  border-color: var(--color-on-action);
   background: var(--color-on-action);
   color: var(--color-action);
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
-.workspace-transition-actions button:last-child {
-  color: inherit;
+.workspace-transition-actions .ui-button[data-emphasis="secondary"] {
   background: transparent;
-  text-decoration: underline;
-  text-underline-offset: 4px;
+  color: var(--color-on-action);
+}
+.workspace-transition-actions .ui-button:hover {
+  background: color-mix(in srgb, var(--color-on-action) 88%, var(--color-action));
+}
+.workspace-transition-actions .ui-button[data-emphasis="secondary"]:hover {
+  background: color-mix(in srgb, var(--color-on-action) 14%, transparent);
+}
+.workspace-transition-actions .ui-link {
+  color: inherit;
+  margin-inline-start: 4px;
 }
 .workspace-transition :focus-visible {
   outline: 2px solid var(--color-on-action);
   outline-offset: 4px;
+}
+/* The heading takes focus on arrival so screen readers announce it; it is not a control. */
+.workspace-transition-content h1:focus-visible {
+  outline: none;
 }
 .workspace-transition .app-titlebar,
 .workspace-transition .app-titlebar-button {
