@@ -126,6 +126,20 @@ pub struct ProviderView {
     pub default_size: Option<&'static str>,
     pub token: Option<TokenField>,
     pub creates_computers: bool,
+    /// Each computer is made from a repository chosen for it ([`Account::repositories`]).
+    pub repository: bool,
+}
+
+/// A repository a computer can be made from.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Repository {
+    /// `owner/name`.
+    pub name: String,
+    pub private: bool,
+    pub description: Option<String>,
+    /// When it was last pushed to, as the provider reports it.
+    pub pushed_at: Option<String>,
 }
 
 /// This month's spend in US dollars, overall and by computer id.
@@ -162,6 +176,18 @@ pub(crate) trait Account: Send + Sync {
     fn set_token(&self, _root: &Path, _token: &str) -> Result<(), String> {
         Err(format!(
             "{} does not connect with a token.",
+            self.info().label
+        ))
+    }
+    /// Whether each computer is made from one of the person's repositories,
+    /// chosen when it is created.
+    fn chooses_repository(&self) -> bool {
+        false
+    }
+    /// The repositories a computer can be made from, most recently pushed first.
+    fn repositories(&self, _root: &Path) -> Result<Vec<Repository>, String> {
+        Err(format!(
+            "{} computers are not made from a repository.",
             self.info().label
         ))
     }
@@ -219,6 +245,7 @@ pub(crate) fn view(info: &'static Info, root: &Path, connection: Connection) -> 
         default_size: info.default_size,
         token: info.token,
         creates_computers: info.creates_computers,
+        repository: account(info.id).is_ok_and(|account| account.chooses_repository()),
     }
 }
 
@@ -278,6 +305,16 @@ pub async fn computer_provider_usage(
 ) -> Result<Option<Usage>, String> {
     let root = state.computers_root();
     blocking(move || account(&id)?.usage(&root)).await
+}
+
+/// The repositories a computer on this provider can be made from.
+#[tauri::command]
+pub async fn computer_provider_repositories(
+    id: String,
+    state: tauri::State<'_, TaskRuntime>,
+) -> Result<Vec<Repository>, String> {
+    let root = state.computers_root();
+    blocking(move || account(&id)?.repositories(&root)).await
 }
 
 /// Saves a pasted token after the provider accepts it, or disconnects when
