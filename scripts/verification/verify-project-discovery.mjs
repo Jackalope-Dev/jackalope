@@ -4,7 +4,7 @@ import path from 'node:path';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
 
-// Renders first-run setup's "We found these repositories" step and the Find projects dialog
+// Renders project setup's "We found these repositories" step and the Find projects dialog
 // with a fixture scan and a fake native bridge. Nothing on this computer is scanned and no
 // project is saved outside the page.
 const server = process.env.JACKALOPE_PREVIEW_URL
@@ -57,7 +57,8 @@ window.__TAURI_INTERNALS__={metadata:{currentWindow:{label:'main'},currentWebvie
  return null;
 }};
 const dialog=location.search.includes('dialog');
-useProjectStore.setState({projects:dialog?[{id:'existing',name:'Existing',path:'/Fixture/Code/atlas',gitBranch:'main',worktrees:[]}]:[],activeProjectId:dialog?'existing':null});
+const existing=dialog||location.search.includes('existing');
+useProjectStore.setState({projects:existing?[{id:'existing',name:'Existing',path:'/Fixture/Code/atlas',gitBranch:'main',worktrees:[]}]:[],activeProjectId:existing?'existing':null});
 useAgentAccountsStore.setState({load:async()=>{}});
 useExecutionStore.setState({runners:[{id:'codex',name:'Codex',available:true,signedIn:true,account:'fixture',detail:'Browser fixture only'}],discovering:false,discover:async()=>{}});
 useOnboardingStore.setState({status:'active',step:'project',projectId:null,pendingProject:null,firstTask:null});
@@ -82,7 +83,7 @@ try {
   // While the scan runs, setup says so and can move on to choosing a folder.
   await page.goto(`${url}/?slow`, { waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.getByRole('heading', { name: 'Looking for your repositories' }).waitFor();
-  await page.getByRole('button', { name: 'Choose a folder instead' }).waitFor();
+  await page.getByRole('button', { name: 'Choose a folder or create one' }).waitFor();
   await page.getByRole('heading', { name: 'We found these repositories' }).waitFor();
 
   // The recommended ones start chosen; keyboard toggles a row.
@@ -136,11 +137,20 @@ try {
     { path: '/Fixture/elsewhere/manual', verify: 'pnpm test' },
   ]);
 
-  // Skipping goes to the folder picker.
+  // Moving on goes to the folder picker.
   await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.getByRole('heading', { name: 'We found these repositories' }).waitFor();
-  await page.getByRole('button', { name: 'Skip' }).click();
+  await page.getByRole('button', { name: 'Choose a folder or create one' }).click();
   await page.getByRole('heading', { name: 'Choose a project' }).waitFor();
+
+  // Adding a project later offers the same list, without repositories that are projects.
+  await page.goto(`${url}/?existing`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+  await page.getByRole('heading', { name: 'We found these repositories' }).waitFor();
+  await page
+    .getByRole('group', { name: 'Repositories to add as projects' })
+    .getByRole('checkbox', { name: /beacon/ })
+    .waitFor();
+  await page.screenshot({ path: `${output}/add-project-light.png` });
 
   // Command search's dialog lists repositories that are not projects yet.
   await page.goto(`${url}/?dialog`, { waitUntil: 'domcontentloaded', timeout: 60000 });

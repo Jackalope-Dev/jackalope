@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-const { activeIn, importable, initialSelection, worthOffering } = await import(
+const { activeIn, foldersToAdd, importable, initialSelection, worthOffering } = await import(
   '../src/lib/imported-conversations.ts'
 );
 
@@ -40,14 +40,24 @@ const groups = [
   },
 ];
 
-test('only new and grown sessions in a project can be imported', () => {
+test('new and grown sessions in existing folders can be imported; projects are preselected', () => {
   assert.deepEqual(
     groups.flatMap((group) =>
       group.sessions.filter((item) => importable(group, item)).map((item) => item.key),
     ),
-    ['fresh', 'grown'],
+    ['fresh', 'grown', 'outside'],
   );
+  assert.equal(importable({ ...groups[1], exists: false }, groups[1].sessions[0]), false);
   assert.deepEqual([...initialSelection(groups)], ['fresh', 'grown']);
+});
+
+test('importing a session from a folder that is not a project adds that folder', () => {
+  assert.deepEqual(foldersToAdd(groups, new Set(['fresh'])), []);
+  assert.deepEqual(
+    foldersToAdd(groups, new Set(['fresh', 'outside'])).map((group) => group.path),
+    ['/other'],
+  );
+  assert.deepEqual(foldersToAdd([{ ...groups[1], exists: false }], new Set(['outside'])), []);
 });
 
 test('the date filter keeps sessions active in the period and drops empty groups', () => {

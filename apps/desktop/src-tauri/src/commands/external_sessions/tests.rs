@@ -799,3 +799,34 @@ fn protected_locations_are_judged_from_the_path_text() {
         assert!(!protected_location_in(&path, &home), "{}", path.display());
     }
 }
+
+#[test]
+fn sessions_whose_prompt_jackalope_wrote_are_not_listed() {
+    let fixture = Fixture::new();
+    let repo = fixture.repository();
+    let home = fixture.path("codex");
+    fixture.write(
+        &format!("codex/sessions/2026/11/19/rollout-2026-11-19T10-00-00-{CODEX_THREAD}.jsonl"),
+        &codex_lines(
+            CODEX_THREAD,
+            &repo,
+            &format!(
+                "{} Static file names, declarations, related tests and resolved imports.",
+                super::super::codebase::map::HEADING
+            ),
+        ),
+    );
+    fixture.write(
+        &format!("codex/sessions/2026/11/19/rollout-2026-11-19T11-00-00-{CODEX_ARCHIVED}.jsonl"),
+        &codex_lines(
+            CODEX_ARCHIVED,
+            &repo,
+            "Explain the Jackalope repository map",
+        ),
+    );
+    let mut index = Index::default();
+    assert!(index.refresh(&[(Source::Codex, home)]));
+    let sessions = listed(&index, &project(&repo), &[], &fixture.path("data"));
+    let ids: Vec<_> = sessions.iter().map(|s| s.session_id.as_str()).collect();
+    assert_eq!(ids, [CODEX_ARCHIVED]);
+}

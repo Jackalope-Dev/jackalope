@@ -1,3 +1,4 @@
+import { describeError } from '@jackalope/contracts/errors';
 import {
   Badge,
   Button,
@@ -23,6 +24,7 @@ import { PROTECTED_FOLDER_NOTE } from '../../lib/external-sessions';
 import {
   activeIn,
   cancelSessionImport,
+  foldersToAdd,
   IMPORT_PERIODS,
   type ImportCandidate,
   type ImportGroup,
@@ -98,7 +100,6 @@ function ImportHistoryDialog({
   const [period, setPeriod] = useState<ImportPeriod>('all');
   const scanning = useAction();
   const action = useAction();
-  const [adding, setAdding] = useState<string | null>(null);
   const running = !!progress?.running;
   const [started, setStarted] = useState(false);
 
@@ -145,6 +146,7 @@ function ImportHistoryDialog({
     group.sessions.filter((session) => importable(group, session) && selected.has(session.key)),
   );
   const total = groups.reduce((sum, group) => sum + group.sessions.length, 0);
+  const adding = foldersToAdd(present, selected);
 
   const toggle = (keys: string[], on: boolean) =>
     setSelected((current) => {
@@ -155,24 +157,30 @@ function ImportHistoryDialog({
       }
       return next;
     });
-  const addProject = (group: ImportGroup) =>
-    action.run(async () => {
-      setAdding(group.path);
+  /** Adds the chosen folders that are not projects yet, keeping the open project in front. */
+  const addFolders = async (folders: ImportGroup[]) => {
+    const active = useProjectStore.getState().activeProjectId;
+    const failed: string[] = [];
+    for (const group of folders) {
       try {
-        const active = useProjectStore.getState().activeProjectId;
         await openProject(group.path);
-        // Adding a project here should not move the person away from the one they had open.
-        if (active) useProjectStore.getState().selectProject(active);
-        await projectMirrorSaved();
-        const keys = group.sessions.map((session) => session.key);
-        await rescan(false);
-        toggle(keys, true);
-      } finally {
-        setAdding(null);
+      } catch (cause) {
+        failed.push(`${folderName(group.path)}: ${describeError(cause)}`);
       }
-    });
+    }
+    if (active) useProjectStore.getState().selectProject(active);
+    // The import reads the saved project list, so it waits for the new ones to be saved.
+    await projectMirrorSaved();
+    if (failed.length) {
+      await rescan(false);
+      throw new Error(
+        `Nothing was imported, because ${failed.length === 1 ? 'a folder' : 'some folders'} could not be added as a project. ${failed.join('; ')}`,
+      );
+    }
+  };
   const begin = () =>
     action.run(async () => {
+      if (adding.length) await addFolders(adding);
       await startSessionImport(chosen.map((session) => session.key));
       setStarted(true);
       await refreshImported();
@@ -248,49 +256,30 @@ function ImportHistoryDialog({
                 return (
                   <section key={group.path} className="history-import-group" aria-label={name}>
                     <header>
-                      {group.projectId ? (
-                        <Checkbox
-                          aria-label={`Select all conversations in ${name}`}
-                          checked={!!choosable.length && picked === choosable.length}
-                          indeterminate={picked > 0 && picked < choosable.length}
-                          disabled={!choosable.length || running}
-                          onChange={(event) =>
-                            toggle(
-                              choosable.map((session) => session.key),
-                              event.target.checked,
-                            )
-                          }
-                        />
-                      ) : (
-                        <span className="history-import-spacer" aria-hidden="true" />
-                      )}
+                      <Checkbox
+                        aria-label={`Select all conversations in ${name}`}
+                        checked={!!choosable.length && picked === choosable.length}
+                        indeterminate={picked > 0 && picked < choosable.length}
+                        disabled={!choosable.length || running}
+                        onChange={(event) =>
+                          toggle(
+                            choosable.map((session) => session.key),
+                            event.target.checked,
+                          )
+                        }
+                      />
                       <div className="history-import-group-name">
                         <strong>{name}</strong>
                         <span title={group.path}>{group.path}</span>
                       </div>
-                      {group.projectId ? (
-                        <Badge>Project</Badge>
-                      ) : (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={running || (!!adding && adding !== group.path)}
-                          loading={adding === group.path}
-                          loadingLabel="Adding…"
-                          onClick={() => void addProject(group)}
-                        >
-                          Add project
-                        </Button>
+                      {!group.projectId && (
+                        <span className="history-import-group-state">
+                          {picked ? 'Added as a project on import' : 'Not a project yet'}
+                        </span>
                       )}
                     </header>
                     {group.checked === false && (
                       <p className="history-import-hint">{PROTECTED_FOLDER_NOTE}</p>
-                    )}
-                    {!group.projectId && (
-                      <p className="history-import-hint">
-                        Add this {group.repository ? 'repository' : 'folder'} as a project to import
-                        its conversations.
-                      </p>
                     )}
                     <ul>
                       {group.sessions.map((session) => {
@@ -390,6 +379,12 @@ function ImportHistoryDialog({
           )}
         </div>
         <DialogFooter className="history-import-footer">
+          {!running && !!adding.length && (
+            <p className="history-import-adds">
+              Also adds {adding.length === 1 ? 'a project' : `${adding.length} projects`}:{' '}
+              {adding.map((group) => folderName(group.path)).join(', ')}
+            </p>
+          )}
           {running ? (
             <Button
               variant="outline"
@@ -406,8 +401,8 @@ function ImportHistoryDialog({
           )}
           <Button
             disabled={running || !chosen.length || scanning.busy}
-            loading={action.busy && !adding}
-            loadingLabel="Starting…"
+            loading={action.busy}
+            loadingLabel={adding.length ? 'Adding projects…' : 'Starting…'}
             onClick={() => void begin()}
           >
             {chosen.length
