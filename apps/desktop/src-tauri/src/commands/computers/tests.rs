@@ -618,3 +618,123 @@ fn local_docker_computer_round_trip() {
     result.unwrap();
     cleanup.unwrap();
 }
+
+#[test]
+fn sizes_are_optional_and_checked_against_the_provider() {
+    let root = root();
+    std::fs::write(
+        root.join("computers.json"),
+        r#"{"computers":[
+            {"id":"a","name":"Old","ownerKind":"bot","ownerId":"b","provider":"agent37","createdAt":"2026-01-01T00:00:00Z","settings":{"cpus":2,"memoryMb":4096,"network":true}}
+        ]}"#,
+    )
+    .unwrap();
+    let saved = list(&root).unwrap();
+    assert_eq!(saved[0].settings.size, None);
+    // A record without a size is written back without one.
+    let text = serde_json::to_string(&saved[0]).unwrap();
+    assert!(!text.contains("\"size\""));
+    let sized: ComputerSettings = serde_json::from_str(r#"{"size":"4x8"}"#).unwrap();
+    assert_eq!(sized.size.as_deref(), Some("4x8"));
+    assert_eq!(sized.cpus, 2.0);
+
+    // A size must be one the provider offers.
+    let error = configure(
+        &root,
+        BOT,
+        "c",
+        "C",
+        LOCAL_DOCKER,
+        None,
+        ComputerSettings {
+            size: Some("huge".into()),
+            ..Default::default()
+        },
+        "",
+    )
+    .unwrap_err();
+    assert_eq!(error, "Local sandbox has no size named huge.");
+    // Providers without a connected account refuse before a record is saved.
+    for name in [AGENT37, BOAT, SPRITES] {
+        assert!(configure(
+            &root,
+            BOT,
+            "d",
+            "D",
+            name,
+            None,
+            ComputerSettings::default(),
+            ""
+        )
+        .is_err());
+    }
+    assert_eq!(
+        configure(
+            &root,
+            BOT,
+            "e",
+            "E",
+            "some-cloud",
+            None,
+            ComputerSettings::default(),
+            ""
+        )
+        .unwrap_err(),
+        "Choose where this computer runs."
+    );
+    assert!(find(&root, BOT, "d").is_none());
+}
+
+#[test]
+fn providers_describe_themselves_instead_of_shared_code_naming_them() {
+    let local = provider(LOCAL_DOCKER).unwrap().capabilities();
+    assert!(local.stop && local.idle_stop && local.viewer && local.resources.is_empty());
+    let remote = provider(REMOTE_MACHINE).unwrap().capabilities();
+    assert!(!remote.stop && !remote.idle_stop && remote.viewer);
+    let agent37 = provider(AGENT37).unwrap().capabilities();
+    assert!(agent37.stop && !agent37.idle_stop && !agent37.viewer);
+    assert_eq!(agent37.resources.len(), 4);
+    assert_eq!(provider(BOAT).unwrap().capabilities().resources.len(), 3);
+    assert_eq!(
+        provider(CODESPACES).unwrap().capabilities().resources.len(),
+        3
+    );
+    assert!(provider(SPRITES)
+        .unwrap()
+        .capabilities()
+        .resources
+        .is_empty());
+    for (name, label) in [
+        (LOCAL_DOCKER, "Local sandbox"),
+        (REMOTE_MACHINE, "Cloud machine"),
+        (AGENT37, "Agent37"),
+        (BOAT, "Boat"),
+        (CODESPACES, "GitHub Codespaces"),
+        (SPRITES, "Fly.io Sprites"),
+        (HOSTED, "Jackalope-hosted"),
+        ("some-cloud", "Unknown machine"),
+    ] {
+        assert_eq!(provider_label(name), label);
+    }
+    // Sizes reach the app with their price.
+    let size =
+        serde_json::to_value(provider(AGENT37).unwrap().capabilities().resources[0]).unwrap();
+    assert_eq!(
+        size,
+        json!({"id":"2x4","label":"2 vCPU · 4 GB","cpus":2,"memoryGb":4,"usdPerHour":0.0068})
+    );
+}
+
+#[test]
+fn statuses_carry_what_the_provider_supports() {
+    let root = root();
+    let computer = bot(&root, "s1");
+    let status = status(&root, computer);
+    assert_eq!(status.provider_label, "Local sandbox");
+    assert!(status.can_stop && status.idle_stop);
+    let value = serde_json::to_value(&status).unwrap();
+    assert_eq!(value["providerLabel"], "Local sandbox");
+    assert_eq!(value["canStop"], true);
+    // Older apps' clients read the flattened record as before.
+    assert_eq!(value["provider"], "local-docker");
+}

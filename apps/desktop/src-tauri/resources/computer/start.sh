@@ -35,8 +35,10 @@ python3 /opt/jackalope/agent.py browser >/dev/null 2>&1 || true
 socat TCP-LISTEN:9223,fork,reuseaddr TCP:127.0.0.1:9222 >/dev/null 2>&1 &
 
 # Remote machines serve the agent over HTTP behind the operator's HTTPS proxy.
+# Outside a container it listens on loopback (JACKALOPE_AGENT_HOST) for a
+# provider's own route or forward to reach.
 if [ -n "${JACKALOPE_COMPUTER_TOKEN:-}" ]; then
-    python3 /opt/jackalope/agent.py http "0.0.0.0:${JACKALOPE_AGENT_PORT:-8765}" &
+    python3 /opt/jackalope/agent.py http "${JACKALOPE_AGENT_HOST:-0.0.0.0}:${JACKALOPE_AGENT_PORT:-8765}" &
 fi
 
 while :; do

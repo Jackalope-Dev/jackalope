@@ -555,7 +555,20 @@ separate acceptance; smaller responses do not establish general cost or speed ga
   Desktop, Colima or Docker Engine, detected but never installed), a cloud machine the
   person runs and pairs with an HTTPS address and a secret kept in protected storage, or
   an auto-sleeping machine on the person's own Agent37 account from one saved API key,
-  built from the same image as an Agent37 template.
+  built from the same image as an Agent37 template, in a size chosen with its list price.
+  Settings → Computers lists compute providers (Agent37, Boat, GitHub Codespaces and
+  Fly.io Sprites) with their prices, regions, connection, spend and the computers using
+  them; several can be connected at once. Boat connects through a browser sign-in,
+  Codespaces through the GitHub CLI's sign-in with the `codespace` scope, and Sprites
+  with an organization token. Boat computers are sandboxes running the computer image in
+  Docker, reached through Boat's private hosted ports, stopped by Jackalope's idle stop
+  and resumed with their disk. Sprites computers are one Sprite each, the agent installed
+  with the Linux script and run as a Sprites service on the Sprite's URL, which wakes it;
+  it sleeps by itself and shows this month's estimated spend. GitHub Codespaces computers
+  are codespaces made from the project's GitHub repository or one the person picks for a
+  bot, running the computer image in the codespace's Docker (built there when it is not
+  published) and reached through a supervised `gh codespace ports forward`, with a viewer
+  and Jackalope's idle stop.
   Tasks get one only after the person approves `computer_request`. Desktop control acts
   on the computer without an access question, browser tools drive its Chromium for local
   sandboxes with networking on, each site still asks first, and `computer_exec` runs
@@ -994,6 +1007,18 @@ recovery against a real computer, Git-synced workspaces and artifacts against a 
 image from Windows and macOS hosts, the template build and instances on a live Agent37
 account, and gVisor support for the image's desktop are unverified, and Agent37
 computers have no viewer. The image workflow has not run, so no image is published yet.
+Boat sign-in, the Codespaces scope check and Sprites token connection are covered by unit
+tests and a browser fixture only, and have not been accepted in an installed app. Boat
+computers are covered by unit tests, a local stand-in for the hosted port and a browser
+fixture; no Boat sandbox has yet been created, resumed or reached by this code on a live
+account, and the in-sandbox image build, the viewer through Boat's port cookie and
+Docker's restart after a resume are unverified. Sprites computers are covered by unit
+tests, the install script on an Ubuntu 26.04 container and a browser fixture; no Sprite has
+been created yet (the test organization has no payment method), so the install on a real
+Sprite, the service route, waking and the bind address are unverified, and Sprites
+computers have no viewer.
+Codespaces computers passed a live create, agent call, stop, start and delete from the unit
+test against a real codespace, but have not been accepted in an installed app.
 Placing swarm forks across hosts is covered by unit tests of the placer, the dispatcher and
 the lost-host retry; no swarm has yet run across this device and real computers, and host
 health is learned only from runs and resets when the app restarts.

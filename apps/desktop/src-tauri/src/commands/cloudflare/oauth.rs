@@ -7,19 +7,14 @@ use super::{
     api::API_ROOT,
     scopes::{self, Scope},
 };
-use crate::commands::http;
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
+use crate::commands::{
+    http,
+    oauth_loopback::{challenge, form, now, page, random, read_target},
+};
 use serde::Serialize;
 use serde_json::Value;
-use sha2::{Digest, Sha256};
-use std::{
-    sync::Mutex,
-    time::{Duration, SystemTime, UNIX_EPOCH},
-};
-use tokio::{
-    io::{AsyncReadExt, AsyncWriteExt},
-    net::TcpListener,
-};
+use std::{sync::Mutex, time::Duration};
+use tokio::{io::AsyncWriteExt, net::TcpListener};
 
 const CLIENT_ID: &str = "0c24764a63057619e2f99d608b5a041b";
 const AUTHORIZE_URL: &str = "https://dash.cloudflare.com/oauth2/auth";
@@ -82,32 +77,6 @@ static PENDING: Mutex<Option<Pending>> = Mutex::new(None);
 /// Tokens from a completed sign-in, waiting for the person to choose an account.
 static SIGNED_IN: Mutex<Option<(Tokens, Vec<Account>)>> = Mutex::new(None);
 static GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
-fn now() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or_default()
-}
-
-fn random(bytes: usize) -> String {
-    let mut data = Vec::with_capacity(bytes + 16);
-    while data.len() < bytes {
-        data.extend_from_slice(uuid::Uuid::new_v4().as_bytes());
-    }
-    data.truncate(bytes);
-    URL_SAFE_NO_PAD.encode(data)
-}
-
-fn challenge(verifier: &str) -> String {
-    URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()))
-}
-
-fn form(pairs: &[(&str, &str)]) -> String {
-    let mut url = reqwest::Url::parse("http://form.invalid/").expect("static URL");
-    url.query_pairs_mut().extend_pairs(pairs);
-    url.query().unwrap_or_default().to_owned()
-}
 
 fn client() -> Result<reqwest::Client, String> {
     http::client(Duration::from_secs(30))
@@ -307,39 +276,6 @@ pub fn cancel() {
     if let Ok(mut signed_in) = SIGNED_IN.lock() {
         *signed_in = None;
     }
-}
-
-fn page(title: &str, detail: &str) -> String {
-    let body = format!(
-        "<!doctype html><html><head><meta charset=\"utf-8\"><title>{title}</title><style>body{{font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:90vh;margin:0;background:#f7f7f8;color:#1d1d22}}main{{max-width:28rem;text-align:center}}@media (prefers-color-scheme:dark){{body{{background:#141418;color:#ececf1}}}}</style></head><body><main><h1>{title}</h1><p>{detail}</p></main></body></html>"
-    );
-    format!(
-        "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{body}",
-        body.len()
-    )
-}
-
-/// Reads one request line and returns its path and query, if it is a GET.
-async fn read_target(stream: &mut tokio::net::TcpStream) -> Option<String> {
-    let mut buffer = vec![0u8; 8192];
-    let mut read = 0;
-    while read < buffer.len() {
-        let count = tokio::time::timeout(Duration::from_secs(10), stream.read(&mut buffer[read..]))
-            .await
-            .ok()?
-            .ok()?;
-        if count == 0 {
-            break;
-        }
-        read += count;
-        if buffer[..read].windows(4).any(|w| w == b"\r\n\r\n") {
-            break;
-        }
-    }
-    let text = String::from_utf8_lossy(&buffer[..read]);
-    let line = text.lines().next()?;
-    let mut parts = line.split_whitespace();
-    (parts.next()? == "GET").then(|| parts.next().map(str::to_owned))?
 }
 
 /// Waits for the browser to return, exchanges the code and lists the accounts

@@ -121,6 +121,7 @@ pub mod first_commit;
 mod git_command;
 mod merge_tree;
 pub mod notifications;
+mod oauth_loopback;
 mod pbxproj;
 mod redaction;
 mod repo;
