@@ -57,7 +57,8 @@ separate acceptance; smaller responses do not establish general cost or speed ga
   background with progress, cancel and idempotent updates. Imported conversations open
   read-only in an Imported group under their project and continue by resuming the CLI
   session. Checked with fixtures and a read-only local trial; installed acceptance is open.
-  First-run setup and command search (Find projects on this computer) list repositories
+  Project setup (first run and Add project) and command search (Find projects on this
+  computer) list repositories
   found from Claude Code and Codex session folders, common code folders and recent VS Code,
   Cursor and Windsurf folders, reading only Git metadata. Desktop, Documents, Downloads,
   ~/Library, iCloud and volumes are never opened, here or when listing and importing

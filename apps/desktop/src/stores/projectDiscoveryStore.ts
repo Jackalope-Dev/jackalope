@@ -7,8 +7,8 @@ import {
 } from '../lib/project-discovery.ts';
 
 /**
- * The repositories first-run setup offers to add. Kept apart from the onboarding store: it
- * is not saved, and setup shows it only until the person adds some or skips it.
+ * The repositories project setup offers to add. Kept apart from the onboarding store: it is
+ * not saved, and setup shows it only until the person adds some or moves on.
  */
 interface ProjectDiscoveryState {
   status: 'idle' | 'scanning' | 'ready' | 'failed';
@@ -22,6 +22,8 @@ interface ProjectDiscoveryState {
   /** Lists a folder the person picked themselves, chosen. */
   include: (candidate: RepositoryCandidate) => void;
   dismiss: () => void;
+  /** Forgets the last scan, so the next setup looks again. */
+  reset: () => void;
 }
 
 export const useProjectDiscoveryStore = create<ProjectDiscoveryState>((set, get) => ({
@@ -58,4 +60,8 @@ export const useProjectDiscoveryStore = create<ProjectDiscoveryState>((set, get)
       selected: [...new Set([...state.selected, candidate.path])],
     })),
   dismiss: () => set({ dismissed: true }),
+  reset: () => {
+    if (get().status !== 'scanning')
+      set({ status: 'idle', candidates: [], selected: [], error: null, dismissed: false });
+  },
 }));

@@ -401,8 +401,9 @@ Claude Code and Codex keep each conversation in their own session files: Claude 
 accounts it uses for each CLI (the CLI's own sign-in and any added accounts) and lists a
 conversation under a project when it ran in the project folder or a worktree of the same
 repository, in a read-only Outside Jackalope group. Its own attempts are left out by the
-session IDs they recorded, by its data folder and by the `.worktrees/<name>` folders on
-`jackalope/<name>` branches it creates. A background index keyed by file path, modification
+session IDs they recorded, by a first prompt that opens with the repository map Jackalope
+adds, by its data folder and by the `.worktrees/<name>` folders on `jackalope/<name>`
+branches it creates. A background index keyed by file path, modification
 time and size reads only new and changed files and skips lines and files it does not
 recognize; a file watch and periodic refresh keep it current. On macOS, a session that ran
 under Desktop, Documents, Downloads, `~/Library` (including iCloud Drive), Pictures, Movies,
@@ -430,10 +431,11 @@ Jackalope. The scan reads each CLI's default directory (`~/.claude`, `~/.codex`,
 `CLAUDE_CONFIG_DIR` and `CODEX_HOME` when set) and the stores of Jackalope's accounts for
 each CLI, and lists every conversation with its first prompt, last activity and message
 count, grouped by the project it ran in or, outside a project, by its repository or folder.
-Only conversations in a project can be imported; a repository that is not one offers **Add
-project**, and folders that no longer exist are left in their CLI. Jackalope's own
-attempts are left out as above. The dialog selects new and changed conversations, and
-filters by when they were last active.
+Conversations in a repository or folder that is not a project can be chosen too: Import
+adds those folders as projects first, names them beside the button, and imports nothing
+if one cannot be added. Folders that no longer exist are left in their CLI. Jackalope's own
+attempts are left out as above. The dialog selects new and changed conversations in
+existing projects, and filters by when they were last active.
 
 The import runs in the background with progress and can be canceled; conversations already
 saved stay. Each is saved under `imported-conversations/` in the profile: a transcript of

@@ -9,7 +9,7 @@ import { useProjectDiscoveryStore } from '../../stores/projectDiscoveryStore';
 import type { Project } from '../../stores/projectStore';
 import { RepositoryChoices } from '../projects/RepositoryChoices';
 
-/** Whether first-run setup should show the repositories it found instead of the folder picker. */
+/** Whether project setup should show the repositories it found instead of the folder picker. */
 export function useRepositoryStep(enabled: boolean) {
   const { status, found, dismissed } = useProjectDiscoveryStore(
     useShallow((state) => ({
@@ -25,7 +25,7 @@ export function useRepositoryStep(enabled: boolean) {
 }
 
 /**
- * First-run setup's list of repositories found on this computer. The chosen ones are added
+ * Project setup's list of repositories found on this computer. The chosen ones are added
  * as projects with their commands detected; the first continues through setup.
  */
 export function OnboardingRepositoryStep({
@@ -95,7 +95,7 @@ export function OnboardingRepositoryStep({
         <LoadingState label="Looking for repositories on this computer…" />
         <div className="onboarding-actions">
           <Button variant="ghost" onClick={discovery.dismiss}>
-            Choose a folder instead
+            Choose a folder or create one
           </Button>
         </div>
       </>
@@ -127,7 +127,7 @@ export function OnboardingRepositoryStep({
           Add another folder…
         </Button>
         <Button variant="outline" disabled={busy} onClick={discovery.dismiss}>
-          Skip
+          Choose a folder or create one
         </Button>
         <Button disabled={busy || !chosen.length} onClick={() => void add()}>
           {chosen.length > 1 ? `Add ${chosen.length} projects` : 'Add project'}

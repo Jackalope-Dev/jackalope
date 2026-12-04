@@ -244,12 +244,23 @@ struct Scope<'a> {
     pub data_directory: &'a Path,
 }
 
+/// A session whose first prompt opens with the repository map Jackalope adds to the prompts
+/// it sends. It stays Jackalope's after the attempt that recorded it is deleted.
+fn jackalope_prompt(summary: &Summary) -> bool {
+    summary
+        .title
+        .as_deref()
+        .is_some_and(|title| title.starts_with(super::codebase::map::HEADING))
+}
+
 /// Whether a session is Jackalope's own work rather than the person's: an attempt or
-/// conversation that recorded it, or one that ran in a worktree or data folder of Jackalope's.
+/// conversation that recorded it, one whose prompt Jackalope wrote, or one that ran in a
+/// worktree or data folder of Jackalope's.
 fn own_work(summary: &Summary, location: &Location, scope: &Scope) -> bool {
     let cwd = Path::new(&summary.cwd);
     let resolved = location.canonical.as_deref().unwrap_or(cwd);
     scope.recorded.contains(&summary.session_id)
+        || jackalope_prompt(summary)
         || jackalope_worktree(cwd, summary.branch.as_deref())
         || cwd.starts_with(scope.data_directory)
         || dunce::canonicalize(scope.data_directory)

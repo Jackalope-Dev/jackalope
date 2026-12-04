@@ -518,6 +518,7 @@ impl Imports {
             };
             let cwd = Path::new(&summary.cwd);
             if recorded.contains(&summary.session_id)
+                || super::jackalope_prompt(summary)
                 || super::jackalope_worktree(cwd, summary.branch.as_deref())
                 || cwd.starts_with(data_directory)
             {

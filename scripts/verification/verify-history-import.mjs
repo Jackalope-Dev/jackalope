@@ -116,10 +116,14 @@ try {
   await dialog.getByRole('button', { name: 'Import 2 conversations' }).waitFor();
   await dialog.getByText('4 conversations found').waitFor();
 
-  // A repository that is not a project offers to add it.
-  await dialog.getByRole('button', { name: 'Add project' }).waitFor();
-  await dialog.getByText(/Add this repository as a project/).waitFor();
+  // A repository that is not a project can be chosen too; importing it adds the project.
+  await dialog.getByText('Not a project yet').waitFor();
   await dialog.getByText('Folder not checked (protected location)').waitFor();
+  assert.equal(await dialog.getByRole('button', { name: 'Add project' }).count(), 0);
+  await dialog.getByRole('checkbox', { name: 'Select all conversations in beacon' }).check();
+  await dialog.getByText('Added as a project on import').waitFor();
+  await dialog.getByText('Also adds a project: beacon').waitFor();
+  await dialog.getByRole('button', { name: 'Import 3 conversations' }).waitFor();
 
   for (const width of [1280, 960, 680]) {
     await page.setViewportSize({ width, height: width === 1280 ? 840 : 640 });
@@ -147,15 +151,29 @@ try {
   }
   await page.setViewportSize({ width: 1280, height: 840 });
 
-  // Import runs in the background with progress and can be canceled.
-  await dialog.getByRole('button', { name: 'Import 2 conversations' }).click();
-  await dialog.getByText(/Importing 2 of 2/).waitFor();
+  // Import adds the folder as a project first, then runs in the background with progress
+  // and can be canceled.
+  await dialog.getByRole('button', { name: 'Import 3 conversations' }).click();
+  await dialog.getByText(/Importing 2 of 3/).waitFor();
+  const order = await page.evaluate(() => window.importFixture.calls.map((call) => call.command));
+  assert.ok(
+    order.lastIndexOf('task_validate_project') < order.indexOf('session_import_start') &&
+      order.lastIndexOf('project_registry_save') < order.indexOf('session_import_start'),
+    `The project is saved before the import starts: ${order}`,
+  );
+  assert.equal(
+    await page.evaluate(
+      () =>
+        window.importFixture.calls.find((call) => call.command === 'task_validate_project')?.path,
+    ),
+    '/Projects/beacon',
+  );
   // Screen readers hear milestones from a separate status, not every visible update.
-  assert.equal(await dialog.getByRole('status').filter({ hasText: 'Imported 1 of 2.' }).count(), 1);
+  assert.equal(await dialog.getByRole('status').filter({ hasText: 'Imported 1 of 3.' }).count(), 1);
   assert.equal(
     await dialog
       .getByRole('status')
-      .filter({ hasText: /of 2 ·/ })
+      .filter({ hasText: /of 3 ·/ })
       .count(),
     0,
   );
@@ -169,10 +187,11 @@ try {
   );
   assert.deepEqual(start.keys.sort(), [
     'claude:5f0e1d2c-0000-4000-8000-000000000001',
+    'claude:5f0e1d2c-0000-4000-8000-000000000005',
     'codex:5f0e1d2c-0000-4000-8000-000000000002',
   ]);
   await page.evaluate(() => window.importFixture.finish());
-  await dialog.getByText(/Finished: imported 1 conversation/).waitFor();
+  await dialog.getByText(/Finished: imported 2 conversations/).waitFor();
   await dialog.getByText('1 conversation was not imported').click();
   await dialog.getByText(/continued in Jackalope/).waitFor();
   await page.screenshot({ path: `${output}/finished.png` });
