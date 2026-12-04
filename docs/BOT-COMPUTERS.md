@@ -8,15 +8,17 @@ person's own desktop and [browser automation](BROWSER-AUTOMATION.md) the task br
 
 ## What owns a computer
 
-Each bot has at most one computer, chosen in its settings under **Computer**: None,
-**Local sandbox** (Docker on this device), **Cloud machine** (a machine the person
-paired) or **Agent37** (a machine on the person's own Agent37 account). A task gets one
+Each bot has at most one computer, chosen in its settings under **Computer** from a list:
+None, **Local sandbox** (Docker on this device), **Your cloud machine** (a machine the
+person paired), then each [compute provider](#compute-providers) with its list price. A
+task gets one
 only when its agent calls `computer_request` and the person answers **Allow a sandbox
 computer** or **Allow, and share this project read-only**; the computer then belongs to
 that task and is reused by its later attempts. A project can have one too, chosen in
 Project settings → Integrations under **Agents run on**; its task agents then run there (see
 [agents on a computer](#agents-on-a-computer)). Settings → Computers lists every
-computer, the Agent37 connection, agent sign-ins for computers and Docker's readiness;
+computer with its provider and this month's spend, the compute providers, agent sign-ins
+for computers and Docker's readiness;
 cloud machines are paired, tested and removed in Devices → Cloud machines, which also
 shows them on the Devices map beside phones and other computers.
 
@@ -783,6 +785,66 @@ minutes, for example because Jackalope closed, it is stopped. After a restart th
 attempt is interrupted like a local one and is not rerun; continuing it brings back what
 its run left on the computer.
 
+## Compute providers
+
+A compute provider runs computers on the person's own account with that provider, which
+bills them directly. Several can be connected and used at once. Settings → Computers →
+**Compute providers** shows one card per provider with its list price, regions, the
+account or organization connected, this month's spend where the provider reports it, how
+many computers use it, and its one way to connect; Disconnect is in the card's options
+menu and is refused while a computer uses the provider. The computer chooser lists the
+same providers: choosing one that is not connected shows its connect action in place,
+and a connected one shows its sizes with their price per running hour. Prices are static
+list prices kept with each provider; only spend comes from the provider.
+
+| Provider | Connects with | Saved on this device | Computers |
+| --- | --- | --- | --- |
+| Agent37 (`agent37`) | An API key, checked with Agent37 | `computers/secrets/agent37.bin` | Yes (see [Agent37](#agent37)) |
+| Boat (`boat`) | **Sign in with Boat** in the browser | The OAuth grant and login, `computers/secrets/boat.bin` | Not in this version |
+| GitHub Codespaces (`github-codespaces`) | The GitHub CLI's own sign-in | Nothing | Not in this version |
+| Fly.io Sprites (`fly-sprites`) | A Sprites token for an organization | The token and organization name, `computers/secrets/fly-sprites.bin` | Not in this version |
+
+Every saved connection is a protected record. A provider that cannot create computers yet
+keeps its connection and refuses a new computer with "<Provider> computers are not
+available in this version of Jackalope yet."; a disconnected one answers "Connect
+<Provider> in Settings → Computers.".
+
+**Boat** signs in through Jackalope's public OAuth client (`boatapp_F6js7P2CTdxWFVtic9MRgJ4C`,
+authorization code with PKCE S256 and no secret). The browser returns to
+`http://localhost:<port>/boat/callback` on any free loopback port, which Boat matches
+without the port; the card shows "Waiting for Boat…" with Cancel until it does, for up to
+five minutes. Boat may grant fewer scopes than asked (`account.read sandbox.read
+sandbox.create sandbox.resume sandbox.stop sandbox.delete-own exec host`); a grant missing
+one is revoked and refused with the scopes it lacks. The account name comes from `GET
+/api/v1/me`. Access tokens last an hour and each refresh returns a new refresh token that
+replaces the old one, so every Boat request takes its token from one function that
+refreshes under a lock and saves the new grant before using it; a grant Boat no longer
+accepts is forgotten. Disconnecting revokes the refresh token.
+
+**GitHub Codespaces** uses `gh auth token` when it is needed and never stores it. `GET
+https://api.github.com/user` reports the token's scopes in `X-OAuth-Scopes`; without
+`codespace` the card shows the exact command `gh auth refresh -h github.com -s codespace`
+with a copy button and **Check again**, and without a GitHub CLI sign-in it shows `gh auth
+login -h github.com -s codespace`. An answer is reused for ten minutes for the same token.
+There is nothing to disconnect; `gh auth logout` signs the CLI out.
+
+**Fly.io Sprites** takes a Sprites token, created at sprites.dev for an organization, and
+checks it with `GET https://api.sprites.dev/v1/sprites?max_results=1`, which names the
+organization. A Fly.io token (`FlyV1 …`, `fm2_`, `fo1_` or `fm1r_`) is refused as it is
+pasted and again before any request: Sprites does not accept it.
+
+Providers whose machines have no published image or no Docker run the agent through
+`computers/linux.rs`: one root script for Debian or Ubuntu that writes the pairing secret
+and viewer password to the root-only `/etc/jackalope/computer.env`, then either runs this
+version's [published image](#the-image) with Docker, its agent and viewer ports bound to
+`127.0.0.1` and restarted with the machine, or, when Docker or the image is unavailable,
+installs what the image holds (its Dockerfile's Debian packages, npm tools and
+environment, read from the bundled Dockerfile so it stays the only list, plus this
+version's `agent.py`, `protocol.json` and `start.sh` in `/opt/jackalope` and the `bot`
+user) and starts `/opt/jackalope/run.sh` unless the provider's own service manager will.
+Outside a container the agent listens on `127.0.0.1` (`JACKALOPE_AGENT_HOST`), so only the
+provider's own route or a forward reaches it. The script holds no secret.
+
 ## Agent37
 
 Agent37 computers run on the person's own Agent37 account and bill to its balance.
@@ -799,7 +861,9 @@ for this version and definition, or the package is not public) it falls back to
 Agent37's template builds: the build context is uploaded, built on Agent37 and published
 to the workspace. A changed image definition makes a new template. Each
 computer is one instance from that template, created with its own pairing secret and
-viewer password in its environment, and with auto sleep after its idle stop time
+viewer password in its environment, the size chosen for it (2 vCPU with 4, 8 GB or 4 vCPU
+with 8, 16 or 32 GB; Agent37's default 2 vCPU and 4 GB for records without a size), and
+with auto sleep after its idle stop time
 (Agent37 accepts 5 minutes to a day; Never turns auto sleep off). The instance id is
 kept in `computers/agent37.json` and its secret in `computers/secrets/agent37-<id>.bin`.
 Jackalope reaches the agent at `https://<instance>-8765.agent37.app` with
@@ -823,17 +887,44 @@ unavailable. A provider implements the `Provider` trait:
 
 | Method | Contract |
 | --- | --- |
+| `label` | The provider's name as people see it, also in `/computer` |
+| `capabilities` | `stop` (Stop is offered), `idle_stop` (Jackalope's idle sweep stops it; otherwise the provider's own schedule applies), `viewer` (Watch and Take over), and `resources`, its sizes with id, label, CPUs, memory and list price per running hour |
+| `check` | Whether a new computer can be given to it before its record is saved: its account is connected, or its paired machine exists |
+| `platform` | The system it runs; the Linux image unless the provider knows otherwise |
+| `close` | Ends anything this device keeps open for the computer, such as a local port forward, when its connection is released (stop, idle stop, delete) and at quit |
 | `available` | Whether it can be used now, with the reason when not |
 | `state` | Missing, stopped or running |
 | `start` | Create the machine and its persistent home when missing, then start it; report progress |
 | `stop`, `delete` | Stop it; remove it and everything it stored |
 | `transport` | A `Transport` that sends one protocol request and returns its result |
-| `viewer` | A noVNC address for watching or taking over, if one is reachable |
+| `viewer` | A noVNC address for watching or taking over, if one is reachable; the app embeds only `http://127.0.0.1` addresses and opens others in the browser |
 | `devtools` | A DevTools endpoint reachable from this device, if any |
 
-`computers/docker.rs` (`local-docker`), `computers/remote.rs` (`remote-machine`) and
-`computers/agent37.rs` (`agent37`) are the implementations; a VM API provider adds a
-module and a branch in `provider`. `computers/runs.rs` is the run protocol client,
+`computers/docker.rs` (`local-docker`), `computers/remote.rs` (`remote-machine`),
+`computers/agent37.rs` (`agent37`), `computers/boat.rs` (`boat`),
+`computers/codespaces.rs` (`github-codespaces`) and `computers/sprites.rs`
+(`fly-sprites`) are the implementations, registered in `provider`. Shared code and the
+app read a computer's provider only through these methods and the status they fill
+(`providerLabel`, `canStop`, `idleStop`, `viewer`), never by name.
+`ComputerSettings.size` holds the chosen size id; it is checked against the provider's
+sizes when the computer is configured and is absent from records saved before sizes.
+
+A provider with an account to connect also implements `Account`
+(`computers/accounts.rs`): `info` (its id, label, connect kind `token`, `oauth` or
+`github-cli`, pitch, list price, regions, sizes, default size, the token field with
+prefixes it refuses, and whether this version creates its computers), `view` (the
+connection as saved, with account, a problem and a command that fixes it), `check` (asked
+of the provider again), `disconnect`, `usage` (this month's total and per-computer spend,
+or none without a billing API), `set_token`, `oauth` and `signed_in`. The app commands are
+`computer_providers`, `computer_provider_check`, `computer_provider_usage`,
+`computer_provider_token`, `computer_provider_oauth_begin`,
+`computer_provider_oauth_complete`, `computer_provider_oauth_cancel` and
+`computer_provider_disconnect`; the older `computer_agent37*` commands still work.
+`commands/oauth_loopback.rs` is the browser sign-in any provider's public OAuth client
+uses: one waiting sign-in per client, the state checked on return, the granted scopes
+read from the token answer, and `fresh`, which refreshes a rotating grant under the
+client's lock and saves it before its access token is used. Cloudflare's sign-in shares
+its helpers. `computers/runs.rs` is the run protocol client,
 command translation and patch handling, `computers/relay.rs` the bridge relay,
 `computers/runner.rs` runner capabilities and tool placement, `computers/pool.rs` the
 capacity pool, host health and the placer (with `coordination/hosts.rs` refreshing it,
@@ -1007,7 +1098,21 @@ computer that does not answer becoming a lost host, **Computers only** keeping p
 forks off this device (at launch and in routing), and changes left on a lost computer
 being saved, never applied, by the sweep or by a later attempt of the workspace, while a
 continuation still brings them back; `computers::agent37` covers keys, instance
-creation bodies, states, errors and the template build context.
+creation bodies (including sizes), states, errors and the template build context;
+`computers::accounts` covers every provider's details and registration, computer counts,
+refusing to disconnect a provider in use and the messages of a disconnected one;
+`computers::boat` covers the sign-in address, refused scopes, `/me` and saved grants;
+`computers::codespaces` covers the `codespace` scope and the exact commands;
+`computers::sprites` covers refusing Fly.io tokens before any request and reading the
+organization; `computers::linux` covers the install script carrying this version's
+agent and the Dockerfile's packages, the loopback ports and agent address, and valid
+shell; `oauth_loopback` covers the consent address, PKCE, the state check, granted scopes,
+per-client sign-ins and saving a rotated grant before it is used.
+`node scripts/verification/verify-compute-providers.mjs` renders Settings → Computers and
+a bot's computer chooser with a fake native bridge: each connect kind (a refused Fly.io
+token, waiting for and cancelling Boat's browser sign-in, the Codespaces command), the
+options menu from the keyboard, spend in the computers list, a size sent with a new
+computer, light and dark at 1280, 960 and 680 pixels.
 `computers::platform` covers reading `os`, `arch` and Xcode from `hello`, records
 without them reading as Linux, and which projects need Xcode; `computers::tests` covers
 a paired machine keeping what its agent reported; `computers::pool` also covers Xcode
@@ -1052,4 +1157,5 @@ computer, bridge tools used by a real agent there, stdio connections and their a
 hook in a real Claude Code or Codex run there, the runner's local bridge and agent-browser
 in a built image, lost-contact recovery against a real computer, Git-synced workspaces
 and artifact transfers against a built image from Windows and macOS hosts, a swarm spread
-across this device and several real computers, or a live Agent37 account.
+across this device and several real computers, a live Agent37 account, or a real Boat
+sign-in, GitHub CLI scope check or Sprites token in the installed app.

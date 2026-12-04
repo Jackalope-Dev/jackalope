@@ -555,7 +555,13 @@ separate acceptance; smaller responses do not establish general cost or speed ga
   Desktop, Colima or Docker Engine, detected but never installed), a cloud machine the
   person runs and pairs with an HTTPS address and a secret kept in protected storage, or
   an auto-sleeping machine on the person's own Agent37 account from one saved API key,
-  built from the same image as an Agent37 template.
+  built from the same image as an Agent37 template, in a size chosen with its list price.
+  Settings → Computers lists compute providers (Agent37, Boat, GitHub Codespaces and
+  Fly.io Sprites) with their prices, regions, connection, spend and the computers using
+  them; several can be connected at once. Boat connects through a browser sign-in,
+  Codespaces through the GitHub CLI's sign-in with the `codespace` scope, and Sprites
+  with an organization token; this version only connects them and cannot create Boat,
+  Codespaces or Sprites computers yet.
   Tasks get one only after the person approves `computer_request`. Desktop control acts
   on the computer without an access question, browser tools drive its Chromium for local
   sandboxes with networking on, each site still asks first, and `computer_exec` runs
@@ -994,6 +1000,8 @@ recovery against a real computer, Git-synced workspaces and artifacts against a 
 image from Windows and macOS hosts, the template build and instances on a live Agent37
 account, and gVisor support for the image's desktop are unverified, and Agent37
 computers have no viewer. The image workflow has not run, so no image is published yet.
+Boat sign-in, the Codespaces scope check and Sprites token connection are covered by unit
+tests and a browser fixture only, and have not been accepted in an installed app.
 Placing swarm forks across hosts is covered by unit tests of the placer, the dispatcher and
 the lost-host retry; no swarm has yet run across this device and real computers, and host
 health is learned only from runs and resets when the app restarts.
