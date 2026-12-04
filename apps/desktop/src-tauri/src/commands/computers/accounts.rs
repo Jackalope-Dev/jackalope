@@ -470,7 +470,6 @@ mod tests {
             let account = account(id).unwrap();
             let view = account.view(&root);
             assert!(!view.connected && view.account.is_none());
-            assert!(!view.creates_computers);
             let computer = Computer {
                 id: "c".into(),
                 name: "C".into(),

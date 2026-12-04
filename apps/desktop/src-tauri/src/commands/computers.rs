@@ -6,8 +6,8 @@
 //! project whose task agents run on it (`project`, see [`runs`]). Providers
 //! implement [`Provider`]: `local-docker` runs a Linux sandbox from the image in
 //! `resources/computer`, `remote-machine` reaches the same in-sandbox agent on a
-//! machine the person runs, over HTTPS with a pairing secret, `agent37`
-//! creates machines on the person's own Agent37 account, `boat`,
+//! machine the person runs, over HTTPS with a pairing secret, `agent37` and
+//! `boat` create machines on the person's own Agent37 or Boat account,
 //! `github-codespaces` and `fly-sprites` are registered with their account
 //! connections (see [`accounts`]) but cannot create computers yet, and
 //! `jackalope-hosted` is reserved and unavailable. Every provider speaks the
