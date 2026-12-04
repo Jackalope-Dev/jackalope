@@ -15,10 +15,17 @@
 //!   `JACKALOPE_COMPUTER_SERVICE=1` says the provider's own service manager
 //!   will run it.
 //!
+//! Ubuntu has no Chromium package, only a stub that installs the snap and
+//! needs snapd, which machines without systemd cannot run. Where the
+//! `chromium` package is missing or such a stub, the script installs Google
+//! Chrome from Google's signed repository instead (x86-64 only) and links it
+//! as `chromium`; elsewhere the computer has no browser.
+//!
 //! The packages, npm tools and environment are read from the bundled
 //! Dockerfile when the script is made, so the image stays their only source.
 //! The script holds no secret: its caller sets `JACKALOPE_COMPUTER_TOKEN` and
-//! `JACKALOPE_VNC_PASSWORD`.
+//! `JACKALOPE_VNC_PASSWORD`, and `JACKALOPE_AGENT_HOST` when the provider's
+//! route reaches the agent on another address than loopback.
 
 use base64::Engine;
 use std::path::Path;
@@ -161,6 +168,9 @@ if [ "${{#pairing}}" -lt 32 ]; then
 fi
 mkdir -p /etc/jackalope /opt/jackalope
 (umask 077 && printf 'JACKALOPE_COMPUTER_TOKEN=%s\nJACKALOPE_VNC_PASSWORD=%s\n' "$pairing" "${{JACKALOPE_VNC_PASSWORD:-}}" > {ENV_FILE})
+if [ -n "${{JACKALOPE_AGENT_HOST:-}}" ]; then
+  printf 'JACKALOPE_AGENT_HOST=%s\n' "$JACKALOPE_AGENT_HOST" >> {ENV_FILE}
+fi
 
 image="${{JACKALOPE_COMPUTER_IMAGE:-}}"
 if [ -n "$image" ] && command -v docker >/dev/null 2>&1 && docker pull "$image"; then
@@ -171,8 +181,29 @@ if [ -n "$image" ] && command -v docker >/dev/null 2>&1 && docker pull "$image";
 fi
 
 export DEBIAN_FRONTEND=noninteractive
+packages="{packages}"
 apt-get update
-apt-get install -y --no-install-recommends {packages}
+browser=chromium
+if ! apt-cache show chromium 2>/dev/null | grep -q '^Version:' \
+  || apt-cache show chromium 2>/dev/null | grep -q '^Pre-Depends:.*snapd'; then
+  packages=$(printf ' %s ' "$packages" | sed 's/ chromium / /')
+  browser=chrome
+fi
+apt-get install -y --no-install-recommends $packages
+if [ "$browser" = chrome ]; then
+  if [ "$(dpkg --print-architecture)" = amd64 ]; then
+    apt-get install -y --no-install-recommends curl
+    install -d -m 0755 /etc/apt/keyrings
+    curl -fsSL https://dl.google.com/linux/linux_signing_key.pub -o /etc/apt/keyrings/google-chrome.asc
+    echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/google-chrome.asc] https://dl.google.com/linux/chrome/deb/ stable main" \
+      > /etc/apt/sources.list.d/google-chrome.list
+    apt-get update
+    apt-get install -y --no-install-recommends google-chrome-stable
+    ln -sf /usr/bin/google-chrome-stable /usr/local/bin/chromium
+  else
+    echo "This system has no Chromium package, so the computer has no browser." >&2
+  fi
+fi
 id bot >/dev/null 2>&1 || useradd --create-home --shell /bin/bash bot
 npm install --global --no-fund --no-audit {npm}
 chmod 0755 /usr/local/lib/node_modules/agent-browser/bin/agent-browser-linux-* 2>/dev/null || true
@@ -200,6 +231,10 @@ export HOME=/home/bot
 # Providers reach the agent through their own route or forward to loopback;
 # the machine may have a public address with inbound traffic open.
 export JACKALOPE_AGENT_HOST="${{JACKALOPE_AGENT_HOST:-127.0.0.1}}"
+# A service manager restarting this may leave the previous start's agent and
+# display running, holding their port and display.
+pkill -u bot -f '/opt/jackalope/agent.py http' 2>/dev/null || true
+pkill -u bot -x Xvfb 2>/dev/null || true
 cd /home/bot
 exec runuser -u bot --preserve-environment -- /opt/jackalope/start.sh
 JACKALOPE_RUN
@@ -270,14 +305,11 @@ mod tests {
         let text = script(&bundled(), "9.9.9").unwrap();
         let install = text
             .lines()
-            .find(|line| line.starts_with("apt-get install"))
+            .find_map(|line| line.strip_prefix("packages=\""))
             .unwrap();
-        let installed: Vec<&str> = install
-            .split_whitespace()
-            .skip(2)
-            .filter(|word| !word.starts_with('-'))
-            .collect();
+        let installed: Vec<&str> = install.trim_end_matches('"').split_whitespace().collect();
         assert_eq!(installed, packages);
+        assert!(text.contains("apt-get install -y --no-install-recommends $packages"));
         assert!(text.contains(&format!(
             "npm install --global --no-fund --no-audit {}",
             npm.join(" ")
