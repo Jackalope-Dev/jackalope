@@ -35,6 +35,29 @@ pub(crate) struct TokenField {
     /// Where the person gets a token.
     pub url: &'static str,
     pub url_label: &'static str,
+    /// Pasted values refused before anything is sent: tokens for another service.
+    pub refuse: Option<TokenRefusal>,
+}
+
+/// Prefixes of credentials that look right but belong to another service,
+/// with what to tell the person. The app checks them as the token is pasted,
+/// and [`Account::set_token`] again before any request.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TokenRefusal {
+    pub prefixes: &'static [&'static str],
+    pub message: &'static str,
+}
+
+impl TokenRefusal {
+    /// The message when `token` starts with a refused prefix.
+    pub fn check(&self, token: &str) -> Result<(), String> {
+        let token = token.trim();
+        if self.prefixes.iter().any(|prefix| token.starts_with(prefix)) {
+            return Err(self.message.into());
+        }
+        Ok(())
+    }
 }
 
 /// What a provider is, before anything is connected.

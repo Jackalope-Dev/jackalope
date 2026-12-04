@@ -10,7 +10,9 @@
 //! computer operation until Sprites are implemented here.
 
 use super::{
-    accounts::{self, Account, Connect, Connection, Info, ProviderView, TokenField, Usage},
+    accounts::{
+        self, Account, Connect, Connection, Info, ProviderView, TokenField, TokenRefusal, Usage,
+    },
     remote, Computer, MachineState, Provider, Transport,
 };
 use crate::commands::{account_storage, http};
@@ -38,6 +40,7 @@ static INFO: Info = Info {
         help: "A Sprites token, created at sprites.dev for an organization. A Fly.io token does not work here. Jackalope checks it with Sprites before saving it.",
         url: "https://sprites.dev/",
         url_label: "Get a token at sprites.dev",
+        refuse: Some(FLY_TOKEN),
     }),
     creates_computers: false,
 };
@@ -81,17 +84,15 @@ pub(crate) fn token(root: &Path) -> Result<String, String> {
         .ok_or_else(|| accounts::connect_first(&INFO))
 }
 
-/// Whether `token` is a Fly.io token (`FlyV1 …` or a bare macaroon), which
-/// Sprites does not accept.
-pub(crate) fn is_fly_token(token: &str) -> bool {
-    let token = token.trim();
-    token.starts_with("FlyV1 ")
-        || ["fm2_", "fo1_", "fm1r_"]
-            .iter()
-            .any(|prefix| token.starts_with(prefix))
-}
+/// Fly.io tokens (`FlyV1 …` or a bare macaroon), which Sprites does not accept.
+const FLY_TOKEN: TokenRefusal = TokenRefusal {
+    prefixes: &["FlyV1 ", "fm2_", "fo1_", "fm1r_"],
+    message: "That's a Fly.io token. Create a Sprites token at sprites.dev instead.",
+};
 
-const FLY_TOKEN: &str = "This is a Fly.io token. Sprites needs its own token: create a Sprites token for your organization at sprites.dev and paste that instead.";
+pub(crate) fn is_fly_token(token: &str) -> bool {
+    FLY_TOKEN.check(token).is_err()
+}
 
 /// Refuses only what cannot be a Sprites token. The format is otherwise left
 /// to Sprites, whose own answer is shown.
@@ -100,9 +101,7 @@ pub(crate) fn validate_token(token: &str) -> Result<&str, String> {
     if token.is_empty() {
         return Err("Paste a Sprites token.".into());
     }
-    if is_fly_token(token) {
-        return Err(FLY_TOKEN.into());
-    }
+    FLY_TOKEN.check(token)?;
     Ok(token)
 }
 
@@ -271,8 +270,10 @@ mod tests {
         ] {
             assert!(is_fly_token(fly), "{fly}");
             let error = validate_token(fly).unwrap_err();
-            assert!(error.starts_with("This is a Fly.io token."), "{error}");
-            assert!(error.contains("Sprites token"));
+            assert_eq!(
+                error,
+                "That's a Fly.io token. Create a Sprites token at sprites.dev instead."
+            );
             assert!(error.contains("sprites.dev"));
             // The message never repeats what was pasted.
             assert!(!error.contains("fixture"));
@@ -281,9 +282,13 @@ mod tests {
         let root = std::env::temp_dir().join(format!("jackalope-sprites-{}", uuid::Uuid::new_v4()));
         assert_eq!(
             Sprites.set_token(&root, "FlyV1 fm2_fixture").unwrap_err(),
-            FLY_TOKEN
+            FLY_TOKEN.message
         );
         assert!(!root.exists());
+        // The app gets the same prefixes, to refuse the token as it is pasted.
+        let view = serde_json::to_value(Sprites.view(&root)).unwrap();
+        assert_eq!(view["token"]["refuse"]["prefixes"][0], "FlyV1 ");
+        assert_eq!(view["token"]["refuse"]["message"], FLY_TOKEN.message);
     }
 
     #[test]

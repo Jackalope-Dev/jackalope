@@ -81,6 +81,7 @@ static INFO: Info = Info {
         help: "Computers run and bill on your own Agent37 account. Jackalope checks the key with Agent37 before saving it.",
         url: "https://www.agent37.com/",
         url_label: "Get a key from Agent37",
+        refuse: None,
     }),
     creates_computers: true,
 };
