@@ -538,19 +538,28 @@ pub(crate) fn idle_timeout(minutes: u32) -> u32 {
 }
 
 /// The codespace's display name: GitHub refuses punctuation such as `:`, so
-/// the computer's name becomes lowercase words joined by `-`.
-pub(crate) fn display_name(computer: &str) -> String {
+/// the computer's name becomes lowercase words joined by `-`, and it ends
+/// with the start of the computer's id so a codespace whose creation answer
+/// was lost can be found again ([`created_earlier`]).
+pub(crate) fn display_name(computer: &Computer) -> String {
     let words: Vec<String> = computer
+        .name
         .split(|c: char| !c.is_ascii_alphanumeric())
         .filter(|word| !word.is_empty())
         .map(str::to_ascii_lowercase)
         .collect();
-    let name = format!("jackalope-{}", words.join("-"));
-    name.chars()
-        .take(48)
+    let id: String = computer
+        .id
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .take(8)
         .collect::<String>()
-        .trim_end_matches('-')
-        .to_owned()
+        .to_ascii_lowercase();
+    let words: String = format!("jackalope-{}", words.join("-"))
+        .chars()
+        .take(48 - id.len() - 1)
+        .collect();
+    format!("{}-{id}", words.trim_end_matches('-'))
 }
 
 pub(crate) fn create_body(computer: &Computer, retention_minutes: u32) -> Value {
@@ -558,7 +567,7 @@ pub(crate) fn create_body(computer: &Computer, retention_minutes: u32) -> Value 
         "machine": machine(&computer.settings).id,
         "idle_timeout_minutes": idle_timeout(computer.settings.idle_stop_minutes),
         "retention_period_minutes": retention_minutes,
-        "display_name": display_name(&computer.name),
+        "display_name": display_name(computer),
     })
 }
 
@@ -1197,19 +1206,65 @@ fn wait_available(token: &str, name: &str, progress: &dyn Fn(&str)) -> Result<()
     }
 }
 
+/// The codespace in a `GET /user/codespaces` answer that was made for this
+/// computer from this repository, by its display name.
+pub(crate) fn made_for(body: &Value, computer: &Computer, repository: &str) -> Option<String> {
+    let display = display_name(computer);
+    body["codespaces"].as_array()?.iter().find(|codespace| {
+        codespace["display_name"].as_str() == Some(display.as_str())
+            && codespace["repository"]["full_name"]
+                .as_str()
+                .is_some_and(|name| name.eq_ignore_ascii_case(repository))
+            && codespace["state"].as_str() != Some("Deleted")
+    })?["name"]
+        .as_str()
+        .map(str::to_owned)
+}
+
+/// A codespace already made for this computer whose creation answer never
+/// arrived, such as when the connection dropped after GitHub created it.
+fn created_earlier(token: &str, computer: &Computer, repository: &str) -> Option<String> {
+    let (status, body) = api(
+        token,
+        reqwest::Method::GET,
+        "/user/codespaces?per_page=100",
+        None,
+    )
+    .ok()?;
+    (200..300)
+        .contains(&status)
+        .then(|| made_for(&body, computer, repository))
+        .flatten()
+}
+
 fn create(token: &str, root: &Path, computer: &Computer) -> Result<String, String> {
     let repository = computer
         .settings
         .repository
         .as_deref()
         .ok_or("Choose the repository this computer's codespace is made from.")?;
+    if let Some(name) = created_earlier(token, computer, repository) {
+        remember(root, computer, Some(&name))?;
+        return Ok(name);
+    }
     check_machine(token, repository, machine(&computer.settings))?;
-    let (status, body) = api(
+    let answer = api(
         token,
         reqwest::Method::POST,
         &format!("/repos/{repository}/codespaces"),
         Some(create_body(computer, retention_minutes())),
-    )?;
+    );
+    let (status, body) = match answer {
+        Ok((status, body)) if status < 500 => (status, body),
+        // GitHub may have created it before the answer was lost.
+        failed => match created_earlier(token, computer, repository) {
+            Some(name) => {
+                remember(root, computer, Some(&name))?;
+                return Ok(name);
+            }
+            None => failed?,
+        },
+    };
     if !(200..300).contains(&status) {
         return Err(api_error(status, &body, Some(repository)));
     }
@@ -1579,7 +1634,7 @@ mod tests {
         assert_eq!(
             body,
             json!({"machine": "basicLinux32gb", "idle_timeout_minutes": 10,
-                "retention_period_minutes": 43_200, "display_name": "jackalope-scout-computer"})
+                "retention_period_minutes": 43_200, "display_name": "jackalope-scout-computer-c1"})
         );
         computer.settings.size = Some("standardLinux32gb".into());
         computer.settings.idle_stop_minutes = 0;
@@ -1589,9 +1644,54 @@ mod tests {
         assert_eq!(body["idle_timeout_minutes"], 240);
         assert_eq!(body["retention_period_minutes"], 60);
         assert!(body["display_name"].as_str().unwrap().chars().count() <= 48);
-        assert_eq!(display_name("Web App: agents!"), "jackalope-web-app-agents");
-        assert_eq!(display_name("日本"), "jackalope");
-        assert!(!display_name(&"a ".repeat(40)).ends_with('-'));
+        computer.id = "0123456789abcdef".into();
+        computer.name = "Web App: agents!".into();
+        assert_eq!(display_name(&computer), "jackalope-web-app-agents-01234567");
+        computer.name = "日本".into();
+        assert_eq!(display_name(&computer), "jackalope-01234567");
+        computer.name = "a ".repeat(40);
+        let long = display_name(&computer);
+        assert!(long.len() <= 48 && long.ends_with("a-01234567"), "{long}");
+    }
+
+    #[test]
+    fn a_codespace_whose_creation_answer_was_lost_is_found_again() {
+        let computer = computer();
+        let display = display_name(&computer);
+        let listed = |display: &str, repository: &str, state: &str| {
+            json!({"codespaces": [
+                {"name": "other-1", "display_name": "jackalope-other-c2",
+                    "repository": {"full_name": "acme/app"}, "state": "Available"},
+                {"name": "mine-1", "display_name": display,
+                    "repository": {"full_name": repository}, "state": state},
+            ]})
+        };
+        assert_eq!(
+            made_for(
+                &listed(&display, "Acme/App", "Provisioning"),
+                &computer,
+                "acme/app"
+            )
+            .as_deref(),
+            Some("mine-1")
+        );
+        assert_eq!(
+            made_for(
+                &listed(&display, "acme/other", "Available"),
+                &computer,
+                "acme/app"
+            ),
+            None
+        );
+        assert_eq!(
+            made_for(
+                &listed(&display, "acme/app", "Deleted"),
+                &computer,
+                "acme/app"
+            ),
+            None
+        );
+        assert_eq!(made_for(&Value::Null, &computer, "acme/app"), None);
     }
 
     #[test]
