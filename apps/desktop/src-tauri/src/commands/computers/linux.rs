@@ -197,6 +197,9 @@ set -a
 set +a
 export HOME=/home/bot
 {exports}
+# Providers reach the agent through their own route or forward to loopback;
+# the machine may have a public address with inbound traffic open.
+export JACKALOPE_AGENT_HOST="${{JACKALOPE_AGENT_HOST:-127.0.0.1}}"
 cd /home/bot
 exec runuser -u bot --preserve-environment -- /opt/jackalope/start.sh
 JACKALOPE_RUN
@@ -314,6 +317,10 @@ mod tests {
         assert!(text.contains("(umask 077 && printf"));
         assert!(text.contains(&format!("> {ENV_FILE})")));
         assert!(text.contains("exec runuser -u bot"));
+        // Outside Docker the agent listens on loopback only.
+        assert!(
+            text.contains(r#"export JACKALOPE_AGENT_HOST="${JACKALOPE_AGENT_HOST:-127.0.0.1}""#)
+        );
         assert!(script(Path::new("/nonexistent"), "1").is_err());
     }
 
