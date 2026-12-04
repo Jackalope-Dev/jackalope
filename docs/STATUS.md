@@ -560,8 +560,10 @@ separate acceptance; smaller responses do not establish general cost or speed ga
   Fly.io Sprites) with their prices, regions, connection, spend and the computers using
   them; several can be connected at once. Boat connects through a browser sign-in,
   Codespaces through the GitHub CLI's sign-in with the `codespace` scope, and Sprites
-  with an organization token; this version only connects them and cannot create Boat,
-  Codespaces or Sprites computers yet.
+  with an organization token. Sprites computers are created there: one Sprite each, the
+  agent installed with the Linux script and run as a Sprites service on the Sprite's URL,
+  which wakes it; it sleeps by itself and shows this month's estimated spend. This version
+  cannot create Boat or Codespaces computers yet.
   Tasks get one only after the person approves `computer_request`. Desktop control acts
   on the computer without an access question, browser tools drive its Chromium for local
   sandboxes with networking on, each site still asks first, and `computer_exec` runs
@@ -1001,7 +1003,11 @@ image from Windows and macOS hosts, the template build and instances on a live A
 account, and gVisor support for the image's desktop are unverified, and Agent37
 computers have no viewer. The image workflow has not run, so no image is published yet.
 Boat sign-in, the Codespaces scope check and Sprites token connection are covered by unit
-tests and a browser fixture only, and have not been accepted in an installed app.
+tests and a browser fixture only, and have not been accepted in an installed app. Sprites
+computers are covered by unit tests, the install script on an Ubuntu 26.04 container and a
+browser fixture; no Sprite has been created yet (the test organization has no payment
+method), so the install on a real Sprite, the service route, waking and the bind address
+are unverified, and Sprites computers have no viewer.
 Placing swarm forks across hosts is covered by unit tests of the placer, the dispatcher and
 the lost-host retry; no swarm has yet run across this device and real computers, and host
 health is learned only from runs and resets when the app restarts.

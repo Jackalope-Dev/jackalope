@@ -115,12 +115,16 @@ release dates.
   a local pull, a cloud machine started from it and an Agent37 registry import.
 - [ ] Give Agent37 computers a viewer through signed port URLs and idle-time changes
   after creation.
-- [ ] Create computers on Boat, GitHub Codespaces and Fly.io Sprites behind their
-  existing connections: Boat sandboxes running the published image on loopback and
-  reached through Boat's private port route, codespaces reached through a supervised
-  local `gh codespace ports forward` that Jackalope's idle stop ends, and Sprites with
-  the Linux install script as a Sprites service; then accept each connection and
+- [ ] Create computers on Boat and GitHub Codespaces behind their existing connections:
+  Boat sandboxes running the published image on loopback and reached through Boat's
+  private port route, and codespaces reached through a supervised local `gh codespace
+  ports forward` that Jackalope's idle stop ends; then accept each connection and
   computer in an installed app, including Boat's rotating refresh token across restarts.
+- [ ] Run the Sprites live round trip on an organization with a payment method and accept
+  a Sprites computer in an installed app: the install on a real Sprite, the service route
+  and `0.0.0.0` bind, waking from warm and cold, that an idle Sprite with Chrome running
+  does go to sleep, and spend; then give Sprites computers a viewer through Sprites' port
+  proxy (`/v1/sprites/{name}/proxy`).
 
 - [ ] Enforce Keep and combine worktree retention in native cleanup and integration (it is
   enforced only in Project worktrees today).
