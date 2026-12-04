@@ -1,3 +1,4 @@
+import { buyerGuidePages } from './buyer-guides.ts';
 import { comparisonPages } from './comparison-content.ts';
 import { growthPages } from './growth-content.ts';
 
@@ -10,6 +11,13 @@ export type MarketingPage = {
   lede: string;
   image: 'tasks' | 'review' | 'agents';
   signals: string[];
+  /**
+   * Editorial dates (YYYY-MM-DD) for pages without a comparison. They appear in the
+   * byline, structured data and sitemap; change `updated` only for a substantive revision.
+   * A page without `published` uses `updated` for the sitemap only.
+   */
+  published?: string;
+  updated?: string;
   comparison?: {
     name: string;
     published: string;
@@ -31,14 +39,18 @@ export type MarketingPage = {
     links?: Array<{ href: string; label: string }>;
     table?: { columns: string[]; rows: string[][] };
   }>;
+  /** Questions shown at the end of the page and published as FAQPage structured data. */
+  faqs?: Array<{ question: string; answer: string }>;
   related: Array<{ href: string; label: string }>;
 };
 
 export const marketingPages: MarketingPage[] = [
   ...growthPages,
   ...comparisonPages,
+  ...buyerGuidePages,
   {
     path: '/parallel-coding-agents/',
+    updated: '2026-11-29',
     kind: 'Product guide',
     title: 'Parallel coding agents with one review workflow | Jackalope',
     description:
@@ -112,26 +124,54 @@ export const marketingPages: MarketingPage[] = [
         label: 'Run Codex and Claude Code together',
       },
       { href: '/blog/review-ai-generated-code-checklist/', label: 'Review agent-generated code' },
+      {
+        href: '/blog/run-ai-coding-agents-in-parallel/',
+        label: 'How to run AI coding agents in parallel',
+      },
     ],
   },
   {
     path: '/git-worktrees-for-ai-agents/',
     kind: 'Workflow guide',
-    title: 'Git worktrees for AI coding agents: setup to cleanup',
+    title: 'Git worktree tutorial for AI coding agents, with commands',
     description:
-      'Run AI coding agents in parallel with Git worktrees: commands to create each checkout, separate ports and data, review the combined patch, and clean up.',
-    headline: 'Give every coding-agent task its own Git worktree.',
-    lede: 'Worktrees let several coding agents work on one repository without sharing a working directory. This guide walks through the Git commands from setup to cleanup, then shows how Jackalope keeps each worktree connected to its task, history, and review.',
+      'A Git worktree tutorial for AI coding agents: what a working tree is, the commands to add one per task, review the combined patch, and remove it safely.',
+    headline: 'Git worktrees for AI coding agents: a tutorial with commands.',
+    lede: 'To run several coding agents on one repository, give each agent its own Git worktree: run git worktree add -b task/name ../task-name main once per agent, start each agent inside its own folder, review each branch with git diff main...HEAD, and remove the folder with git worktree remove when the work is merged. A worktree is a second working folder attached to the same repository, with its own branch, so agents do not overwrite each other. The commands below go from setup to cleanup. If you would rather not manage the folders yourself, Jackalope is a free desktop app that creates a worktree for each task and keeps it with the task, its history and its review.',
     image: 'review',
+    published: '2026-09-10',
+    updated: '2026-12-02',
     signals: [
       'One task per checkout',
       'Copyable Git commands',
       'Combined patch review',
       'Recoverable cleanup',
     ],
+    faqs: [
+      {
+        question: 'Do AI coding agents need a local repository or a working tree?',
+        answer:
+          'An agent that edits files on your computer needs a working tree: a folder of checked-out files it can read, change and test. It does not need its own clone. A linked worktree gives each agent a separate folder and branch while sharing one local repository. Cloud agents work the same way inside a checkout on a remote machine.',
+      },
+      {
+        question: 'What is the difference between a Git worktree and a branch?',
+        answer:
+          'A branch is a line of commits. A worktree is a folder where one branch is checked out. Without worktrees you have one folder and switch branches inside it; with worktrees you have several folders, each on its own branch, at the same time.',
+      },
+      {
+        question: 'Does a Git worktree copy the whole repository?',
+        answer:
+          'No. Worktrees share one object database, so history is stored once. Each worktree does get its own copy of the checked-out files, and ignored files such as installed packages or .env files are not carried over, so install dependencies in each one.',
+      },
+      {
+        question: 'Can two worktrees check out the same branch?',
+        answer:
+          'Not by default. Git refuses to check out a branch that is already checked out in another worktree. Create one branch per worktree with git worktree add -b instead of overriding that safeguard.',
+      },
+    ],
     sections: [
       {
-        title: 'What a working tree is.',
+        title: 'What is a Git worktree?',
         paragraphs: [
           'A working tree is the folder of checked-out files you edit, as opposed to the history Git stores in the .git directory. A normal clone has one: the main working tree. The git worktree add command creates a linked working tree, a second folder attached to the same repository.',
           'Each working tree has its own checked-out branch, HEAD, and staging area, so editing or switching branches in one leaves the others untouched. They all share one history: a commit made in any of them is immediately visible from the rest, with no push or fetch between folders.',
@@ -228,7 +268,7 @@ export const marketingPages: MarketingPage[] = [
         links: [
           {
             href: '/knowledge/resolving-git-worktree-locks/',
-            label: 'Diagnose worktree locks',
+            label: 'Fix "index.lock: File exists" and worktree locks',
           },
         ],
       },
@@ -262,10 +302,15 @@ export const marketingPages: MarketingPage[] = [
         href: '/blog/review-ai-generated-code-checklist/',
         label: 'A practical AI code review checklist',
       },
+      {
+        href: '/blog/coding-agent-sandboxing/',
+        label: 'Sandbox coding agents with testable boundaries',
+      },
     ],
   },
   {
     path: '/agents/',
+    updated: '2026-11-29',
     kind: 'Agent compatibility',
     title: 'Supported AI coding agents | Jackalope',
     description:
@@ -404,10 +449,19 @@ export const marketingPages: MarketingPage[] = [
         href: '/guides/run-codex-and-claude-code-in-parallel/',
         label: 'Run Codex and Claude Code in parallel',
       },
+      {
+        href: '/blog/coding-agent-subscription-vs-api/',
+        label: 'Subscription or API access: a decision table',
+      },
+      {
+        href: '/blog/open-source-coding-agents-cost-control/',
+        label: 'Open source coding agents compared',
+      },
     ],
   },
   {
     path: '/agents/gemini-cli/',
+    updated: '2026-11-20',
     kind: 'Agent integration',
     title: 'Gemini CLI desktop workspace and GUI | Jackalope',
     description:
@@ -466,6 +520,7 @@ export const marketingPages: MarketingPage[] = [
   },
   {
     path: '/agents/codex/',
+    updated: '2026-11-20',
     kind: 'Agent integration',
     title: 'Run Codex in a desktop project workspace | Jackalope',
     description:
@@ -556,6 +611,7 @@ export const marketingPages: MarketingPage[] = [
   },
   {
     path: '/agents/claude-code/',
+    updated: '2026-11-22',
     kind: 'Agent integration',
     title: 'Claude Code GUI: run tasks in parallel worktrees | Jackalope',
     description:
@@ -641,6 +697,7 @@ export const marketingPages: MarketingPage[] = [
   },
   {
     path: '/agents/grok/',
+    updated: '2026-11-22',
     kind: 'Agent integration',
     title: 'Run Grok in isolated Git worktrees | Jackalope',
     description:
@@ -718,6 +775,7 @@ export const marketingPages: MarketingPage[] = [
   },
   {
     path: '/agents/opencode/',
+    updated: '2026-11-22',
     kind: 'Agent integration',
     title: 'Run OpenCode tasks in isolated Git worktrees | Jackalope',
     description:
@@ -800,6 +858,7 @@ export const marketingPages: MarketingPage[] = [
   },
   {
     path: '/agents/kimi-code/',
+    updated: '2026-11-22',
     kind: 'Agent integration',
     title: 'Use Kimi Code for project tasks | Jackalope',
     description:
@@ -882,8 +941,10 @@ export const marketingPages: MarketingPage[] = [
     description:
       'Use Claude Code and Codex together: a shared contract, one Git worktree each, a handoff format, cross-review, and checks on the combined result.',
     headline: 'Run Codex and Claude Code together without sharing a checkout.',
-    lede: 'Give each agent a focused outcome, isolate its files in a Git worktree, and make the combined result a deliberate review step. This workflow works with plain terminals; the last section shows where Jackalope helps.',
+    lede: 'Claude Code and Codex can work on the same repository at the same time if each one has its own Git worktree: create two worktrees on separate branches with git worktree add, run claude in one folder and codex in the other, then review each branch and test the merged result before it reaches main. Give each agent a separate outcome so they do not edit the same files. The steps below work with two terminals and nothing else. Jackalope is a free desktop app that does the same with a worktree per task, and the last section shows where it helps.',
     image: 'tasks',
+    published: '2026-09-10',
+    updated: '2026-12-02',
     signals: ['Shared contract', 'Two worktrees', 'Handoff format', 'One combined review'],
     sections: [
       {
@@ -926,6 +987,12 @@ export const marketingPages: MarketingPage[] = [
           'Create a separate Git worktree for each implementation task from the same commit, make the project build there first, and reserve different ports and disposable data if both agents run the application. The [Git worktree setup and cleanup guide](/git-worktrees-for-ai-agents/) has the commands.',
           'Claude Code documents worktree sessions, and OpenAI documents managed worktrees for Codex. You can also prepare ordinary worktrees and start each CLI inside its folder. Pick one method per task instead of mixing checkout managers. Sign in to each provider through its supported flow and check you are on the intended work or personal account.',
         ],
+        code: {
+          label: 'From your repository; replace main if your base branch differs',
+          language: 'sh',
+          value:
+            'git worktree add -b task/filter-storage ../filter-storage main\ngit worktree add -b task/filter-docs ../filter-docs main\n\n# Terminal 1\ncd ../filter-storage && codex\n\n# Terminal 2\ncd ../filter-docs && claude',
+        },
         links: [
           {
             href: 'https://code.claude.com/docs/en/worktrees',
@@ -934,6 +1001,10 @@ export const marketingPages: MarketingPage[] = [
           {
             href: 'https://learn.chatgpt.com/docs/environments/git-worktrees',
             label: 'OpenAI: worktrees and handoff',
+          },
+          {
+            href: '/knowledge/resolving-git-worktree-locks/',
+            label: 'Fix a stale "index.lock: File exists" error',
           },
         ],
       },
@@ -997,10 +1068,15 @@ export const marketingPages: MarketingPage[] = [
       { href: '/agents/codex/', label: 'Codex in Jackalope' },
       { href: '/agents/claude-code/', label: 'Claude Code in Jackalope' },
       { href: '/git-worktrees-for-ai-agents/', label: 'Git worktree setup and cleanup' },
+      {
+        href: '/guides/compare-claude-code-and-codex-on-the-same-task/',
+        label: 'Give both agents the same task',
+      },
     ],
   },
   {
     path: '/features/project-context-for-coding-agents/',
+    updated: '2026-11-22',
     kind: 'Feature',
     title: 'Project context for AI coding agents | Jackalope',
     description:
@@ -1074,6 +1150,7 @@ export const marketingPages: MarketingPage[] = [
   },
   {
     path: '/features/recurring-coding-agent-tasks/',
+    updated: '2026-11-22',
     kind: 'Feature',
     title: 'Recurring coding-agent tasks & review history | Jackalope',
     description:

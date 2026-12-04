@@ -146,6 +146,8 @@ export interface KnowledgeGuide {
   shortTitle: string;
   description: string;
   readingTime: string;
+  /** Date (YYYY-MM-DD) of the guide's last substantive change, for the website sitemap. */
+  updated: string;
   sections: KnowledgeGuideSection[];
 }
 
@@ -158,22 +160,34 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'Install Jackalope, optionally connect a free account, find your way around and send feedback.',
     readingTime: '3 min read',
+    updated: '2026-12-02',
     sections: [
       {
         id: 'install',
         question: 'How do I install Jackalope?',
         paragraphs: [
-          'On Windows, install Jackalope from the Microsoft Store. On macOS, download the Apple silicon or Intel build. On Linux, download the AppImage. The download page lists each one.',
-          'The download page offers the Stable release by default. Beta builds arrive sooner and may be less polished; choose Beta in the release picker only if you want them.',
+          'On Windows 10 or later (x64), install Jackalope from the Microsoft Store. On macOS 11 or later, download the Apple silicon or Intel build, or install it with Homebrew. On Linux, download the x64 AppImage, make it executable with chmod +x and run it. The download page lists each one.',
+          'The Homebrew cask is jackalope in the jackalope-dev/tap tap. It installs the Stable build and links the jackalope terminal command into the Homebrew bin folder. Homebrew 7 and later asks you to trust a third-party tap once with brew trust.',
+          'The download page offers the Stable release by default. Beta builds arrive sooner and may be less polished; choose Beta in the release picker only if you want them. On Windows, Beta builds come through the Microsoft Store beta program, which you join from Settings → Updates with a free account.',
         ],
-        links: [{ label: 'Download Jackalope', href: '/download/' }],
+        codeBox: {
+          title: 'Install on macOS with Homebrew',
+          code: 'brew tap jackalope-dev/tap\nbrew trust jackalope-dev/tap\nbrew install --cask jackalope',
+        },
+        links: [
+          { label: 'Download Jackalope', href: '/download/' },
+          {
+            label: 'Jackalope Homebrew tap',
+            href: 'https://github.com/Jackalope-Dev/homebrew-tap',
+          },
+        ],
       },
       {
         id: 'connect',
         question: 'Do I need a Jackalope account?',
         paragraphs: [
           'No. Tasks, conversations, terminals and the jackalope command run with your own agent CLIs without one. Choose Continue without an account on the welcome screen, and connect later from Settings → Jackalope account or the sidebar.',
-          'A free account syncs settings, lessons and skills across your computers and adds invitations and the Microsoft Store beta. To connect, choose Connect account; your browser opens and the app shows a code. Sign in or create your account, check that the code matches and confirm. Account features keep working offline for up to 72 hours.',
+          'A free account syncs settings, lessons and skills across your computers and adds invitations and the Windows beta program, which delivers Beta builds through Microsoft Store. To connect, choose Connect account; your browser opens and the app shows a code. Sign in or create your account, check that the code matches and confirm. Account features keep working offline for up to 72 hours.',
         ],
       },
       {
@@ -212,6 +226,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'The sidebar keeps your projects and work in view. Inbox shows what needs you, Library keeps screenshots and files, and pins and folders keep work close.',
     readingTime: '3 min read',
+    updated: '2026-11-24',
     sections: [
       {
         id: 'which-mode',
@@ -299,6 +314,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'Dictate into any composer. Jackalope turns speech into text on your computer with a Whisper model you download once.',
     readingTime: '2 min read',
+    updated: '2026-11-20',
     sections: [
       {
         id: 'dictate',
@@ -356,6 +372,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'Save an agent with a role, instructions and the tools it may use, then talk to it, let it wake up on its own and work with other bots.',
     readingTime: '4 min read',
+    updated: '2026-10-30',
     sections: [
       {
         id: 'what-is-a-bot',
@@ -415,6 +432,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'Use the jackalope command to start and rejoin conversations from the current directory, and move a conversation between the app and your terminal.',
     readingTime: '3 min read',
+    updated: '2026-11-20',
     sections: [
       {
         id: 'start-terminal',
@@ -461,6 +479,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'Start a conversation, queue corrections, pause work, and review a saved result in Jackalope. Recover after a failed attempt or restart.',
     readingTime: '3 min read',
+    updated: '2026-11-24',
     sections: [
       {
         id: 'start-chat',
@@ -522,6 +541,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'Inspect changed files and checks, approve a task outcome, and merge into your target branch. Learn why a merge can be blocked and how to recover.',
     readingTime: '3 min read',
+    updated: '2026-11-24',
     sections: [
       {
         id: 'review-changes',
@@ -604,6 +624,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'Use your configured agent to find answers, personalize Jackalope and prepare work. Connect external agents to the same local tools.',
     readingTime: '4 min read',
+    updated: '2026-11-20',
     sections: [
       {
         id: 'open-helper',
@@ -695,6 +716,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'How Jackalope uses native Git worktrees to isolate parallel coding agents, prevent dirty checkout collisions, and enforce guarded fast-forward integration.',
     readingTime: '3 min read',
+    updated: '2026-11-20',
     sections: [
       {
         id: 'why-worktrees',
@@ -786,6 +808,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'Connect your Cloudflare account, create a project backed by an Artifacts repository or move an existing one, push branches, and share expiring review snapshots.',
     readingTime: '3 min read',
+    updated: '2026-11-20',
     sections: [
       {
         id: 'what-artifacts-is',
@@ -845,6 +868,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'Choose eligible agents using reported capacity, preserve work during quota handoff, and understand pinned tasks and limits.',
     readingTime: '3 min read',
+    updated: '2026-11-22',
     sections: [
       {
         id: 'lock-hierarchy',
@@ -924,6 +948,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'Set up supported agent CLIs, choose project accounts, and understand credential storage limits.',
     readingTime: '3 min read',
+    updated: '2026-11-20',
     sections: [
       {
         id: 'supported-adapters',
@@ -1011,6 +1036,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'Choose tools for a task, check agent compatibility, and inspect browser results with useful evidence.',
     readingTime: '3 min read',
+    updated: '2026-11-20',
     sections: [
       {
         id: 'central-broker',
@@ -1085,6 +1111,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'Grant a window, an app or your desktop for a task, see which platforms support which grants, and pause or cancel when you need your computer.',
     readingTime: '3 min read',
+    updated: '2026-11-24',
     sections: [
       {
         id: 'window-grants',
@@ -1183,6 +1210,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'Narrow a failure to setup, routing, execution, or recovery, then collect the right evidence for support.',
     readingTime: '2 min read',
+    updated: '2026-11-23',
     sections: [
       {
         id: 'missing-cli-path',
@@ -1271,11 +1299,12 @@ export const knowledgeGuides: KnowledgeGuide[] = [
   {
     slug: 'fixing-cli-path-on-windows',
     category: 'troubleshooting',
-    title: 'Fix "CLI not found" on Windows',
+    title: 'Fix "CLI not found" on Windows for Codex & Claude Code',
     shortTitle: 'Fix CLI discovery',
     description:
       'Fix Windows CLI detection for Codex, Claude Code, Grok, OpenCode, Kimi Code, and Antigravity with PATH checks and restart steps.',
     readingTime: '2 min read',
+    updated: '2026-11-30',
     sections: [
       {
         id: 'root-cause',
@@ -1324,17 +1353,20 @@ export const knowledgeGuides: KnowledgeGuide[] = [
   {
     slug: 'resolving-git-worktree-locks',
     category: 'troubleshooting',
-    title: 'Resolve a Git lock without losing work',
+    title: 'Fix Git "index.lock: File exists" and stale lock files',
     shortTitle: 'Resolve Git locks',
     description:
       'How to safely diagnose, remove and prevent stale Git index locks and orphaned worktrees left behind by an unexpected shutdown.',
-    readingTime: '2 min read',
+    readingTime: '4 min read',
+    updated: '2026-11-30',
     sections: [
       {
         id: 'what-are-git-locks',
         question: 'What causes "Unable to create .git/index.lock: File exists" errors?',
         paragraphs: [
           'Git uses lockfiles while updating repository data. A lock may mean an operation is still active; after an interrupted write, a stale file may remain. The exact error identifies which operation and path were blocked.',
+          'Older Git versions follow the path with "Another git process seems to be running in this repository, e.g. an editor opened by \'git commit\'. Please make sure all processes are terminated then try again. If it still fails, a git process may have crashed in this repository earlier: remove the file manually to continue."',
+          'Recent Git versions print a shorter message: "Another git process seems to be running in this repository, or the lock file may be stale". With the core.lockfilePid setting turned on, Git also records which process took the lock and can say "Lock was held by process N, which is no longer running; the lock file appears to be stale". Both wordings describe the same situation and have the same fix.',
           'An index.lock and a locked worktree registration are different. A registration can be deliberately locked to protect a checkout on a temporarily unavailable drive. The existence or age of a lock alone does not establish that it is safe to remove.',
         ],
       },
@@ -1348,6 +1380,48 @@ export const knowledgeGuides: KnowledgeGuide[] = [
         codeBox: {
           title: 'Locate the affected lock',
           code: 'git status --short\ngit worktree list\ngit rev-parse --git-path index.lock',
+        },
+      },
+      {
+        id: 'remove-stale-index-lock',
+        question: 'How do I remove a stale index.lock file?',
+        paragraphs: [
+          'First check that no Git process is still running. If one is, let it finish or close the tool that started it; the lock is doing its job. When nothing is running, delete that one file from the affected checkout and retry the command that was blocked.',
+          'Asking Git for the path matters in a linked worktree, where the lock sits under the main repository’s .git/worktrees folder, not in the worktree’s own directory. On Windows, use the PowerShell steps below.',
+        ],
+        codeBox: {
+          title: 'Check for a running Git, then remove only this lock',
+          code: '# macOS and Linux\npgrep -fl git\nrm "$(git rev-parse --git-path index.lock)"',
+        },
+        callout: {
+          kind: 'important',
+          text: 'Remove a lock only when no Git process is running in that repository. Deleting the lock under a live commit, rebase or checkout can corrupt the index.',
+        },
+      },
+      {
+        id: 'windows-powershell',
+        question: 'How do I force-remove a stale index.lock in Windows PowerShell?',
+        paragraphs: [
+          'First confirm that no Git process is running. Get-Process git lists every running git.exe; when it prints nothing, no Git command holds the lock. If something is listed, let it finish or close the editor or tool that started it, then check again.',
+          'Then delete that one file with Remove-Item -Force, run from the top of the repository. In the main checkout the lock is .git\\index.lock. A linked worktree keeps its lock in the main repository at .git\\worktrees\\<name>\\index.lock, where <name> is the worktree’s folder under .git\\worktrees. Inside the worktree, git rev-parse --git-path index.lock prints the exact path.',
+          '-Force lets PowerShell delete the file when it is hidden or read-only. It cannot delete a file another program has open: "being used by another process" or "access denied" means an editor’s Git integration, a file indexer or antivirus still holds it. Close that program and try again.',
+          'A locked worktree is a different lock. If git worktree list shows the checkout as locked, release it with git worktree unlock and its path. If the worktree folder itself was deleted, git worktree prune clears the leftover registration. Prune does not remove an index.lock, and it skips locked worktrees.',
+        ],
+        codeBox: {
+          title: 'Windows PowerShell: confirm, then remove only this lock',
+          code: '# 1. Should print nothing\nGet-Process git -ErrorAction SilentlyContinue\n\n# 2. Main checkout\nRemove-Item -Force .git\\index.lock\n\n# Or a linked worktree, from the main repository\nRemove-Item -Force .git\\worktrees\\<name>\\index.lock\n\n# Or let Git print the path from inside the checkout\nRemove-Item -Force (git rev-parse --git-path index.lock)\n\n# Worktree registrations: unlock one, or prune deleted folders\ngit worktree unlock ..\\search-keyboard\ngit worktree prune --dry-run --verbose\ngit worktree prune',
+        },
+      },
+      {
+        id: 'locked-worktree',
+        question: 'How do I unlock a locked worktree?',
+        paragraphs: [
+          'A locked worktree is a separate case with its own command. git worktree lock marks a checkout so Git will not prune, move or delete it, which is useful for a worktree on a removable or network drive. git worktree list --porcelain shows "locked" and the reason, if one was given.',
+          'Run git worktree unlock with the worktree’s path to release it. Unlock only a worktree you no longer need protected. Removing a locked worktree with git worktree remove needs --force twice, which is a strong hint to check its contents first.',
+        ],
+        codeBox: {
+          title: 'Inspect and release a worktree lock',
+          code: 'git worktree list --porcelain\ngit worktree unlock ../search-keyboard',
         },
       },
       {
@@ -1389,6 +1463,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'Add local commands or remote HTTP endpoints, choose the project and agent, and verify a real tool request.',
     readingTime: '2 min read',
+    updated: '2026-11-20',
     sections: [
       {
         id: 'mcp-overview',
@@ -1463,6 +1538,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'Create a repeatable check, choose a timezone and missed-run policy, and inspect each scheduled result.',
     readingTime: '3 min read',
+    updated: '2026-11-20',
     sections: [
       {
         id: 'why-schedules',
@@ -1534,6 +1610,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'Describe outcomes, match project guidance, choose effort, and review changes with their saved evidence.',
     readingTime: '2 min read',
+    updated: '2026-11-25',
     sections: [
       {
         id: 'first-task',
@@ -1657,6 +1734,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'Preview colors, appearance, and atmosphere, keep a comfortable theme, and understand companion activity.',
     readingTime: '2 min read',
+    updated: '2026-11-20',
     sections: [
       {
         id: 'try-a-theme',

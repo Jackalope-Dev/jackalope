@@ -1,5 +1,9 @@
 # Contributor priorities
 
+Released today: Jackalope is publicly available for Windows, macOS and Linux at
+[jackalope.dev/download](https://jackalope.dev/download/). The items below are open
+acceptance and feature work, not a list of unreleased platforms.
+
 Open work for contributors. Check [current capabilities](STATUS.md) and
 [agent support](AGENT-SUPPORT.md) before starting a change; discuss larger features
 in an issue first. The [roadmap](ROADMAP.md) describes direction without promising

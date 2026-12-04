@@ -1,3 +1,4 @@
+import { describeError } from '@jackalope/contracts/errors';
 import { useAgentConfigStore } from '../../stores/agentConfigStore.ts';
 import { invokeNative } from '../native/transport.ts';
 import { parseRepoTodos, TODO_FILES } from '../repo-todos.ts';
@@ -123,10 +124,24 @@ export async function discoverCodebaseContext(
   const sourceFilesDetected: string[] = [];
   let summary = `${projectName} repository workspace`;
 
-  const read =
+  const readFile =
     fileReader ??
     ((relativePath: string) =>
       invokeNative<string | null>('task_read_context', { projectPath, relativePath }));
+  // One unreadable file (too large, no permission, not allowed) skips that file rather than
+  // the whole scan; the skipped files and their errors are kept on the result.
+  const unreadFiles: { path: string; error: string }[] = [];
+  let readAny = false;
+  const read = async (relativePath: string) => {
+    try {
+      const content = await readFile(relativePath);
+      readAny = true;
+      return content;
+    } catch (error) {
+      unreadFiles.push({ path: relativePath, error: describeError(error) });
+      return null;
+    }
+  };
 
   // 1. Inspect package.json
   const pkgContent = await read('package.json');
@@ -218,6 +233,8 @@ export async function discoverCodebaseContext(
     break;
   }
 
+  if (!readAny && unreadFiles[0]) throw new Error(unreadFiles[0].error);
+
   const metaAgent = useAgentConfigStore.getState().defaultMetaAgent;
   const projectDefaults = fileReader
     ? undefined
@@ -247,6 +264,7 @@ export async function discoverCodebaseContext(
     tokenUsageEstimate: 0, // Deterministic extraction costs 0 LLM tokens!
     scanDurationMs: duration,
     sourceFilesDetected,
+    ...(unreadFiles.length ? { unreadFiles } : {}),
     metaAgent,
     projectDefaults,
   };

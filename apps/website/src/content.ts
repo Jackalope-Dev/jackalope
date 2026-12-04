@@ -29,8 +29,125 @@ export const tour = {
     'Your next idea. Already in motion. Choose a theme, set up a project and its agents, and open your workspace. Describe an outcome and dispatch a task. Watch a sample browser booking flow, then inspect its check results and screenshot evidence in Jackalope. Bring Codex, Claude Code, Grok, and OpenCode together, with separate work and personal accounts. Explore directories and file dependencies in the interactive codebase map. More room to build. Sign up free at jackalope.dev. This recorded frontend walkthrough uses fictional Atlas data and an original instrumental track. Task execution, account identities, and check results are sample states; browser interactions are scripted. No native agent task or Windows app-control session is launched.',
 };
 
+/**
+ * Further reading for posts published as Markdown files, whose front matter carries
+ * no related links. Without an entry a post is linked only from the blog index.
+ */
+const markdownRelated: Record<string, NonNullable<BlogPost['related']>> = {
+  'coding-agent-subscription-vs-api': [
+    {
+      label: 'Reduce coding agent costs: a checklist',
+      href: '/blog/reduce-coding-agent-costs-checklist/',
+    },
+    {
+      label: 'Coding agent credential management checklist',
+      href: '/blog/coding-agent-credential-management-checklist/',
+    },
+    {
+      label: 'Set up work and personal agent accounts',
+      href: '/knowledge/multi-account-and-agents/',
+    },
+    { label: 'How quota windows and handoff work', href: '/knowledge/task-routing-and-quotas/' },
+  ],
+  'reduce-coding-agent-costs-checklist': [
+    {
+      label: 'Subscription or API access: a decision table',
+      href: '/blog/coding-agent-subscription-vs-api/',
+    },
+    {
+      label: 'Open source coding agents compared',
+      href: '/blog/open-source-coding-agents-cost-control/',
+    },
+    {
+      label: 'Score models on a real bug fix',
+      href: '/blog/coding-agent-model-evaluation-bug-fix-scorecard/',
+    },
+    { label: 'How quota windows and handoff work', href: '/knowledge/task-routing-and-quotas/' },
+  ],
+  'open-source-coding-agents-cost-control': [
+    {
+      label: 'Reduce coding agent costs: a checklist',
+      href: '/blog/reduce-coding-agent-costs-checklist/',
+    },
+    {
+      label: 'Subscription or API access: a decision table',
+      href: '/blog/coding-agent-subscription-vs-api/',
+    },
+    { label: 'Agents Jackalope runs side by side', href: '/agents/' },
+  ],
+  'coding-agent-model-evaluation-bug-fix-scorecard': [
+    { label: 'Benchmarks and methodology', href: '/benchmarks/' },
+    {
+      label: 'Reduce coding agent costs: a checklist',
+      href: '/blog/reduce-coding-agent-costs-checklist/',
+    },
+    {
+      label: 'Troubleshoot a coding agent before you retry',
+      href: '/blog/coding-agent-troubleshooting/',
+    },
+    {
+      label: 'Run Codex and Claude Code on the same task',
+      href: '/guides/run-codex-and-claude-code-in-parallel/',
+    },
+  ],
+  'coding-agent-credential-management-checklist': [
+    {
+      label: 'Coding agent sandboxing with testable boundaries',
+      href: '/blog/coding-agent-sandboxing/',
+    },
+    {
+      label: 'Subscription or API access: a decision table',
+      href: '/blog/coding-agent-subscription-vs-api/',
+    },
+    {
+      label: 'Set up work and personal agent accounts',
+      href: '/knowledge/multi-account-and-agents/',
+    },
+  ],
+  'coding-agent-sandboxing': [
+    {
+      label: 'Coding agent credential management checklist',
+      href: '/blog/coding-agent-credential-management-checklist/',
+    },
+    {
+      label: 'Undo AI code changes: a Git checklist',
+      href: '/blog/undo-ai-code-changes-checklist/',
+    },
+    { label: 'Git worktrees for AI coding agents', href: '/git-worktrees-for-ai-agents/' },
+  ],
+  'undo-ai-code-changes-checklist': [
+    {
+      label: 'Troubleshoot a coding agent before you retry',
+      href: '/blog/coding-agent-troubleshooting/',
+    },
+    {
+      label: 'Coding agent sandboxing with testable boundaries',
+      href: '/blog/coding-agent-sandboxing/',
+    },
+    { label: 'Review and merge agent changes in Jackalope', href: '/knowledge/review-and-merge/' },
+  ],
+  'coding-agent-troubleshooting': [
+    {
+      label: 'Undo AI code changes: a Git checklist',
+      href: '/blog/undo-ai-code-changes-checklist/',
+    },
+    {
+      label: 'Remove a stale Git index.lock file safely',
+      href: '/knowledge/resolving-git-worktree-locks/',
+    },
+    {
+      label: 'Score models on a real bug fix',
+      href: '/blog/coding-agent-model-evaluation-bug-fix-scorecard/',
+    },
+    {
+      label: 'Collect diagnostics in Jackalope',
+      href: '/knowledge/troubleshooting-and-diagnostics/',
+    },
+  ],
+};
+
 export const posts: BlogPost[] = [
-  ...markdownPosts,
+  ...markdownPosts.map((post) => ({ ...post, related: markdownRelated[post.slug] })),
   ...recentPosts,
   ...practicalPosts,
   growthPost,
@@ -38,18 +155,48 @@ export const posts: BlogPost[] = [
     slug: 'work-and-personal-accounts',
     cover: { kind: 'accounts', tone: 'rose', label: 'A place for both' },
     title: 'Work and personal accounts, with room for both.',
-    seoTitle: 'Separate work and personal coding-agent accounts',
+    seoTitle: 'Work and personal Claude Code accounts: CLAUDE_CONFIG_DIR',
     category: 'Working with agents',
     date: '2026-09-06',
-    readingTime: '3 min read',
+    updated: '2026-12-02',
+    readingTime: '4 min read',
     description:
-      'Set up separate agent sign-ins, choose accounts for each project, and inspect task usage together in Jackalope.',
+      'Keep a work and a personal Claude Code account signed in at once with CLAUDE_CONFIG_DIR, do the same for Codex with CODEX_HOME, or let Jackalope manage the profiles.',
+    seoDescription:
+      'Run work and personal Claude Code accounts side by side: give each its own CLAUDE_CONFIG_DIR (and CODEX_HOME for Codex), or let Jackalope manage the profiles.',
     sections: [
       {
-        title: 'One workspace, deliberate account choices.',
+        title: 'The short answer: one config directory per account.',
         paragraphs: [
-          'A client repository and a weekend project can call for different accounts, instructions, and tools. Jackalope brings their tasks into one workspace while giving you explicit choices about which agent and account each project uses.',
-          'Create separate account profiles for Codex, Claude Code, Grok, and OpenCode. Give each sign-in a useful name, then choose which projects use it.',
+          "Claude Code keeps its settings, session history and sign-in in one configuration directory, ~/.claude by default. Set the CLAUDE_CONFIG_DIR environment variable to a different directory for each account, and each directory gets its own settings, history and claude.ai login or API key. Anthropic's authentication docs use an alias for this: claude-work starts Claude Code with your work account, and plain claude keeps your personal one.",
+          'Open a new terminal and run claude-work once; Claude Code walks you through login for the new directory. On macOS it keys its Keychain entry to the directory too, so the two sign-ins stay apart. One exception from the same docs: separate directories do not keep two Claude Console sign-ins made without an API key apart, because Claude Code stores that kind of sign-in outside the configuration directory.',
+          'Codex works the same way with CODEX_HOME, which defaults to ~/.codex. When Codex stores credentials in a file, they are in auth.json under CODEX_HOME, so a second directory holds a second login.',
+        ],
+        code: {
+          label: 'Add to ~/.zshrc or ~/.bashrc, then open a new terminal',
+          language: 'sh',
+          value:
+            "alias claude-work='CLAUDE_CONFIG_DIR=~/.claude-work claude'\n\nmkdir -p ~/.codex-work\nalias codex-work='CODEX_HOME=~/.codex-work codex'",
+        },
+        links: [
+          {
+            label: 'Anthropic: stay signed in to multiple accounts',
+            href: 'https://code.claude.com/docs/en/authentication',
+          },
+          {
+            label: 'Anthropic: CLAUDE_CONFIG_DIR',
+            href: 'https://code.claude.com/docs/en/env-vars',
+          },
+          {
+            label: 'OpenAI: Codex config and state locations',
+            href: 'https://learn.chatgpt.com/docs/config-file/config-advanced',
+          },
+        ],
+      },
+      {
+        title: 'Or let Jackalope keep the profiles for you.',
+        paragraphs: [
+          'Aliases work well for one or two accounts. If you also want each project to remember which account it uses, Jackalope, a free desktop app for running coding agents side by side, manages this for you. Each named account profile gets its own directory, and Jackalope starts Claude Code with CLAUDE_CONFIG_DIR and Codex with CODEX_HOME pointed at it. Create separate profiles for Codex, Claude Code, Grok and OpenCode, give each a useful name, then choose which projects use it.',
         ],
       },
       {
@@ -82,6 +229,17 @@ export const posts: BlogPost[] = [
         ],
       },
     ],
+    related: [
+      {
+        label: 'Coding agent credential management checklist',
+        href: '/blog/coding-agent-credential-management-checklist/',
+      },
+      {
+        label: 'Subscription or API access: a decision table',
+        href: '/blog/coding-agent-subscription-vs-api/',
+      },
+      { label: 'Account profiles and agent setup', href: '/knowledge/multi-account-and-agents/' },
+    ],
   },
   {
     slug: 'room-for-the-work',
@@ -93,6 +251,8 @@ export const posts: BlogPost[] = [
     readingTime: '3 min read',
     description:
       'Why we are building a calmer desktop home for your projects, coding agents, and the decisions that stay yours.',
+    seoDescription:
+      'Why we are building Jackalope: a calmer desktop home for your projects and coding agents, with isolated worktrees and a review where decisions stay yours.',
     sections: [
       {
         title: 'The task is bigger than the prompt.',
@@ -135,6 +295,8 @@ export const posts: BlogPost[] = [
     readingTime: '3 min read',
     description:
       'A practical walkthrough of the task workflow: choose the project, describe the outcome, then inspect what comes back.',
+    seoDescription:
+      'A walkthrough of the coding-agent task workflow: choose the project, describe the outcome, follow the run, then read the patch and checks before merging.',
     sections: [
       {
         title: '01. Start with the right project.',
@@ -186,6 +348,8 @@ export type SitePage = {
   title: string;
   description: string;
   noindex?: boolean;
+  /** Date (YYYY-MM-DD) of the page's last substantive content change, for the sitemap. */
+  updated?: string;
 };
 
 // A published Markdown post must not take over a hand-written post's URL.
@@ -196,13 +360,57 @@ if (duplicateSlug) throw new Error(`Two blog posts use the slug ${duplicateSlug.
 
 /**
  * Search titles and descriptions for guides whose bundled-help wording does not
- * name what people search for. The guide text itself stays in packages/knowledge.
+ * name what people search for, or is too short for a search snippet. The guide
+ * text itself stays in packages/knowledge.
  */
-const guideSearch: Record<string, { title: string; description: string }> = {
+const guideSearch: Record<string, { title?: string; description?: string }> = {
   'resolving-git-worktree-locks': {
-    title: 'Remove a stale Git index.lock file safely | Jackalope',
+    title: 'Git "index.lock: File exists" / lock file may be stale: fix',
     description:
-      'Fix "Unable to create .git/index.lock: File exists": find the stale lock file, confirm no Git process still owns it, then remove only that file.',
+      'Fix "Unable to create index.lock: File exists" and "the lock file may be stale": check no Git process is running, then remove only that lock. Commands inside.',
+  },
+  'fixing-cli-path-on-windows': {
+    title: 'Fix "CLI not found" on Windows for Codex & Claude Code',
+  },
+  'getting-started-in-the-beta': {
+    description:
+      'Install Jackalope on Windows, macOS or Linux, start without an account or connect a free one, find your way around, get updates and send feedback.',
+  },
+  'multi-account-and-agents': {
+    description:
+      'Set up Codex, Claude Code, Kimi Code and other agent CLIs in Jackalope, keep work and personal account profiles apart, and fix an expired sign-in.',
+  },
+  'mcp-and-browser-automation': {
+    description:
+      "Choose the MCP tools a coding-agent task gets, check which agents support each transport, and verify local pages with Jackalope's built-in browser.",
+  },
+  'recurring-schedules-and-automation': {
+    description:
+      'Run a coding-agent check on a schedule: pick daily, weekday, hourly or cron timing, a timezone and a missed-run policy, then inspect each saved result.',
+  },
+  'task-composer-and-effort-levels': {
+    description:
+      'Write your first coding-agent task in Jackalope: describe the outcome, choose Quick, Balanced or Thorough effort, then review the diff and its evidence.',
+  },
+  'theme-editor-and-atmosphere': {
+    description:
+      "Customize Jackalope's look: preview themes, Single, Duo and Trio color harmonies and the Atmosphere slider, and learn what the companion's moods mean.",
+  },
+  'troubleshooting-and-diagnostics': {
+    description:
+      'Find why a coding-agent task stopped or failed: narrow it to setup, Git workspace, routing or execution, check saved history and prepare a support report.',
+  },
+  'connecting-custom-mcp-servers': {
+    description:
+      'Connect MCP servers to coding agents in Jackalope: add a local stdio command or a remote HTTP endpoint, choose the project and agent, and test a real call.',
+  },
+  'voice-to-text': {
+    description:
+      'Dictate into any Jackalope composer. Speech becomes text on your computer with a Whisper model you download once, and Jackalope does not save the audio.',
+  },
+  'task-routing-and-quotas': {
+    description:
+      'How Jackalope picks an eligible coding agent from reported capacity, hands automatic tasks to another agent when a quota runs out, and keeps pinned tasks.',
   },
 };
 
@@ -210,17 +418,20 @@ export const pages: SitePage[] = [
   {
     path: '/',
     title: 'Jackalope: Run AI coding agents in parallel',
+    updated: '2026-12-02',
     description:
       'Run Codex, Claude Code, Gemini CLI and more in parallel, each in its own Git worktree. Review every change in one desktop app for Windows, macOS and Linux.',
   },
   {
     path: '/download/',
     title: 'Jackalope download for Windows, macOS and Linux',
+    updated: '2026-12-02',
     description:
       'Download Jackalope for Windows, macOS or Linux and run coding agents side by side. No account needed; a free one adds sync across computers.',
   },
   {
     path: '/benchmarks/',
+    updated: '2026-11-25',
     title: 'Agent performance benchmarks & methodology | Jackalope',
     description:
       'Measured task performance through Jackalope and the native agent CLI, with token usage, independent checks, limitations, and reproducible methodology.',
@@ -250,15 +461,17 @@ export const pages: SitePage[] = [
   },
   {
     path: '/privacy/',
+    updated: '2026-11-25',
     title: 'Privacy policy | Jackalope',
     description:
-      'How Jackalope handles website, account, desktop, feedback, and optional usage information.',
+      'How Jackalope handles information from website visits, accounts, the desktop app, connected providers, feedback and optional usage reports, and your choices.',
   },
   {
     path: '/terms/',
+    updated: '2026-11-20',
     title: 'Terms of service | Jackalope',
     description:
-      "Terms for Jackalope's website and hosted account service, with desktop open-source license information.",
+      "Terms for Jackalope's website and hosted account service: availability, access, the open-source desktop license, generated output, feedback and liability.",
   },
   {
     path: '/waitlist/',
@@ -291,12 +504,13 @@ export const pages: SitePage[] = [
   ...posts.map((post) => ({
     path: `/blog/${post.slug}/`,
     title: postTitle(post.seoTitle || post.title),
-    description: post.description,
+    description: post.seoDescription || post.description,
   })),
   ...knowledgeGuides.map((guide) => ({
     path: guidePath(guide.slug),
     title: guideSearch[guide.slug]?.title ?? `${guide.shortTitle} | Jackalope`,
     description: guideSearch[guide.slug]?.description ?? guide.description,
+    updated: guide.updated,
   })),
 ];
 

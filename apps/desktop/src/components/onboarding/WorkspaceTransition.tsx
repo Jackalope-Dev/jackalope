@@ -1,6 +1,7 @@
 import { EchoMark } from '@jackalope/brand/echo';
 import { applyThemeTokens } from '@jackalope/brand/theme';
-import { Button } from '@jackalope/ui';
+import { Button, LinkButton } from '@jackalope/ui';
+import { CircleAlert } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { prepareWorkspace } from '../../lib/workspace-preparation';
 import { type Project, useActiveProject } from '../../stores/projectStore';
@@ -39,6 +40,7 @@ export function WorkspaceTransition({
       state: 'running' | 'complete' | 'failed';
       error?: string;
       optional?: boolean;
+      impact?: string;
     }[]
   >([]);
   const [slow, setSlow] = useState(false);
@@ -48,7 +50,9 @@ export function WorkspaceTransition({
   const preparing =
     !checks.length || checks.some((check) => check.state === 'running' && !check.optional);
   const errors = checks.filter((check) => check.state === 'failed' && !check.optional);
-  const error = errors.map((check) => `${check.label}: ${check.error}`).join('\n');
+  const error = errors.length > 0;
+  // Without the folder there is nothing to open, so retrying leads.
+  const folderFailed = errors.some((check) => check.id.startsWith('project:'));
 
   useEffect(() => {
     heading.current?.focus();
@@ -59,7 +63,15 @@ export function WorkspaceTransition({
     let disposed = false;
     setSlow(false);
     const jobs = prepareWorkspace(project, !!pendingProject);
-    setChecks(jobs.map(({ id, label, optional }) => ({ id, label, optional, state: 'running' })));
+    setChecks(
+      jobs.map(({ id, label, optional, impact }) => ({
+        id,
+        label,
+        optional,
+        impact,
+        state: 'running',
+      })),
+    );
     const update = (id: string, state: 'complete' | 'failed', cause?: unknown) => {
       if (!disposed)
         setChecks((current) =>
@@ -105,48 +117,68 @@ export function WorkspaceTransition({
         </div>
         <h1 id="workspace-transition-title" tabIndex={-1} ref={heading}>
           {error
-            ? 'Workspace checks need attention'
+            ? errors.length === 1
+              ? 'A workspace check failed'
+              : `${errors.length} workspace checks failed`
             : !preparing
               ? 'You’re all set'
               : 'Getting everything ready for you'}
         </h1>
         <p role="status">
           {error
-            ? 'You can retry or open the workspace and check there.'
+            ? folderFailed
+              ? 'Retry, or go back to setup and choose the folder again.'
+              : 'You can still open the workspace, or retry first.'
             : preparing
               ? `${checks.find((check) => check.state === 'running')?.label ?? 'Opening your workspace'}…`
               : 'Your next idea has a place to start.'}
         </p>
         <ul className="workspace-transition-checks" aria-label="Workspace preparation">
-          {checks.map((check) => (
-            <li key={check.id}>
-              <span>{check.label}</span>
-              <span>
-                {check.state === 'complete'
-                  ? 'Done'
-                  : check.state === 'failed'
-                    ? 'Needs attention'
-                    : 'In progress'}
-              </span>
-            </li>
-          ))}
+          {checks.map((check) => {
+            const failed = check.state === 'failed' && !check.optional;
+            return (
+              <li key={check.id} className={failed ? 'workspace-transition-failed' : undefined}>
+                <span>{check.label}</span>
+                <span className="workspace-transition-status">
+                  {failed && <CircleAlert size={14} aria-hidden="true" />}
+                  {check.state === 'complete'
+                    ? 'Done'
+                    : check.state === 'failed'
+                      ? check.optional
+                        ? 'Skipped'
+                        : 'Failed'
+                      : 'In progress'}
+                </span>
+                {failed && (
+                  <div className="workspace-transition-failure" role="alert">
+                    {check.impact && <div>{check.impact}</div>}
+                    <div className="workspace-transition-error">{check.error}</div>
+                  </div>
+                )}
+              </li>
+            );
+          })}
         </ul>
-        {error && (
-          <p className="workspace-transition-error" role="alert">
-            {error}
-          </p>
-        )}
         {slow && preparing && (
           <p>
             Checks are taking longer than expected. You can open the workspace while they finish.
           </p>
         )}
         <div className="workspace-transition-actions">
-          {error && <Button onClick={() => setAttempt((value) => value + 1)}>Retry</Button>}
-          {(error || slow) && <Button onClick={complete}>Open workspace</Button>}
-          <Button variant="ghost" onClick={onBack}>
-            Back to setup
-          </Button>
+          {error && (
+            <Button
+              data-emphasis={folderFailed ? 'primary' : 'secondary'}
+              onClick={() => setAttempt((value) => value + 1)}
+            >
+              Retry
+            </Button>
+          )}
+          {(error || slow) && (
+            <Button data-emphasis={folderFailed ? 'secondary' : 'primary'} onClick={complete}>
+              Open workspace
+            </Button>
+          )}
+          <LinkButton onClick={onBack}>Back to setup</LinkButton>
         </div>
       </main>
     </div>

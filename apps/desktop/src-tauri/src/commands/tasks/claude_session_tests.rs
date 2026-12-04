@@ -886,7 +886,11 @@ fn a_session_from_outside_jackalope_resumes_in_the_folder_it_ran_in() {
         None,
     )
     .unwrap_err();
-    assert!(merge.contains("Commit its changes there"), "{merge}");
+    assert!(
+        merge.message.contains("Commit its changes there"),
+        "{merge}"
+    );
+    assert_eq!(merge.code, Some("blocked"));
     let retry = fixture
         .runtime
         .start(RunRequest {

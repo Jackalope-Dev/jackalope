@@ -7,6 +7,7 @@ mod learning;
 pub use learning::*;
 mod rewind;
 
+use super::integration::IntegrationError;
 use super::{
     coordination::Coordinator,
     history,
@@ -1775,7 +1776,7 @@ impl LiveSessions {
     pub(super) fn integration_guard(
         &self,
         ids: &[String],
-    ) -> Result<std::sync::MutexGuard<'_, ()>, String> {
+    ) -> Result<std::sync::MutexGuard<'_, ()>, IntegrationError> {
         let guard = self.gate.lock().map_err(|e| e.to_string())?;
         let runs = self.runtime.integration_runs()?;
         let inner = self.inner.lock().map_err(|e| e.to_string())?;
@@ -1784,32 +1785,36 @@ impl LiveSessions {
             .filter(|run| ids.contains(&run.id) && run.live_session_id.is_some())
         {
             if let Some(error) = &inner.error {
-                return Err(error.clone());
+                return Err(error.clone().into());
             }
             let session = inner
                 .ledger
                 .sessions
                 .iter()
                 .find(|session| Some(&session.id) == run.live_session_id.as_ref())
-                .ok_or("Restore the conversation journal before merging its work.")?;
+                .ok_or_else(|| {
+                    IntegrationError::blocked(
+                        "Restore the conversation journal before merging its work.",
+                    )
+                })?;
             if !session.paused
                 || session
                     .batches
                     .last()
                     .is_none_or(|batch| batch.run_id != run.id)
             {
-                return Err(
-                    "Pause this conversation and review its latest attempt before merging.".into(),
-                );
+                return Err(IntegrationError::blocked(
+                    "Pause this conversation and review its latest attempt before merging.",
+                ));
             }
             if session
                 .messages
                 .iter()
                 .any(|message| !message.canceled && message.run_id.is_none())
             {
-                return Err(
-                    "Run or cancel the queued messages before merging this conversation.".into(),
-                );
+                return Err(IntegrationError::blocked(
+                    "Run or cancel the queued messages before merging this conversation.",
+                ));
             }
         }
         drop(inner);

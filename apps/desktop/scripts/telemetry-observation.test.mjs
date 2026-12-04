@@ -71,6 +71,27 @@ test('native acknowledgements with failed checks, blocked merges and incomplete 
   }
 });
 
+test('a native check the person can act on is reported as blocked, not as a failure', async () => {
+  const events = [];
+  const refusal = {
+    message: 'Run project verification before preparing integration.',
+    code: 'blocked',
+  };
+  await assert.rejects(
+    observeOperation(
+      'integration_prepare',
+      async () => {
+        throw refusal;
+      },
+      (event) => events.push(event),
+    ),
+    (error) => error === refusal,
+  );
+  assert.deepEqual(events, [
+    { name: 'operation_result', operation: 'integration_prepare', outcome: 'blocked' },
+  ]);
+});
+
 const run = (fields = {}) => ({
   id: 'local-only-run',
   startedAt: new Date(2000).toISOString(),

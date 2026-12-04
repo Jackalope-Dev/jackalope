@@ -89,8 +89,9 @@ export const moreFeatures = [
   },
   {
     title: 'Desktop control',
-    detail: 'On Windows, agents can use an app you select, the way you would.',
-    href: '/knowledge/mcp-and-browser-automation/',
+    detail:
+      'Agents can use a window, an app or the desktop you grant on Windows and macOS, and on Linux X11 and Wayland.',
+    href: '/knowledge/windows-desktop-control/',
   },
   {
     title: 'Scheduled tasks',

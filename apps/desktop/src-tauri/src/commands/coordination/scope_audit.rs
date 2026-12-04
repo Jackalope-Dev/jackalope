@@ -1,4 +1,5 @@
 use super::*;
+use crate::commands::integration::IntegrationError;
 use crate::commands::scope_path::any_contains;
 use crate::commands::tasks::TaskRun;
 use serde::Serialize;
@@ -214,8 +215,8 @@ impl Coordinator {
     pub(in crate::commands) fn guarded_integration<T>(
         &self,
         ids: &[String],
-        operation: impl FnOnce(&[ScopeAudit]) -> Result<T, String>,
-    ) -> Result<T, String> {
+        operation: impl FnOnce(&[ScopeAudit]) -> Result<T, IntegrationError>,
+    ) -> Result<T, IntegrationError> {
         self.transact(|inner, _guard| {
             self.refresh_scopes_locked(inner)?;
             let runs = self.runtime.integration_runs()?;
@@ -229,15 +230,17 @@ impl Coordinator {
         ledger: &Ledger,
         runs: &[TaskRun],
         ids: &[String],
-    ) -> Result<(), String> {
-        super::managed_delivery::validate_review(ledger, ids)?;
+    ) -> Result<(), IntegrationError> {
+        super::managed_delivery::validate_review(ledger, ids).map_err(IntegrationError::blocked)?;
         if ledger.followups.iter().any(|followup| {
             !followup.dispatched
                 && runs
                     .iter()
                     .any(|run| ids.contains(&run.id) && run.task_id == followup.task_id)
         }) {
-            return Err("Run or cancel queued follow-ups before merging this task.".into());
+            return Err(IntegrationError::blocked(
+                "Run or cancel queued follow-ups before merging this task.",
+            ));
         }
         let mut reconciled = HashSet::new();
         for resolver in runs
@@ -276,7 +279,7 @@ impl Coordinator {
                 .ok_or("Task history is unavailable.")?;
             let task = agreements::owner_id(ledger, runs, run);
             if let Some(reason) = agreements::interface_block(ledger, &run.project_id, task) {
-                return Err(reason);
+                return Err(IntegrationError::blocked(reason));
             }
             if ledger.agreements.iter().any(|a| {
                 a.project_id == run.project_id
@@ -285,9 +288,9 @@ impl Coordinator {
                         .as_ref()
                         .is_some_and(|resolved| !ids.contains(resolved))
             }) {
-                return Err(
-                    "Select the recorded reconciliation result with its source tasks.".into(),
-                );
+                return Err(IntegrationError::blocked(
+                    "Select the recorded reconciliation result with its source tasks.",
+                ));
             }
             if ledger.scope_audits.iter().any(|a| {
                 a.run_id == *id
@@ -301,7 +304,7 @@ impl Coordinator {
                                 && other.overlaps.iter().any(|p| a.overlaps.contains(p))
                         }))
             }) {
-                return Err("Resolve the changed-file scope check in Coordination & handoffs before integration.".into());
+                return Err(IntegrationError::blocked("Resolve the changed-file scope check in Coordination & handoffs before integration."));
             }
         }
         Ok(())

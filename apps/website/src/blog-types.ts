@@ -60,6 +60,8 @@ export type BlogPost = {
   updated?: string;
   readingTime: string;
   description: string;
+  /** Search snippet when the description shown on the page is too short for one. */
+  seoDescription?: string;
   cover?: EditorialCover;
   /** Link-preview image, and the page cover unless it is a title card. */
   image?: BlogImage;
