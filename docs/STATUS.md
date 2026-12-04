@@ -560,8 +560,11 @@ separate acceptance; smaller responses do not establish general cost or speed ga
   Fly.io Sprites) with their prices, regions, connection, spend and the computers using
   them; several can be connected at once. Boat connects through a browser sign-in,
   Codespaces through the GitHub CLI's sign-in with the `codespace` scope, and Sprites
-  with an organization token; this version only connects them and cannot create Boat,
-  Codespaces or Sprites computers yet.
+  with an organization token; this version cannot create Boat or Sprites computers yet.
+  GitHub Codespaces computers are codespaces made from the project's GitHub repository or
+  one the person picks for a bot, running the computer image in the codespace's Docker
+  (built there when it is not published) and reached through a supervised `gh codespace
+  ports forward`, with a viewer and Jackalope's idle stop.
   Tasks get one only after the person approves `computer_request`. Desktop control acts
   on the computer without an access question, browser tools drive its Chromium for local
   sandboxes with networking on, each site still asks first, and `computer_exec` runs
@@ -1002,6 +1005,8 @@ account, and gVisor support for the image's desktop are unverified, and Agent37
 computers have no viewer. The image workflow has not run, so no image is published yet.
 Boat sign-in, the Codespaces scope check and Sprites token connection are covered by unit
 tests and a browser fixture only, and have not been accepted in an installed app.
+Codespaces computers passed a live create, agent call, stop, start and delete from the unit
+test against a real codespace, but have not been accepted in an installed app.
 Placing swarm forks across hosts is covered by unit tests of the placer, the dispatcher and
 the lost-host retry; no swarm has yet run across this device and real computers, and host
 health is learned only from runs and resets when the app restarts.

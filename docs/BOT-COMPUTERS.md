@@ -84,9 +84,12 @@ is not delayed. The global setting is stored in `computers/preferences.json`. A 
 found running at the next launch, for example after a crash or with the setting on, is
 adopted: its idle time starts when Jackalope first sees it.
 
-Jackalope never stops a cloud machine. It only drops idle connections to it; the
-machine's own provider schedule (or the person) decides when it runs. Agent37 computers
-sleep through Agent37's own auto sleep (see [Agent37](#agent37)). A Jackalope-hosted
+Jackalope never stops a paired cloud machine. It only drops idle connections to it; the
+machine's own schedule (or the person) decides when it runs. Agent37 computers
+sleep through Agent37's own auto sleep (see [Agent37](#agent37)). GitHub Codespaces
+computers are stopped by the same idle sweep as local sandboxes, with GitHub's own idle
+timeout behind it (see [GitHub Codespaces](#github-codespaces)); quit leaves them to
+that timeout. A Jackalope-hosted
 provider would stop its machines on the server side.
 
 ## Local sandboxes
@@ -801,7 +804,7 @@ list prices kept with each provider; only spend comes from the provider.
 | --- | --- | --- | --- |
 | Agent37 (`agent37`) | An API key, checked with Agent37 | `computers/secrets/agent37.bin` | Yes (see [Agent37](#agent37)) |
 | Boat (`boat`) | **Sign in with Boat** in the browser | The OAuth grant and login, `computers/secrets/boat.bin` | Not in this version |
-| GitHub Codespaces (`github-codespaces`) | The GitHub CLI's own sign-in | Nothing | Not in this version |
+| GitHub Codespaces (`github-codespaces`) | The GitHub CLI's own sign-in | Nothing for the account | Yes (see [GitHub Codespaces](#github-codespaces)) |
 | Fly.io Sprites (`fly-sprites`) | A Sprites token for an organization | The token and organization name, `computers/secrets/fly-sprites.bin` | Not in this version |
 
 Every saved connection is a protected record. A provider that cannot create computers yet
@@ -844,6 +847,64 @@ version's `agent.py`, `protocol.json` and `start.sh` in `/opt/jackalope` and the
 user) and starts `/opt/jackalope/run.sh` unless the provider's own service manager will.
 Outside a container the agent listens on `127.0.0.1` (`JACKALOPE_AGENT_HOST`), so only the
 provider's own route or a forward reaches it. The script holds no secret.
+
+### GitHub Codespaces
+
+A codespace is made from a repository. A project's computer uses the project's `origin`
+remote on github.com (HTTPS, SSH or `git@github.com:` forms); a project without one, or
+with an origin on another host, is refused with that reason before anything is created.
+A bot's computer uses the repository the person picks in the chooser: up to six of their
+repositories, most recently pushed first (`GET /user/repos`), narrowed by a search, or
+any `owner/name` typed there. The repository is saved in the computer's
+`settings.repository` and cannot change afterwards; deleting the computer is the way to
+use another. `Provider::prepare` fills it in and checks it when the computer is configured,
+including that GitHub offers the chosen size for that repository
+(`GET /repos/{owner}/{repo}/codespaces/machines`, which names the sizes it does offer).
+The sizes are GitHub's machine types `basicLinux32gb` (2 cores, 8 GB, the default),
+`standardLinux32gb` (4 cores, 16 GB) and `premiumLinux` (8 cores, 32 GB), shown at
+GitHub's list price; GitHub bills them, and Jackalope reports no spend because GitHub's
+billing API needs scopes the GitHub CLI does not ask for.
+
+The first start creates the codespace with `POST /repos/{owner}/{repo}/codespaces`: the
+machine type, `idle_timeout_minutes` from **Stop when idle** (5 to 240; Never becomes 240)
+and a 30-day `retention_period_minutes`, the longest GitHub keeps a stopped codespace.
+GitHub's idle timeout is fixed at creation; a later change to **Stop when idle** applies
+only to Jackalope's own sweep. A codespace GitHub has removed is created again at the
+next start, without the files the old one held. Its name is kept in
+`computers/codespaces.json` and the computer's pairing secret and viewer password in
+`computers/secrets/codespaces-<id>.bin`. Once GitHub reports it `Available`, one
+`gh codespace ssh -c <name> -- bash -s` runs a setup script read from standard input, so
+no secret appears in a process's arguments. It writes the secrets to
+`~/.jackalope/computer.env` (mode 0600), waits up to 90 seconds for the codespace's
+Docker, and keeps a `jackalope-computer` container that already runs this image with these
+secrets (starting it when stopped). Otherwise it pulls this version's [published
+image](#the-image) or, when the pull fails, unpacks the bundled build context it carries
+and runs `docker build` under the same tag, then runs the container with
+`--restart unless-stopped`, the agent and viewer ports bound to the codespace's
+`127.0.0.1:8765` and `127.0.0.1:6080`, and the home folder in the
+`jackalope-computer-home` volume. A codespace without Docker (a repository whose own dev
+container lacks the docker-in-docker feature) is refused with that reason.
+
+The codespace's `https://<name>-<port>.app.github.dev` addresses need a browser sign-in,
+so Jackalope reaches both ports through `gh codespace ports forward 8765:<local>
+6080:<local> -c <name>` on two free loopback ports. One forward runs per running computer
+in its own process group, contained by a guardian that ends it if Jackalope exits without
+cleaning up. A supervisor restarts it on the same ports when it exits, after 1, 2, 4 … up
+to 30 seconds, and gives up after five exits within 20 seconds of starting; the next agent
+request or viewer opens a new forward. `Provider::close` ends it before a stop, an idle
+stop or a delete and at quit. The agent is `http://127.0.0.1:<local>` with the pairing
+secret, and **Watch** and **Take over** embed noVNC from the other local port. A stopped
+codespace starts again with `POST /user/codespaces/{name}/start`; GitHub's `Available`
+reads as running, `Shutdown`, `ShuttingDown`, `Starting`, `Queued` and its other states
+as stopped, and a codespace GitHub no longer has as not created. **Stop** is
+`POST /user/codespaces/{name}/stop` and deleting the computer is
+`DELETE /user/codespaces/{name}`.
+
+GitHub's answers read plainly: a missing `codespace` scope gives `gh auth refresh -h
+github.com -s codespace`, a missing or expired sign-in gives `gh auth login -h github.com
+-s codespace`, and a missing GitHub CLI, Codespaces turned off for the repository or its
+organization, a spending limit or used-up included hours, a machine type GitHub does not
+allow, a repository the sign-in cannot see and too many codespaces each say so.
 
 ## Agent37
 
@@ -890,6 +951,7 @@ unavailable. A provider implements the `Provider` trait:
 | `label` | The provider's name as people see it, also in `/computer` |
 | `capabilities` | `stop` (Stop is offered), `idle_stop` (Jackalope's idle sweep stops it; otherwise the provider's own schedule applies), `viewer` (Watch and Take over), and `resources`, its sizes with id, label, CPUs, memory and list price per running hour |
 | `check` | Whether a new computer can be given to it before its record is saved: its account is connected, or its paired machine exists |
+| `prepare` | Completes and checks the settings before the record is saved, such as the repository a codespace is made from (from a project's folder when none was chosen) |
 | `platform` | The system it runs; the Linux image unless the provider knows otherwise |
 | `close` | Ends anything this device keeps open for the computer, such as a local port forward, when its connection is released (stop, idle stop, delete) and at quit |
 | `available` | Whether it can be used now, with the reason when not |
@@ -912,11 +974,14 @@ sizes when the computer is configured and is absent from records saved before si
 A provider with an account to connect also implements `Account`
 (`computers/accounts.rs`): `info` (its id, label, connect kind `token`, `oauth` or
 `github-cli`, pitch, list price, regions, sizes, default size, the token field with
-prefixes it refuses, and whether this version creates its computers), `view` (the
+prefixes it refuses, and whether this version creates its computers), `chooses_repository`
+and `repositories` (whether each computer is made from a repository the person picks, and
+their repositories), `view` (the
 connection as saved, with account, a problem and a command that fixes it), `check` (asked
 of the provider again), `disconnect`, `usage` (this month's total and per-computer spend,
 or none without a billing API), `set_token`, `oauth` and `signed_in`. The app commands are
 `computer_providers`, `computer_provider_check`, `computer_provider_usage`,
+`computer_provider_repositories`,
 `computer_provider_token`, `computer_provider_oauth_begin`,
 `computer_provider_oauth_complete`, `computer_provider_oauth_cancel` and
 `computer_provider_disconnect`; the older `computer_agent37*` commands still work.
@@ -1102,7 +1167,13 @@ creation bodies (including sizes), states, errors and the template build context
 `computers::accounts` covers every provider's details and registration, computer counts,
 refusing to disconnect a provider in use and the messages of a disconnected one;
 `computers::boat` covers the sign-in address, refused scopes, `/me` and saved grants;
-`computers::codespaces` covers the `codespace` scope and the exact commands;
+`computers::codespaces` covers the `codespace` scope and the exact commands, reading a
+repository from every GitHub remote form and refusing others, the create body, sizes and
+idle timeout, machine types GitHub does not offer, state mapping, GitHub's refusals, the
+setup script and its failures, and the `gh` arguments; its ignored
+`live_codespace_round_trip`, run with `JACKALOPE_CODESPACES_LIVE=1`, creates a real
+codespace from `Ghosts/job-hunting-resources`, reaches the agent and viewer over the
+forward, stops and starts it and always deletes it;
 `computers::sprites` covers refusing Fly.io tokens before any request and reading the
 organization; `computers::linux` covers the install script carrying this version's
 agent and the Dockerfile's packages, the loopback ports and agent address, and valid
@@ -1112,7 +1183,9 @@ per-client sign-ins and saving a rotated grant before it is used.
 a bot's computer chooser with a fake native bridge: each connect kind (a refused Fly.io
 token, waiting for and cancelling Boat's browser sign-in, the Codespaces command), the
 options menu from the keyboard, spend in the computers list, a size sent with a new
-computer, light and dark at 1280, 960 and 680 pixels.
+computer, a codespace's repository searched, typed and chosen from the keyboard for a bot
+and read from the project (or refused) for a project, light and dark at 1280, 960 and 680
+pixels.
 `computers::platform` covers reading `os`, `arch` and Xcode from `hello`, records
 without them reading as Linux, and which projects need Xcode; `computers::tests` covers
 a paired machine keeping what its agent reported; `computers::pool` also covers Xcode
