@@ -238,7 +238,8 @@ test('a question that arrived while away is enough to show the catch-up', () => 
       {
         id: 'p',
         runId: 'q',
-        question: 'Which page?',
+        question: 'Which **page** should `search` open?',
+        rationale: '- The **old** page is still linked.',
         inputType: 'text',
         options: [],
         status: 'pending',
@@ -249,7 +250,12 @@ test('a question that arrived while away is enough to show the catch-up', () => 
   const result = catchUp([run]);
   assert.equal(result.happened.length, 0);
   assert.equal(result.headline, '“Make search faster” has a question for you.');
-  assert.deepEqual(result.waiting[0].evidence, ['It asks for a written answer']);
+  // The one-line call reads as plain text, not Markdown symbols.
+  assert.equal(result.waiting[0].decision, 'Answer: “Which page should search open?”');
+  assert.deepEqual(result.waiting[0].evidence, [
+    'It asks for a written answer',
+    'Why it asks: The old page is still linked.',
+  ]);
 });
 
 test('a failing result opens the task instead of offering a merge', () => {

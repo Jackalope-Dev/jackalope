@@ -8,13 +8,16 @@ import {
   MessageSquareText,
   Newspaper,
 } from 'lucide-react';
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { answerCard, type BotCard, dismissCard } from '../../lib/bot-hub';
+import { plainMarkdown } from '../../lib/markdown-normalize';
 import { openExternalUrl } from '../../lib/native/env';
 import { OptionsMenu } from '../ui/OptionsMenu';
 import './bot-card.css';
 import { describeError } from '@jackalope/contracts/errors';
 import { ActionError } from '../ui/ActionError';
+
+const TaskMarkdown = lazy(() => import('../tasks/TaskMarkdown'));
 
 const KIND_ICONS = {
   decision: ListChecks,
@@ -23,6 +26,24 @@ const KIND_ICONS = {
   sources: FileText,
   update: Newspaper,
 } as const;
+
+/**
+ * A card's Markdown body, rendered like agent replies with links opening in the browser.
+ * The raw text shows while the renderer loads.
+ */
+export function BotCardBody({ text }: { text: string }) {
+  return (
+    <div className="bot-card-body">
+      <Suspense fallback={<p className="bot-card-body-raw">{text}</p>}>
+        <TaskMarkdown
+          content={text}
+          active={false}
+          onOpenLink={(url) => void openExternalUrl(url)}
+        />
+      </Suspense>
+    </div>
+  );
+}
 
 /** A card a bot presented: its context, sources and the choices that answer it. */
 export function BotCardView({
@@ -37,6 +58,7 @@ export function BotCardView({
   const [error, setError] = useState('');
   const KindIcon = KIND_ICONS[card.kind] ?? KIND_ICONS.update;
   const open = card.status === 'open';
+  const title = plainMarkdown(card.title);
   const act = async (key: number | 'text' | 'dismiss', action: () => Promise<void>) => {
     setBusy(key);
     setError('');
@@ -53,9 +75,9 @@ export function BotCardView({
     <article className="bot-card" data-kind={card.kind} data-status={card.status}>
       <header className="bot-card-header">
         <KindIcon size={16} aria-hidden="true" />
-        <strong>{card.title}</strong>
+        <strong>{title}</strong>
       </header>
-      {card.body && <p className="bot-card-body">{card.body}</p>}
+      {card.body && <BotCardBody text={card.body} />}
       {card.sources.length > 0 && (
         <ul className="bot-card-sources" aria-label="Sources">
           {card.sources.map((source) => (
@@ -133,7 +155,7 @@ export function BotCardView({
         )}
         {card.status === 'dismissed' && <span>Dismissed</span>}
         {onOpenConversation ? (
-          <OptionsMenu label={`${card.title} options`} disabled={busy !== null}>
+          <OptionsMenu label={`${title} options`} disabled={busy !== null}>
             <Menu.Item
               className="workspace-menu-item"
               onSelect={() => onOpenConversation(card.sessionId)}

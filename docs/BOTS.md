@@ -136,6 +136,7 @@ not list them:
   conversation sends at most ten messages; all bots send at most 60 per hour.
 - `present` shows a card: a decision (two to six options), a request for input, a
   suggested action, sources (http(s) links or project-relative paths) or an update.
+  Its body is Markdown rendered like replies; one-line previews such as activity show plain text.
   Answering posts the choice, its optional reply text and any typed answer into the
   conversation that asked, or a new one if that conversation no longer accepts
   messages. Dismissing sends nothing. A reply may show ten cards and a bot may have
@@ -205,6 +206,7 @@ refresh and recalled conversations; `live_sessions` tests cover persona validati
 delivery and compatibility. With the desktop preview running at
 `JACKALOPE_PREVIEW_URL` (default `http://127.0.0.1:5192`),
 `node scripts/verification/verify-bots.mjs` checks the Bots page against fixtures:
-unread markers, continuing a conversation, search, notes, the batch-limit action,
+unread markers, Markdown decision cards on the page and in their conversation,
+continuing a conversation, search, notes, plain-text activity, the batch-limit action,
 keyboard use, both themes and a narrow layout. Installed agent runs, real connection polling, wake-ups across sleep and
 restart, and multi-window behavior remain native acceptance work.
