@@ -8,15 +8,17 @@ person's own desktop and [browser automation](BROWSER-AUTOMATION.md) the task br
 
 ## What owns a computer
 
-Each bot has at most one computer, chosen in its settings under **Computer**: None,
-**Local sandbox** (Docker on this device), **Cloud machine** (a machine the person
-paired) or **Agent37** (a machine on the person's own Agent37 account). A task gets one
+Each bot has at most one computer, chosen in its settings under **Computer** from a list:
+None, **Local sandbox** (Docker on this device), **Your cloud machine** (a machine the
+person paired), then each [compute provider](#compute-providers) with its list price. A
+task gets one
 only when its agent calls `computer_request` and the person answers **Allow a sandbox
 computer** or **Allow, and share this project read-only**; the computer then belongs to
 that task and is reused by its later attempts. A project can have one too, chosen in
 Project settings → Integrations under **Agents run on**; its task agents then run there (see
 [agents on a computer](#agents-on-a-computer)). Settings → Computers lists every
-computer, the Agent37 connection, agent sign-ins for computers and Docker's readiness;
+computer with its provider and this month's spend, the compute providers, agent sign-ins
+for computers and Docker's readiness;
 cloud machines are paired, tested and removed in Devices → Cloud machines, which also
 shows them on the Devices map beside phones and other computers.
 
@@ -82,9 +84,13 @@ is not delayed. The global setting is stored in `computers/preferences.json`. A 
 found running at the next launch, for example after a crash or with the setting on, is
 adopted: its idle time starts when Jackalope first sees it.
 
-Jackalope never stops a cloud machine. It only drops idle connections to it; the
-machine's own provider schedule (or the person) decides when it runs. Agent37 computers
-sleep through Agent37's own auto sleep (see [Agent37](#agent37)). A Jackalope-hosted
+Jackalope never stops a paired cloud machine. It only drops idle connections to it; the
+machine's own schedule (or the person) decides when it runs. Agent37 computers sleep
+through Agent37's own auto sleep (see [Agent37](#agent37)) and Sprites sleep by themselves
+(see [Fly.io Sprites](#flyio-sprites)). Boat and GitHub Codespaces computers are stopped by
+the same idle sweep as local sandboxes, with Boat's auto-stop or GitHub's idle timeout
+behind it (see [Boat](#boat) and [GitHub Codespaces](#github-codespaces)); quitting does
+not stop them. A Jackalope-hosted
 provider would stop its machines on the server side.
 
 ## Local sandboxes
@@ -783,6 +789,242 @@ minutes, for example because Jackalope closed, it is stopped. After a restart th
 attempt is interrupted like a local one and is not rerun; continuing it brings back what
 its run left on the computer.
 
+## Compute providers
+
+A compute provider runs computers on the person's own account with that provider, which
+bills them directly. Several can be connected and used at once. Settings → Computers →
+**Compute providers** shows one card per provider with its list price, regions, the
+account or organization connected, this month's spend where the provider reports it, how
+many computers use it, and its one way to connect; Disconnect is in the card's options
+menu and is refused while a computer uses the provider. The computer chooser lists the
+same providers: choosing one that is not connected shows its connect action in place,
+and a connected one shows its sizes with their price per running hour. Prices are static
+list prices kept with each provider; only spend comes from the provider.
+
+| Provider | Connects with | Saved on this device | Computers |
+| --- | --- | --- | --- |
+| Agent37 (`agent37`) | An API key, checked with Agent37 | `computers/secrets/agent37.bin` | Yes (see [Agent37](#agent37)) |
+| Boat (`boat`) | **Sign in with Boat** in the browser | The OAuth grant and login, `computers/secrets/boat.bin` | Yes (see [Boat](#boat)) |
+| GitHub Codespaces (`github-codespaces`) | The GitHub CLI's own sign-in | Nothing for the account | Yes (see [GitHub Codespaces](#github-codespaces)) |
+| Fly.io Sprites (`fly-sprites`) | A Sprites token for an organization | The token and organization name, `computers/secrets/fly-sprites.bin` | Yes (see [Fly.io Sprites](#flyio-sprites)) |
+
+Every saved connection is a protected record. A provider that cannot create computers yet
+keeps its connection and refuses a new computer with "<Provider> computers are not
+available in this version of Jackalope yet."; a disconnected one answers "Connect
+<Provider> in Settings → Computers.".
+
+**Boat** signs in through Jackalope's public OAuth client (`boatapp_F6js7P2CTdxWFVtic9MRgJ4C`,
+authorization code with PKCE S256 and no secret). The browser returns to
+`http://localhost:<port>/boat/callback` on any free loopback port, which Boat matches
+without the port; the card shows "Waiting for Boat…" with Cancel until it does, for up to
+five minutes. Boat may grant fewer scopes than asked (`account.read sandbox.read
+sandbox.create sandbox.resume sandbox.stop sandbox.delete-own exec host`); a grant missing
+one is revoked and refused with the scopes it lacks. The account name comes from `GET
+/api/v1/me`. Access tokens last an hour and each refresh returns a new refresh token that
+replaces the old one, so every Boat request takes its token from one function that
+refreshes under a lock and saves the new grant before using it; a grant Boat no longer
+accepts is forgotten. Disconnecting revokes the refresh token.
+
+### Boat
+
+Each Boat computer is one sandbox on the person's Boat account, in the wallet Boat has
+active for that account. It is created with `POST /api/v1/sandboxes` and an
+`Idempotency-Key` made from the computer id and kept in `computers/boat.json` until Boat
+answers, so a start retried after a lost answer gets the same sandbox and a later
+sandbox gets a new key. The body names it `jackalope-<computer name>`, labels it
+`jackalope-computer=<id>`, sets `noEnv` so it holds none of the account's environment
+secrets and cannot act on the account, and sets its type from the computer's size
+(`small`, `default` or `large`; `default` for records without a size). Before creating
+it Jackalope reads `GET /limits`: a size the account cannot create is refused with
+Boat's reason, and a trial account gets the trial's auto-stop. The sandbox id is kept in
+`computers/boat.json`; the pairing secret, viewer password and hosted port addresses in
+`computers/secrets/boat-<id>.bin`.
+
+Once the sandbox is `ready`, `idle` or `running`, one command (`POST
+/sandboxes/{id}/commands`, its secrets passed in the command's environment, which Boat
+keeps out of its command history) waits for Docker and runs the image in container
+`jackalope-computer` with `--restart unless-stopped`, the home folder in the named volume
+`jackalope-computer-home` (Boat saves named volumes with the disk), the agent on
+`127.0.0.1:8765` and the viewer on `127.0.0.1:16080` (Boat uses 6080 itself). The
+container is labelled with the image definition; a container from another definition is
+replaced over the same volume. The image is the local `jackalope-computer:<definition>`
+tag when the sandbox has it, else this version's [published image](#the-image); when
+neither exists the build context is sent on the command's standard input and built in
+the sandbox under the local tag, which names no registry, so Boat keeps it with the
+disk. Then `POST /sandboxes/{id}/host` hosts 8765 and 16080 as private addresses with
+`localhost: true`, which relays them to loopback. Jackalope reaches the agent at
+`https://<subdomain>-8765.on.boat.dev` with the port's token as `Cookie:
+_port_auth=<token>` and the pairing secret as `Authorization`, which Boat passes through;
+it sends no `Origin`, which Boat checks on writes. A start waits up to five minutes for
+the agent's `hello`.
+
+**Stop** is `POST /sandboxes/{id}/stop`: Boat saves the disk and keeps it at least 14
+days. Starting a stopped computer waits out a stop in progress, resumes the sandbox
+(moving it to a changed size), runs the same setup, which starts the existing container
+if Docker has not, and hosts the ports again. A sandbox whose stopped disk Boat deleted,
+or that was cancelled, counts as missing, and the next start creates a new one. Deleting
+the computer deletes the sandbox (`X-Ascii-Confirm-Delete`), its record and its secret.
+`ready`, `idle` and `running` read as running; starting, stopping, stopped and `error`
+as stopped.
+
+Boat's auto-stop counts from each start or resume, not from the last use, and moving it
+needs a permission the sign-in does not ask for, so Jackalope's own idle stop stops an
+idle Boat computer, as for a local sandbox. Boat's auto-stop is set at each create and
+resume only as a backstop for when Jackalope is not running: 8 hours, or off for
+**Never**; on Boat's trial, which requires one, 2 hours.
+
+**Watch** and **Take over** open noVNC on the hosted viewer port in the browser:
+`/vnc_lite.html?_token=<token>`, which Boat answers by setting its cookie, with the
+viewer's options and password in the fragment, which the redirect keeps and the browser
+never sends.
+
+The card's spend is this calendar month's machine time at list price: the `cost` of
+every sandbox `GET /sandboxes?include=cost,deletedCost` lists plus `deletedCost`, and each
+computer's from `GET /sandboxes/{id}/usage?since=<first of the month>`.
+
+Boat's refusals read in plain words: a sign-in Boat no longer accepts and a missing
+permission both ask to sign in again (keeping every permission ticked); a missing or
+lapsed plan (402, `billing_required`, `subscription_required`) gives Boat's reason and
+`https://boat.dev/dashboard?tab=billing`; the trial's limits (two sandboxes at once,
+small and default sizes, 25 hours, start rate, 2-hour auto-stop) each say what the trial
+allows.
+
+**GitHub Codespaces** uses `gh auth token` when it is needed and never stores it. `GET
+https://api.github.com/user` reports the token's scopes in `X-OAuth-Scopes`; without
+`codespace` the card shows the exact command `gh auth refresh -h github.com -s codespace`
+with a copy button and **Check again**, and without a GitHub CLI sign-in it shows `gh auth
+login -h github.com -s codespace`. An answer is reused for ten minutes for the same token.
+There is nothing to disconnect; `gh auth logout` signs the CLI out.
+
+**Fly.io Sprites** takes a Sprites token, created at sprites.dev for an organization, and
+checks it with `GET https://api.sprites.dev/v1/sprites?max_results=1`, which names the
+organization. A Fly.io token (`FlyV1 …`, `fm2_`, `fo1_` or `fm1r_`) is refused as it is
+pasted and again before any request: Sprites does not accept it.
+
+### Fly.io Sprites
+
+Each Sprites computer is one Sprite on the connected organization, named
+`jackalope-<computer name>-<first 8 characters of its id>` (at most 40 characters, for its
+URL's host name). Sprites have fixed resources (8 vCPUs, memory Sprites sizes and grows,
+100 GB of disk), so there is no size to choose. The Sprite's name, id, URL and the key of
+the agent installed there are kept in `computers/fly-sprites.json`; its pairing secret and
+viewer password in `computers/secrets/fly-sprites-<computer id>.bin`.
+
+The first start creates the Sprite (`POST /v1/sprites` with `url_settings.auth: public`;
+a name already taken by an earlier interrupted start is adopted), then installs the agent
+with the [Linux script](#compute-providers), since Sprites have no Docker. The script and a
+small installer go to `/opt/jackalope` with `fs/write`; the secrets go to the root-only
+`/etc/jackalope/install.env`, which the install reads and removes, so no secret is ever in
+a request address. One `exec` starts the installer detached as root (`sudo -n`; Sprites
+run commands as the `sprite` user). It holds the Sprite awake with a Tasks API task
+(`jackalope-install`, 30 minutes) while it runs, since a Sprite pauses about 30 seconds
+after its last request, and leaves its exit code in `/var/log/jackalope-install.exit`,
+which Jackalope reads with `fs/read` every five seconds for up to 25 minutes; a failure
+reports the last lines of `/var/log/jackalope-install.log`. Sprites run Ubuntu, whose
+`chromium` package is a snap stub that cannot work without snapd, so the script installs
+Google Chrome from Google's signed apt repository there and links it as `chromium`.
+
+The agent then runs as the Sprites service `jackalope` (`/opt/jackalope/run.sh` as root,
+which runs `start.sh` as `bot`) with `http_port` 8765. The Sprite's URL routes to that port,
+and a request to a sleeping Sprite wakes it and starts the service first. The URL is public
+because Sprites' URL authentication (`sprite`) takes the `Authorization` header, which the
+agent's pairing secret needs; every request without that secret is refused by the agent,
+as on a cloud machine. The Sprites proxy reaches the service over the Sprite's network, so
+the agent listens on `0.0.0.0` there (`JACKALOPE_AGENT_HOST`, kept in
+`/etc/jackalope/computer.env`); the URL routes only that one port to the Sprite. A start
+of an installed Sprite only makes sure the service runs and the agent answers `hello`; a
+new Jackalope version (a different script) installs again and restarts the service, and a
+new Sprite under the same name (another id) is set up from the start.
+
+A Sprite pauses by itself and then costs only its storage, so Sprites computers have no
+Stop and no idle stop. Sprites' `running` and `warm` (paused with its processes kept,
+resuming in under a second) count as running; `cold` and `suspended` (processes dropped)
+count as stopped, and the next agent work starts it, which waits for the agent. A Sprite
+that no longer exists (404 or `deleting`) is not created yet. Deleting the computer
+deletes the Sprite and its files. There is no viewer: the URL serves only the agent's port.
+
+This month's spend comes from `GET /v1/usage?group_by=sprite`, priced at Sprites' list
+prices ($0.0385 per CPU-hour of CPU time used, $0.021875 per GB-hour of memory while
+running, $0.000683 per GB-hour of hot storage and $0.000027 per GB-hour of retained
+storage), so it is an estimate before plan allowances; per-computer spend matches each
+bucket's `sprite_ref` to the Sprite's name. Sprites' errors are shown in plain words: a
+refused token, a missing payment method (Sprites' own message with its link), the
+organization's limit of running Sprites, creating Sprites too fast and a Sprite that could
+not start, with when to try again where Sprites says.
+
+Providers whose machines have no published image or no Docker run the agent through
+`computers/linux.rs`: one root script for Debian or Ubuntu that writes the pairing secret
+and viewer password to the root-only `/etc/jackalope/computer.env`, then either runs this
+version's [published image](#the-image) with Docker, its agent and viewer ports bound to
+`127.0.0.1` and restarted with the machine, or, when Docker or the image is unavailable,
+installs what the image holds (its Dockerfile's Debian packages, npm tools and
+environment, with Google Chrome from Google's signed repository where the `chromium`
+package is missing or a snap stub, as on Ubuntu, read from the bundled Dockerfile so it stays the only list, plus this
+version's `agent.py`, `protocol.json` and `start.sh` in `/opt/jackalope` and the `bot`
+user) and starts `/opt/jackalope/run.sh` unless the provider's own service manager will.
+Outside a container the agent listens on `127.0.0.1` (`JACKALOPE_AGENT_HOST`, unless the
+provider sets another address, which the script keeps in the environment file), so only
+the provider's own route or a forward reaches it. A restarted `run.sh` first ends the
+previous start's agent and display. The script holds no secret.
+
+### GitHub Codespaces
+
+A codespace is made from a repository. A project's computer uses the project's `origin`
+remote on github.com (HTTPS, SSH or `git@github.com:` forms); a project without one, or
+with an origin on another host, is refused with that reason before anything is created.
+A bot's computer uses the repository the person picks in the chooser: up to six of their
+repositories, most recently pushed first (`GET /user/repos`), narrowed by a search, or
+any `owner/name` typed there. The repository is saved in the computer's
+`settings.repository` and cannot change afterwards; deleting the computer is the way to
+use another. `Provider::prepare` fills it in and checks it when the computer is configured,
+including that GitHub offers the chosen size for that repository
+(`GET /repos/{owner}/{repo}/codespaces/machines`, which names the sizes it does offer).
+The sizes are GitHub's machine types `basicLinux32gb` (2 cores, 8 GB, the default),
+`standardLinux32gb` (4 cores, 16 GB) and `premiumLinux` (8 cores, 32 GB), shown at
+GitHub's list price; GitHub bills them, and Jackalope reports no spend because GitHub's
+billing API needs scopes the GitHub CLI does not ask for.
+
+The first start creates the codespace with `POST /repos/{owner}/{repo}/codespaces`: the
+machine type, `idle_timeout_minutes` from **Stop when idle** (5 to 240; Never becomes 240)
+and a 30-day `retention_period_minutes`, the longest GitHub keeps a stopped codespace.
+GitHub's idle timeout is fixed at creation; a later change to **Stop when idle** applies
+only to Jackalope's own sweep. A codespace GitHub has removed is created again at the
+next start, without the files the old one held. Its name is kept in
+`computers/codespaces.json` and the computer's pairing secret and viewer password in
+`computers/secrets/codespaces-<id>.bin`. Once GitHub reports it `Available`, one
+`gh codespace ssh -c <name> -- bash -s` runs a setup script read from standard input, so
+no secret appears in a process's arguments. It writes the secrets to
+`~/.jackalope/computer.env` (mode 0600), waits up to 90 seconds for the codespace's
+Docker, and keeps a `jackalope-computer` container that already runs this image with these
+secrets (starting it when stopped). Otherwise it pulls this version's [published
+image](#the-image) or, when the pull fails, unpacks the bundled build context it carries
+and runs `docker build` under the same tag, then runs the container with
+`--restart unless-stopped`, the agent and viewer ports bound to the codespace's
+`127.0.0.1:8765` and `127.0.0.1:6080`, and the home folder in the
+`jackalope-computer-home` volume. A codespace without Docker (a repository whose own dev
+container lacks the docker-in-docker feature) is refused with that reason.
+
+The codespace's `https://<name>-<port>.app.github.dev` addresses need a browser sign-in,
+so Jackalope reaches both ports through `gh codespace ports forward 8765:<local>
+6080:<local> -c <name>` on two free loopback ports. One forward runs per running computer
+in its own process group, contained by a guardian that ends it if Jackalope exits without
+cleaning up. A supervisor restarts it on the same ports when it exits, after 1, 2, 4 … up
+to 30 seconds, and gives up after five exits within 20 seconds of starting; the next agent
+request or viewer opens a new forward. `Provider::close` ends it before a stop, an idle
+stop or a delete and at quit. The agent is `http://127.0.0.1:<local>` with the pairing
+secret, and **Watch** and **Take over** embed noVNC from the other local port. A stopped
+codespace starts again with `POST /user/codespaces/{name}/start`; GitHub's `Available`
+reads as running, `Shutdown`, `ShuttingDown`, `Starting`, `Queued` and its other states
+as stopped, and a codespace GitHub no longer has as not created. **Stop** is
+`POST /user/codespaces/{name}/stop` and deleting the computer is
+`DELETE /user/codespaces/{name}`.
+
+GitHub's answers read plainly: a missing `codespace` scope gives `gh auth refresh -h
+github.com -s codespace`, a missing or expired sign-in gives `gh auth login -h github.com
+-s codespace`, and a missing GitHub CLI, Codespaces turned off for the repository or its
+organization, a spending limit or used-up included hours, a machine type GitHub does not
+allow, a repository the sign-in cannot see and too many codespaces each say so.
+
 ## Agent37
 
 Agent37 computers run on the person's own Agent37 account and bill to its balance.
@@ -799,7 +1041,9 @@ for this version and definition, or the package is not public) it falls back to
 Agent37's template builds: the build context is uploaded, built on Agent37 and published
 to the workspace. A changed image definition makes a new template. Each
 computer is one instance from that template, created with its own pairing secret and
-viewer password in its environment, and with auto sleep after its idle stop time
+viewer password in its environment, the size chosen for it (2 vCPU with 4, 8 GB or 4 vCPU
+with 8, 16 or 32 GB; Agent37's default 2 vCPU and 4 GB for records without a size), and
+with auto sleep after its idle stop time
 (Agent37 accepts 5 minutes to a day; Never turns auto sleep off). The instance id is
 kept in `computers/agent37.json` and its secret in `computers/secrets/agent37-<id>.bin`.
 Jackalope reaches the agent at `https://<instance>-8765.agent37.app` with
@@ -823,17 +1067,48 @@ unavailable. A provider implements the `Provider` trait:
 
 | Method | Contract |
 | --- | --- |
+| `label` | The provider's name as people see it, also in `/computer` |
+| `capabilities` | `stop` (Stop is offered), `idle_stop` (Jackalope's idle sweep stops it; otherwise the provider's own schedule applies), `viewer` (Watch and Take over), and `resources`, its sizes with id, label, CPUs, memory and list price per running hour |
+| `check` | Whether a new computer can be given to it before its record is saved: its account is connected, or its paired machine exists |
+| `prepare` | Completes and checks the settings before the record is saved, such as the repository a codespace is made from (from a project's folder when none was chosen) |
+| `platform` | The system it runs; the Linux image unless the provider knows otherwise |
+| `close` | Ends anything this device keeps open for the computer, such as a local port forward, when its connection is released (stop, idle stop, delete) and at quit |
 | `available` | Whether it can be used now, with the reason when not |
 | `state` | Missing, stopped or running |
 | `start` | Create the machine and its persistent home when missing, then start it; report progress |
 | `stop`, `delete` | Stop it; remove it and everything it stored |
 | `transport` | A `Transport` that sends one protocol request and returns its result |
-| `viewer` | A noVNC address for watching or taking over, if one is reachable |
+| `viewer` | A noVNC address for watching or taking over, if one is reachable; the app embeds only `http://127.0.0.1` addresses and opens others in the browser |
 | `devtools` | A DevTools endpoint reachable from this device, if any |
 
-`computers/docker.rs` (`local-docker`), `computers/remote.rs` (`remote-machine`) and
-`computers/agent37.rs` (`agent37`) are the implementations; a VM API provider adds a
-module and a branch in `provider`. `computers/runs.rs` is the run protocol client,
+`computers/docker.rs` (`local-docker`), `computers/remote.rs` (`remote-machine`),
+`computers/agent37.rs` (`agent37`), `computers/boat.rs` (`boat`),
+`computers/codespaces.rs` (`github-codespaces`) and `computers/sprites.rs`
+(`fly-sprites`) are the implementations, registered in `provider`. Shared code and the
+app read a computer's provider only through these methods and the status they fill
+(`providerLabel`, `canStop`, `idleStop`, `viewer`), never by name.
+`ComputerSettings.size` holds the chosen size id; it is checked against the provider's
+sizes when the computer is configured and is absent from records saved before sizes.
+
+A provider with an account to connect also implements `Account`
+(`computers/accounts.rs`): `info` (its id, label, connect kind `token`, `oauth` or
+`github-cli`, pitch, list price, regions, sizes, default size, the token field with
+prefixes it refuses, and whether this version creates its computers), `chooses_repository`
+and `repositories` (whether each computer is made from a repository the person picks, and
+their repositories), `view` (the
+connection as saved, with account, a problem and a command that fixes it), `check` (asked
+of the provider again), `disconnect`, `usage` (this month's total and per-computer spend,
+or none without a billing API), `set_token`, `oauth` and `signed_in`. The app commands are
+`computer_providers`, `computer_provider_check`, `computer_provider_usage`,
+`computer_provider_repositories`,
+`computer_provider_token`, `computer_provider_oauth_begin`,
+`computer_provider_oauth_complete`, `computer_provider_oauth_cancel` and
+`computer_provider_disconnect`; the older `computer_agent37*` commands still work.
+`commands/oauth_loopback.rs` is the browser sign-in any provider's public OAuth client
+uses: one waiting sign-in per client, the state checked on return, the granted scopes
+read from the token answer, and `fresh`, which refreshes a rotating grant under the
+client's lock and saves it before its access token is used. Cloudflare's sign-in shares
+its helpers. `computers/runs.rs` is the run protocol client,
 command translation and patch handling, `computers/relay.rs` the bridge relay,
 `computers/runner.rs` runner capabilities and tool placement, `computers/pool.rs` the
 capacity pool, host health and the placer (with `coordination/hosts.rs` refreshing it,
@@ -1007,7 +1282,39 @@ computer that does not answer becoming a lost host, **Computers only** keeping p
 forks off this device (at launch and in routing), and changes left on a lost computer
 being saved, never applied, by the sweep or by a later attempt of the workspace, while a
 continuation still brings them back; `computers::agent37` covers keys, instance
-creation bodies, states, errors and the template build context.
+creation bodies (including sizes), states, errors and the template build context;
+`computers::accounts` covers every provider's details and registration, computer counts,
+refusing to disconnect a provider in use and the messages of a disconnected one;
+`computers::boat` covers the sign-in address, refused scopes, `/me` and saved grants,
+the create and resume bodies, sizes, the trial read from `/limits`, state mapping, error
+messages, the create key, hosted port addresses, the viewer address, the setup script and
+a transport sending the port cookie and pairing secret without `Origin` to a local
+stand-in; its ignored `live_round_trip` (`JACKALOPE_BOAT_LIVE=1
+JACKALOPE_BOAT_TOKEN=<token with the sign-in's scopes>`) creates, uses, stops, resumes and
+deletes a real sandbox;
+`computers::codespaces` covers the `codespace` scope and the exact commands, reading a
+repository from every GitHub remote form and refusing others, the create body, sizes and
+idle timeout, machine types GitHub does not offer, state mapping, GitHub's refusals, the
+setup script and its failures, and the `gh` arguments; its ignored
+`live_codespace_round_trip`, run with `JACKALOPE_CODESPACES_LIVE=1`, creates a real
+codespace from `Ghosts/job-hunting-resources`, reaches the agent and viewer over the
+forward, stops and starts it and always deletes it;
+`computers::sprites` covers refusing Fly.io tokens before any request, reading the
+organization, Sprite names, the create, install and service requests, the exec exit
+frame, state mapping, plan and capacity errors and usage pricing, and has an ignored live
+round trip (`JACKALOPE_SPRITES_LIVE=1 cargo test --lib sprites_live -- --ignored
+--nocapture`, reading the token from `scratch/compute-providers/sprites-token`) that
+creates, installs, calls, lets sleep, wakes and deletes a real Sprite; `computers::linux` covers the install script carrying this version's
+agent and the Dockerfile's packages, the loopback ports and agent address, and valid
+shell; `oauth_loopback` covers the consent address, PKCE, the state check, granted scopes,
+per-client sign-ins and saving a rotated grant before it is used.
+`node scripts/verification/verify-compute-providers.mjs` renders Settings → Computers and
+a bot's computer chooser with a fake native bridge: each connect kind (a refused Fly.io
+token, waiting for and cancelling Boat's browser sign-in, the Codespaces command), the
+options menu from the keyboard, spend in the computers list, a size sent with a new
+computer on Agent37 and on a connected Boat, a codespace's repository searched, typed and
+chosen from the keyboard for a bot and read from the project (or refused) for a project,
+light and dark at 1280, 960 and 680 pixels.
 `computers::platform` covers reading `os`, `arch` and Xcode from `hello`, records
 without them reading as Linux, and which projects need Xcode; `computers::tests` covers
 a paired machine keeping what its agent reported; `computers::pool` also covers Xcode
@@ -1052,4 +1359,6 @@ computer, bridge tools used by a real agent there, stdio connections and their a
 hook in a real Claude Code or Codex run there, the runner's local bridge and agent-browser
 in a built image, lost-contact recovery against a real computer, Git-synced workspaces
 and artifact transfers against a built image from Windows and macOS hosts, a swarm spread
-across this device and several real computers, or a live Agent37 account.
+across this device and several real computers, a live Agent37 account, a Boat computer
+created, resumed and deleted on a live account, a Sprites computer on a live organization,
+or a real Boat sign-in, GitHub CLI scope check or Sprites token in the installed app.

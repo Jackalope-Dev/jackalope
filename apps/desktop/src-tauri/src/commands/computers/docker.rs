@@ -440,6 +440,19 @@ fn detect_recent() -> DockerStatus {
 pub(crate) struct LocalDocker;
 
 impl Provider for LocalDocker {
+    fn label(&self) -> &'static str {
+        "Local sandbox"
+    }
+
+    fn capabilities(&self) -> super::Capabilities {
+        super::Capabilities {
+            stop: true,
+            idle_stop: true,
+            viewer: true,
+            resources: &[],
+        }
+    }
+
     fn available(&self, _: &Path, _: &Computer) -> Result<(), String> {
         let status = detect_recent();
         if status.available {

@@ -1,7 +1,14 @@
 import { invokeNative } from './native/transport.ts';
 
 /** Where a bot computer runs. Unknown values come from newer builds. */
-export type ComputerProvider = 'local-docker' | 'remote-machine' | 'agent37' | 'jackalope-hosted';
+export type ComputerProvider =
+  | 'local-docker'
+  | 'remote-machine'
+  | 'agent37'
+  | 'boat'
+  | 'github-codespaces'
+  | 'fly-sprites'
+  | 'jackalope-hosted';
 
 export interface ComputerSettings {
   cpus: number;
@@ -12,6 +19,10 @@ export interface ComputerSettings {
   projectMount?: string | null;
   /** Minutes unused before a local sandbox stops; 0 never stops it. Absent from older builds. */
   idleStopMinutes?: number;
+  /** The provider's size id; absent uses the provider's default. */
+  size?: string | null;
+  /** The `owner/name` repository the computer is made from, for providers that need one. */
+  repository?: string | null;
 }
 
 export interface ComputerStatus {
@@ -20,6 +31,12 @@ export interface ComputerStatus {
   ownerKind: 'bot' | 'task' | 'project';
   ownerId: string;
   provider: ComputerProvider | string;
+  /** The provider's name as people see it. Absent from older builds. */
+  providerLabel?: string;
+  /** A running computer can be stopped from here. */
+  canStop?: boolean;
+  /** Jackalope stops it after its idle time, which can be changed. */
+  idleStop?: boolean;
   machineId?: string | null;
   createdAt: string;
   lastUsedAt?: string | null;
@@ -132,7 +149,7 @@ export const ownerComputer = (owner: Pick<ComputerOwner, 'kind' | 'id'>) =>
 
 export const configureOwnerComputer = (
   owner: ComputerOwner,
-  provider: ComputerProvider,
+  provider: ComputerProvider | string,
   machineId: string | null,
   settings: ComputerSettings,
 ) =>
@@ -145,15 +162,142 @@ export const configureOwnerComputer = (
     settings,
   });
 
-export const agent37Status = () => invokeNative<{ connected: boolean }>('computer_agent37');
+/** One machine shape a provider offers, with its list price while running. */
+interface ProviderSize {
+  id: string;
+  label: string;
+  cpus: number;
+  memoryGb: number;
+  usdPerHour: number;
+}
 
-/** Saves the Agent37 API key after Agent37 accepts it, or removes it when `key` is null. */
-export const setAgent37Key = (key: string | null) =>
-  invokeNative<{ connected: boolean }>('computer_set_agent37_key', { key });
+/** A compute provider the person brings their own account to, and its connection. */
+export interface ComputeProvider {
+  id: ComputerProvider | string;
+  label: string;
+  /** Sign in in the browser, paste a token, or use the GitHub CLI's sign-in. */
+  connect: 'oauth' | 'token' | 'github-cli';
+  connected: boolean;
+  /** The account or organization connected. */
+  account: string | null;
+  /** What is missing or wrong, such as a missing permission. */
+  detail: string | null;
+  /** A terminal command that fixes `detail`. */
+  command: string | null;
+  /** How many computers use it. */
+  computers: number;
+  pitch: string;
+  pricing: string;
+  regions: string;
+  sizes: ProviderSize[];
+  defaultSize: string | null;
+  token: {
+    label: string;
+    placeholder: string;
+    help: string;
+    url: string;
+    urlLabel: string;
+    /** Tokens for another service, refused as they are pasted. */
+    refuse: { prefixes: string[]; message: string } | null;
+  } | null;
+  /** Whether this version can create computers there yet. */
+  createsComputers: boolean;
+  /** Each computer is made from a repository chosen for it. Absent from older builds. */
+  repository?: boolean;
+}
 
-/** This month's Agent37 spend in US dollars, overall and by computer id. */
-export const agent37Usage = () =>
-  invokeNative<{ total: number; computers: Record<string, number> }>('computer_agent37_usage');
+/** A repository a computer can be made from. */
+export interface ProviderRepository {
+  /** `owner/name`. */
+  name: string;
+  private: boolean;
+  description: string | null;
+  pushedAt: string | null;
+}
+
+/** The repositories a computer on this provider can be made from, most recently pushed first. */
+export const computeProviderRepositories = (id: string) =>
+  invokeNative<ProviderRepository[]>('computer_provider_repositories', { id });
+
+/**
+ * The settings a new computer would be saved with, such as the repository a project's
+ * computer is made from, or the reason it would be refused.
+ */
+export const prepareOwnerComputer = (
+  owner: Pick<ComputerOwner, 'kind' | 'id'>,
+  provider: string,
+  settings: ComputerSettings,
+) =>
+  invokeNative<ComputerSettings>('computer_prepare', {
+    ownerKind: owner.kind,
+    ownerId: owner.id,
+    provider,
+    settings,
+  });
+
+/** `owner/name` when the text could name a repository. */
+export function repositoryName(text: string): string | null {
+  const match = /^([A-Za-z0-9][A-Za-z0-9-]{0,38})\/([A-Za-z0-9._-]{1,100})$/.exec(text.trim());
+  if (!match || match[2] === '.' || match[2] === '..') return null;
+  return `${match[1]}/${match[2]}`;
+}
+
+/** This month's spend in US dollars, overall and by computer id. */
+export interface ProviderUsage {
+  totalUsd: number;
+  /** `YYYY-MM-DD`, the first day the total covers. */
+  periodStart: string;
+  computers: Record<string, number>;
+}
+
+export const computeProviders = () => invokeNative<ComputeProvider[]>('computer_providers');
+
+/** Asks the provider about the connection again, such as after `gh auth refresh`. */
+export const checkComputeProvider = (id: string) =>
+  invokeNative<ComputeProvider>('computer_provider_check', { id });
+
+/** This month's spend, or null when the provider has no billing API. */
+export const computeProviderUsage = (id: string) =>
+  invokeNative<ProviderUsage | null>('computer_provider_usage', { id });
+
+/** Why a pasted token cannot be this provider's, such as a Fly.io token for Sprites. */
+export function refusedToken(provider: Pick<ComputeProvider, 'token'>, value: string) {
+  const refuse = provider.token?.refuse;
+  const token = value.trim();
+  return refuse?.prefixes.some((prefix) => token.startsWith(prefix)) ? refuse.message : null;
+}
+
+/** Saves a token after the provider accepts it. */
+export const connectComputeProviderToken = (id: string, token: string) =>
+  invokeNative<ComputeProvider>('computer_provider_token', { id, token });
+
+/** Prepares a browser sign-in and returns the page to open. */
+export const beginComputeProviderSignIn = (id: string) =>
+  invokeNative<string>('computer_provider_oauth_begin', { id });
+
+/** Waits for the browser sign-in to return and saves it. */
+export const completeComputeProviderSignIn = (id: string) =>
+  invokeNative<ComputeProvider>('computer_provider_oauth_complete', { id });
+
+export const cancelComputeProviderSignIn = (id: string) =>
+  invokeNative<void>('computer_provider_oauth_cancel', { id });
+
+/** Forgets the connection; refused while a computer uses the provider. */
+export const disconnectComputeProvider = (id: string) =>
+  invokeNative<ComputeProvider>('computer_provider_disconnect', { id });
+
+const hourly = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 4,
+});
+
+/** "$0.0068/h" or "$0.18/h": enough digits to tell sizes apart. */
+export const formatHourly = (usd: number) => `${hourly.format(usd)}/h`;
+
+/** A month's spend, such as "$4.21". */
+export const formatSpend = (usd: number) => `$${usd.toFixed(2)}`;
 
 /** A sign-in agents use when they run on a computer. Values never reach the app. */
 export interface AgentCredential {
@@ -217,16 +361,22 @@ export const macSetupScript = () => invokeNative<string>('computer_mac_setup');
 export const removeCloudMachine = (id: string) =>
   invokeNative<void>('computer_machine_remove', { id });
 
-export const providerLabel = (provider: string) =>
-  provider === 'local-docker'
-    ? 'Local sandbox'
-    : provider === 'remote-machine'
-      ? 'Cloud machine'
-      : provider === 'agent37'
-        ? 'Agent37'
-        : provider === 'jackalope-hosted'
-          ? 'Jackalope-hosted'
-          : 'Unknown machine';
+const PROVIDER_LABELS: Record<string, string> = {
+  'local-docker': 'Local sandbox',
+  'remote-machine': 'Cloud machine',
+  agent37: 'Agent37',
+  boat: 'Boat',
+  'github-codespaces': 'GitHub Codespaces',
+  'fly-sprites': 'Fly.io Sprites',
+  'jackalope-hosted': 'Jackalope-hosted',
+};
+
+/** A provider's name for a saved id; a status's own `providerLabel` comes first when present. */
+export const providerLabel = (provider: string) => PROVIDER_LABELS[provider] ?? 'Unknown machine';
+
+/** The name of the provider a computer runs on. */
+export const computerProviderLabel = (status: Pick<ComputerStatus, 'provider' | 'providerLabel'>) =>
+  status.providerLabel ?? providerLabel(status.provider);
 
 export function computerStateLabel(status: ComputerStatus): string {
   switch (status.state) {

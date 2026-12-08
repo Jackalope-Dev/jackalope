@@ -1,5 +1,16 @@
 [
   {
+    "id": "run-computers-on-boat-github-codespaces-and-fly-io-sprites",
+    "date": "2026-12-04",
+    "title": "Run computers on Boat, GitHub Codespaces and Fly.io Sprites.",
+    "description": "Settings → Computers lists every compute provider with its price, regions and who uses it. Connect as many as you like and give each bot or project the one that fits.",
+    "items": [
+      "Sign in with Boat in the browser, use the GitHub CLI sign-in you already have for Codespaces, or paste a Sprites token.",
+      "Choose a size with its hourly price; a codespace uses your project's repository, or one you pick for a bot.",
+      "Each computer shows its provider and this month's spend where the provider reports it."
+    ]
+  },
+  {
     "id": "small-tasks-finish-sooner",
     "date": "2026-11-25",
     "title": "Small tasks finish sooner.",
