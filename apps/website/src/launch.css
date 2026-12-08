@@ -51,8 +51,8 @@
   display: none;
 }
 .release-dialog .button-download {
-  background: var(--color-accent);
-  color: var(--color-on-accent);
+  background: var(--color-action);
+  color: var(--color-on-action);
   border: 0;
   box-shadow: none;
 }
@@ -141,15 +141,15 @@
 }
 .landing-hero .button,
 .landing-header .button {
-  color: var(--color-on-accent);
-  background: var(--color-accent);
+  color: var(--color-on-action);
+  background: var(--color-action);
   border: 0;
   box-shadow: 0 8px 22px var(--color-accent-glow);
 }
 .landing-hero .button:hover,
 .landing-header .button:hover {
-  color: var(--color-on-accent);
-  background: var(--color-accent-hover);
+  color: var(--color-on-action);
+  background: var(--color-action-hover);
 }
 .landing-hero :focus-visible,
 .landing-header :focus-visible,
