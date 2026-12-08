@@ -773,10 +773,14 @@ impl App {
 
 /// What `/computer` shows about a conversation's computer.
 fn computer_line(computer: &crate::protocol::ComputerView) -> String {
-    let provider = match computer.provider.as_str() {
-        "local-docker" => "local sandbox",
-        "remote-machine" => "cloud machine",
-        other => other,
+    let provider = match (
+        computer.provider_label.as_deref(),
+        computer.provider.as_str(),
+    ) {
+        (Some(label), _) => label.to_owned(),
+        (None, "local-docker") => "local sandbox".into(),
+        (None, "remote-machine") => "cloud machine".into(),
+        (None, other) => other.into(),
     };
     let mut line = format!(
         "{} · {provider} · {}",
@@ -972,6 +976,15 @@ mod tests {
         assert_eq!(
             computer_line(&computer),
             "Scout computer · local sandbox · stopped (idle)"
+        );
+        // The app names the provider; older apps sent only its id.
+        computer.provider = "agent37".into();
+        computer.provider_label = Some("Agent37".into());
+        computer.stopped_idle = false;
+        computer.usage = None;
+        assert_eq!(
+            computer_line(&computer),
+            "Scout computer · Agent37 · stopped"
         );
         assert!(COMMANDS.iter().any(|(name, _)| *name == "computer"));
     }

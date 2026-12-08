@@ -9,7 +9,10 @@
 //! own pairing secret. Instances bill to the person's Agent37 balance; deleting
 //! the computer deletes its instance.
 
-use super::{remote, Computer, MachineState, Provider, Transport};
+use super::{
+    accounts::{self, Account, Connect, Info, ProviderView, TokenField, Usage},
+    remote, Capabilities, Computer, MachineState, Provider, Size, Transport,
+};
 use crate::commands::{account_storage, http};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -30,6 +33,58 @@ const IMPORT_WAIT: Duration = Duration::from_secs(15 * 60);
 const BOOT_WAIT: Duration = Duration::from_secs(5 * 60);
 
 pub(crate) struct Agent37;
+
+/// Agent37's shapes at the `default` instance type's list price, running.
+const SIZES: &[Size] = &[
+    Size {
+        id: "2x4",
+        label: "2 vCPU · 4 GB",
+        cpus: 2,
+        memory_gb: 4,
+        usd_per_hour: 0.0068,
+    },
+    Size {
+        id: "4x8",
+        label: "4 vCPU · 8 GB",
+        cpus: 4,
+        memory_gb: 8,
+        usd_per_hour: 0.0128,
+    },
+    Size {
+        id: "4x16",
+        label: "4 vCPU · 16 GB",
+        cpus: 4,
+        memory_gb: 16,
+        usd_per_hour: 0.0212,
+    },
+    Size {
+        id: "4x32",
+        label: "4 vCPU · 32 GB",
+        cpus: 4,
+        memory_gb: 32,
+        usd_per_hour: 0.038,
+    },
+];
+
+static INFO: Info = Info {
+    id: super::AGENT37,
+    label: "Agent37",
+    connect: Connect::Token,
+    pitch: "Linux computers on your own Agent37 account that sleep when idle.",
+    pricing: "From $0.007/h · asleep: disk only, about $0.09 per GB a month · no minimum",
+    regions: "US, EU, India",
+    sizes: SIZES,
+    default_size: Some("2x4"),
+    token: Some(TokenField {
+        label: "Agent37 API key",
+        placeholder: "sk_live_…",
+        help: "Computers run and bill on your own Agent37 account. Jackalope checks the key with Agent37 before saving it.",
+        url: "https://www.agent37.com/",
+        url_label: "Get a key from Agent37",
+        refuse: None,
+    }),
+    creates_computers: true,
+};
 
 #[derive(Default, Serialize, Deserialize)]
 struct Instances {
@@ -422,6 +477,11 @@ pub(crate) fn create_body(
         })
         .take(40)
         .collect();
+    let size = computer
+        .settings
+        .size
+        .as_deref()
+        .and_then(|id| SIZES.iter().find(|size| size.id == id));
     let mut body = json!({
         "template": template,
         "name": format!("jackalope-{}", name.trim_matches('-')),
@@ -430,6 +490,10 @@ pub(crate) fn create_body(
             "JACKALOPE_VNC_PASSWORD": vnc_password,
         },
     });
+    // Without a size Agent37 uses its default shape, as records from before sizes did.
+    if let Some(size) = size {
+        body["resources"] = json!({"cpu": size.cpus, "memory": size.memory_gb});
+    }
     match idle_seconds(computer.settings.idle_stop_minutes) {
         Some(seconds) => {
             body["auto_sleep"] = json!(true);
@@ -459,6 +523,23 @@ pub(crate) fn state_for(status: Option<&str>) -> MachineState {
 }
 
 impl Provider for Agent37 {
+    fn label(&self) -> &'static str {
+        INFO.label
+    }
+
+    fn capabilities(&self) -> Capabilities {
+        Capabilities {
+            stop: true,
+            idle_stop: false,
+            viewer: false,
+            resources: SIZES,
+        }
+    }
+
+    fn check(&self, root: &Path, _: Option<&str>) -> Result<(), String> {
+        key(root).map(|_| ())
+    }
+
     fn available(&self, root: &Path, _: &Computer) -> Result<(), String> {
         key(root).map(|_| ())
     }
@@ -571,6 +652,41 @@ impl Provider for Agent37 {
     }
 }
 
+impl Account for Agent37 {
+    fn info(&self) -> &'static Info {
+        &INFO
+    }
+
+    fn view(&self, root: &Path) -> ProviderView {
+        accounts::view(
+            &INFO,
+            root,
+            if has_key(root) {
+                accounts::Connection::connected(None)
+            } else {
+                accounts::Connection::default()
+            },
+        )
+    }
+
+    fn set_token(&self, root: &Path, token: &str) -> Result<(), String> {
+        set_key(root, Some(token))
+    }
+
+    fn disconnect(&self, root: &Path) -> Result<(), String> {
+        set_key(root, None)
+    }
+
+    fn usage(&self, root: &Path) -> Result<Option<Usage>, String> {
+        let usage = usage(root)?;
+        Ok(Some(Usage {
+            total_usd: usage.total,
+            period_start: accounts::month_start(),
+            computers: usage.computers,
+        }))
+    }
+}
+
 /// This month's Agent37 spend in US dollars, for the account and per computer.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -581,7 +697,7 @@ pub struct Agent37Usage {
 
 pub(crate) fn usage(root: &Path) -> Result<Agent37Usage, String> {
     let key = key(root)?;
-    let from = chrono::Utc::now().format("%Y-%m-01").to_string();
+    let from = accounts::month_start();
     let body = call(
         &key,
         reqwest::Method::GET,
@@ -664,6 +780,11 @@ mod tests {
         assert_eq!(body["name"], "jackalope-web-app-agents");
         assert_eq!(body["env"]["JACKALOPE_COMPUTER_TOKEN"], "t");
         assert_eq!(body["auto_sleep"], true);
+        // Records from before sizes leave the shape to Agent37's default.
+        assert!(body.get("resources").is_none());
+        computer.settings.size = Some("4x16".into());
+        let sized = create_body(&computer, "t", "t", "v");
+        assert_eq!(sized["resources"], json!({"cpu": 4, "memory": 16}));
         computer.settings.idle_stop_minutes = 0;
         let body = create_body(&computer, "t", "t", "v");
         assert_eq!(body["auto_sleep"], false);

@@ -1,10 +1,11 @@
 //! When bot computers run. Every use (a transport call, a browser attach, a
 //! command, a viewer, a start) records activity. A computer holds a lease while
 //! an active run routes to it or an open viewer keeps renewing one, and a
-//! leased computer is never stopped. One background sweep stops local
-//! sandboxes idle past their timeout (the container and home volume stay) and
-//! drops idle connections to every computer. Cloud machines are never stopped:
-//! their own provider's scheduling applies.
+//! leased computer is never stopped. One background sweep stops computers
+//! whose provider leaves the idle stop to Jackalope (`Capabilities::idle_stop`:
+//! local sandboxes, whose container and home volume stay) once idle past their
+//! timeout, and drops idle connections to every computer. Other computers are
+//! never stopped from here: their own provider's scheduling applies.
 //!
 //! On quit, local sandboxes are stopped by a detached `docker stop` unless the
 //! person keeps them running; a sandbox found running at the next launch is
@@ -222,7 +223,7 @@ fn stop_if_idle(root: &Path, computer: &Computer) {
     if !idle_due(minutes, idle, false) {
         return;
     }
-    let Ok(local) = provider(LOCAL_DOCKER) else {
+    let Ok(local) = provider(&computer.provider) else {
         return;
     };
     if local.available(root, computer).is_err() {
@@ -287,11 +288,19 @@ pub(crate) fn stopped_notice(minutes: u32) -> String {
 pub(crate) fn release_connections(root: &Path, computer: &Computer) {
     disconnect(&computer.id);
     crate::commands::browser::detach_remote(&root.join(&computer.id));
+    if let Ok(provider) = provider(&computer.provider) {
+        provider.close(root, computer);
+    }
 }
 
 fn quitting() -> &'static AtomicBool {
     static QUITTING: AtomicBool = AtomicBool::new(false);
     &QUITTING
+}
+
+/// Whether Jackalope, not the provider, stops this computer when idle.
+fn idle_stops(computer: &Computer) -> bool {
+    provider(&computer.provider).is_ok_and(|provider| provider.capabilities().idle_stop)
 }
 
 fn sweep(runtime: &TaskRuntime) {
@@ -308,7 +317,7 @@ fn sweep(runtime: &TaskRuntime) {
         if idle(&computer.id) >= CONNECTION_IDLE {
             disconnect(&computer.id);
         }
-        if computer.provider == LOCAL_DOCKER {
+        if idle_stops(computer) {
             stop_if_idle(&root, computer);
         }
     }
@@ -389,7 +398,7 @@ pub(crate) fn view(computer: &Computer, state: &str) -> UsageView {
         stopped_idle: stopped.is_some(),
         line: describe(
             state,
-            computer.provider == LOCAL_DOCKER,
+            idle_stops(computer),
             computer.settings.idle_stop_minutes,
             in_use,
             idle,
@@ -435,6 +444,9 @@ pub fn shutdown(root: &Path) {
     let computers = list(root).unwrap_or_default();
     for computer in &computers {
         disconnect(&computer.id);
+        if let Ok(provider) = provider(&computer.provider) {
+            provider.close(root, computer);
+        }
     }
     if preferences(root).keep_running_on_quit {
         return;

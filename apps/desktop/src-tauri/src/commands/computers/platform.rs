@@ -1,9 +1,9 @@
 //! What a computer runs on, and which projects need a Mac with Xcode.
 //!
 //! The computer agent reports `os`, `arch` and, on a Mac, the Xcode it
-//! resolved in `hello`. Local sandboxes and Agent37 computers run the Linux
-//! image; a paired machine keeps what its agent last reported (Linux for
-//! records saved before agents reported it). The placer keeps work on a
+//! resolved in `hello`. Computers run the Linux image unless their provider
+//! says otherwise (`Provider::platform`): a paired machine keeps what its agent
+//! last reported (Linux for records saved before agents reported it). The placer keeps work on a
 //! project built with Xcode off hosts that cannot build it.
 
 use serde::{Deserialize, Serialize};
@@ -102,14 +102,8 @@ impl HostPlatform {
 /// The system `computer` runs: what a paired machine's agent last reported,
 /// otherwise the Linux image.
 pub(crate) fn of(root: &Path, computer: &super::Computer) -> HostPlatform {
-    if computer.provider != super::REMOTE_MACHINE {
-        return HostPlatform::default();
-    }
-    computer
-        .machine_id
-        .as_deref()
-        .and_then(|id| super::remote::machine(root, id).ok())
-        .map(|machine| machine.platform)
+    super::provider(&computer.provider)
+        .map(|provider| provider.platform(root, computer))
         .unwrap_or_default()
 }
 
