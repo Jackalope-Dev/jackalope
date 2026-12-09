@@ -11,6 +11,11 @@
       "default": "off",
       "environment": "JACKALOPE_SCOPE_GUARD"
     },
+    "managed-guidance": {
+      "values": ["lean", "full"],
+      "default": "lean",
+      "environment": "JACKALOPE_MANAGED_GUIDANCE"
+    },
     "instruction-channel": {
       "values": ["system", "prompt"],
       "default": "system",

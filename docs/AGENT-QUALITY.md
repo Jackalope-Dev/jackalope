@@ -31,14 +31,14 @@ tool-only measurements; these omit worker execution and cannot establish task sa
 
 ## Prompt and output contracts
 
-- Managed launches ask the lead to assess delegation after
-  inspecting repository context. Ordinary tasks leave delegation to the native harness. Small or tightly coupled work stays sequential;
-  useful independent work can use the provider's available, permitted subagent
-  tools without a separate split decision from the user. Explicit user/repository
-  restrictions still apply. The lead assigns bounded ownership, reviews worker
-  results, waits for workers and verifies the combined changes. Missing or denied
-  subagent tools fall back to sequential work; no extra CLI, account or queue task
-  is launched to emulate them. These are agent instructions, not native enforcement
+- Managed launches tell the lead it may delegate independent work worth the extra time
+  and usage without asking the user to split it; which work and how to divide it is
+  left to the agent, and ordinary tasks leave delegation to the native harness.
+  Explicit user/repository restrictions still apply. Workers use only available,
+  permitted subagent tools and keep the session's account, model, workspace,
+  permissions and no-commit rules; the lead verifies the combined changes and waits for
+  workers. No extra CLI, account, worktree or queue task is launched to emulate
+  missing subagent tools. These are agent instructions, not native enforcement
   of a worker count or evidence that a provider actually delegated. Provider
   lifecycle, usage coverage and quality still require installed trials.
 - Ordinary tasks receive a concise contract: assigned workspace, no commit, merge or
@@ -62,10 +62,10 @@ tool-only measurements; these omit worker execution and cannot establish task sa
 - Routing receives the task, outcome contract and selected knowledge without the
   worker's bridge protocol manual. Different agents/models still use the existing
   validated router; unknown defaults are not assumed equivalent.
-- Managed workers finish a coherent implementation before batching required tests,
-  builds and evidence capture in a final verification phase. Explicit test-first or
-  repository instructions, and diagnostics necessary to choose an implementation, take
-  precedence. Each applicable requirement gets a concise final agent assessment with a status,
+- Managed leads get the ordinary contract plus delegation boundaries; when and how to
+  check is left to the native harness, as for ordinary tasks
+  (`JACKALOPE_MANAGED_GUIDANCE=full` restores the earlier verification-phase and
+  delegation procedure for comparison). Each applicable requirement gets a concise final agent assessment with a status,
   justification, evidence references and an evidence level through one
   `record_validation_step` call; Jackalope lowers levels whose evidence is missing locally.
   These claims appear beside the review controls and never accept requirements for the user.
@@ -76,9 +76,6 @@ tool-only measurements; these omit worker execution and cannot establish task sa
   Small, fully specified tasks skip it (`goal-restatement=scoped`, the default): a request
   of up to 800 characters with no requirements, workflow inputs or thorough approach. Its
   extra turn made those tasks measurably slower without changing their outcomes.
-- Managed workers batch independent reads/searches where supported, reuse established
-  context and keep progress concise. Repository-required checks remain mandatory;
-  changes, failures and unresolved concerns justify additional verification.
 - Shared launch context recommends serial ad hoc checks when the native host's
   available-parallelism estimate is one. Unknown or larger estimates add no
   guidance. Saved commands and explicit user/repository instructions take
@@ -661,6 +658,7 @@ user setting or proof of a faster workflow.
 | --- | --- |
 | `JACKALOPE_OPENCODE_TRANSPORT=cli` | Reproduces the earlier headless JSON transport for evaluation. Ordinary OpenCode tasks use an authenticated task-owned server and explicit permission replies. External unattended comparisons reject requests in both arms; user-mediated recovery is a separate outcome. |
 | `JACKALOPE_SCOPE_GUARD=on` | Restores the shared workflow and scope guidance: batching reads, final-phase checks, delegation thresholds, distinguishing required outcomes from suggestions and selecting relevant plus mandatory checks. Off by default; the native harness owns working style. |
+| `JACKALOPE_MANAGED_GUIDANCE=full` | Restores the earlier managed-launch guidance: efficiency and verification-phase advice and the full delegation procedure. By default a managed lead gets the ordinary contract plus delegation boundaries (permitted subagent tools only, no extra processes, queue tasks, accounts or worktrees, inherited permissions and no-commit rules, the lead verifies and waits for workers) and the note that a client timeout does not stop a check. |
 | `JACKALOPE_INSTRUCTION_CHANNEL=prompt` | Sends the ordinary-task contract in the first user message instead of Claude Code's `--append-system-prompt` or Codex's `developer_instructions`. Other adapters always use the prompt. |
 | `JACKALOPE_PROVIDER_EFFORT=off` or `low` | Preserves OpenCode provider defaults or requests its advertised low variant independently of task-approach text. Neither is automatic quality-based effort selection. Compare against normal effort with the same model and prompt. |
 | `JACKALOPE_NATIVE_TOOLS=off` | Disables the default recoverable OpenCode test-output filter for matched comparisons. `output` enables that default. Native file reads retain their original arguments and permissions. |

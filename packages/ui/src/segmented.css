@@ -1,26 +1,5 @@
 @import "./foundation.css";
 @import "./motion.css";
-/* Registered so each edge of the sliding highlight can transition on its own. */
-@property --segment-start {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
-@property --segment-end {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
-@property --segment-y {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
-@property --segment-h {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
 @layer components {
   /* One recessed track shared by filters, view navigation and segmented tab lists.
      The whole track is one control height, so it lines up with fields and buttons beside it;
@@ -48,68 +27,50 @@
     position: relative;
     isolation: isolate;
   }
-  /* The selected fill slides between items once the track has measured them. Clamped so a
-     springy trailing edge can never turn the width negative. */
+  /* The selected fill slides between items once the track has measured them. It is drawn as
+     two rounded caps and a middle that stretches between them, so useSegmentIndicator can
+     move it with compositor transforms alone and the corners never distort. */
   .ui-segmented-indicator {
+    --segment-cap: calc(var(--radius-lg) - 3px);
     position: absolute;
     top: 0;
     left: 0;
     z-index: -1;
     display: none;
-    width: max(calc(var(--segment-end) - var(--segment-start)), 0px);
-    height: var(--segment-h);
-    translate: var(--segment-start) var(--segment-y);
-    border: 1px solid var(--color-border);
-    border-radius: calc(var(--radius-lg) - 3px);
-    background: var(--color-surface-elevated);
-    box-shadow: var(--shadow-flat);
+    width: 0;
+    transform-origin: 0 50%;
     pointer-events: none;
   }
   .ui-segmented[data-indicator] > .ui-segmented-indicator {
     display: block;
   }
-  /* A droplet: the edge facing the travel leads quickly and the other follows a little later
-     with a springy settle, stretching the fill across the gap; it squashes mid-flight. */
-  @media (prefers-reduced-motion: no-preference) {
-    .ui-segmented[data-indicator="ready"] > .ui-segmented-indicator {
-      --segment-lead: var(--motion-base, 180ms) var(--ease-out, ease-out);
-      --segment-follow: calc(var(--motion-slow, 240ms) * 1.6) cubic-bezier(0.34, 1.4, 0.64, 1);
-      transition:
-        --segment-start var(--segment-follow),
-        --segment-end var(--segment-lead),
-        --segment-y var(--motion-slow, 240ms) var(--ease-out, ease-out),
-        --segment-h var(--motion-slow, 240ms) var(--ease-out, ease-out);
-    }
-    .ui-segmented[data-indicator="ready"][data-direction="back"] > .ui-segmented-indicator {
-      transition:
-        --segment-start var(--segment-lead),
-        --segment-end var(--segment-follow),
-        --segment-y var(--motion-slow, 240ms) var(--ease-out, ease-out),
-        --segment-h var(--motion-slow, 240ms) var(--ease-out, ease-out);
-    }
-    .ui-segmented[data-indicator="ready"][data-moving="a"] > .ui-segmented-indicator {
-      animation: ui-segment-squash-a calc(var(--motion-slow, 240ms) * 1.6) var(--ease-out, ease-out);
-    }
-    .ui-segmented[data-indicator="ready"][data-moving="b"] > .ui-segmented-indicator {
-      animation: ui-segment-squash-b calc(var(--motion-slow, 240ms) * 1.6) var(--ease-out, ease-out);
-    }
+  .ui-segmented-indicator > span {
+    position: absolute;
+    top: 0;
+    left: 0;
+    box-sizing: border-box;
+    height: 100%;
+    border: 1px solid var(--color-border);
+    background: var(--color-surface-elevated);
+    box-shadow: var(--shadow-flat);
+    transform-origin: 0 0;
   }
-  /* Two identical keyframes: alternating the name restarts the squash on every move. */
-  @keyframes ui-segment-squash-a {
-    35% {
-      scale: 1 0.86;
-    }
-    70% {
-      scale: 1 1.03;
-    }
+  /* Each part's shadow stops at the edges it shares, so the joins never show a line. */
+  .ui-segmented-indicator > .ui-segmented-fill {
+    border-inline-width: 0;
+    clip-path: inset(-4px 0);
   }
-  @keyframes ui-segment-squash-b {
-    35% {
-      scale: 1 0.86;
-    }
-    70% {
-      scale: 1 1.03;
-    }
+  .ui-segmented-indicator > .ui-segmented-cap-start {
+    width: var(--segment-cap);
+    border-right-width: 0;
+    border-radius: var(--segment-cap) 0 0 var(--segment-cap);
+    clip-path: inset(-4px 0 -4px -4px);
+  }
+  .ui-segmented-indicator > .ui-segmented-cap-end {
+    width: var(--segment-cap);
+    border-left-width: 0;
+    border-radius: 0 var(--segment-cap) var(--segment-cap) 0;
+    clip-path: inset(-4px -4px -4px 0);
   }
   :is(.ui-segment, .ui-segmented > .ui-tabs-trigger) {
     display: inline-flex;
@@ -185,8 +146,7 @@
     transition: color 140ms;
   }
   @media (prefers-reduced-motion: reduce) {
-    :is(.ui-segment, .ui-segmented > .ui-tabs-trigger),
-    .ui-segmented[data-indicator="ready"] > .ui-segmented-indicator {
+    :is(.ui-segment, .ui-segmented > .ui-tabs-trigger) {
       transition: none;
     }
   }

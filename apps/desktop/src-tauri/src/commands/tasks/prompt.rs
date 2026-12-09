@@ -43,7 +43,23 @@ fn lean_contract(workflow: bool) -> String {
     format!("{line}\n")
 }
 
-pub(super) fn preamble() -> String {
+/// The facts and boundaries a managed lead needs beyond the lean contract. Which work to
+/// delegate and how to divide it are left to the agent, as working style is for ordinary
+/// tasks; `JACKALOPE_MANAGED_GUIDANCE=full` restores the earlier workflow and delegation
+/// guidance for comparison runs.
+const MANAGED: &str = "A client timeout does not stop a running check: let it finish before editing its workspace or starting another. Jackalope automatic task coordination: you lead and own the complete request. Delegate only when independent work is worth the extra time and usage; do not ask the user whether to split it, and follow any user or repository limit on delegation, including plan-only or read-only scope. Use only subagent tools already available and permitted in this session, without recursive teams; do not launch extra CLI processes, create Jackalope queue tasks, switch accounts or create worktrees to stand in for them. Workers keep this session's account, model, workspace, permissions and the no-commit, merge and push rules. You check and verify the combined result, and wait for or stop every worker before finishing. Report only results, checks and usage the provider reported.\n";
+
+pub(super) fn managed_preamble() -> String {
+    if crate::commands::experiments::is(
+        crate::commands::experiments::Experiment::ManagedGuidance,
+        "full",
+    ) {
+        return preamble();
+    }
+    format!("{}{MANAGED}", lean_contract(false))
+}
+
+fn preamble() -> String {
     format!("Jackalope task context: Work in the current workspace. Preserve the user's intent and follow repository instructions. Do not commit, merge, push, or delete the workspace. In your final response explain the outcome, changed files, verification actually performed, and anything unresolved. For clarification use the supplied Jackalope question tool and retrieve the answer. Respect permission denials: do not repeat or bypass the denied action. Continue independent authorized work when useful and report what remains blocked.\n{EVIDENCE}{PROCESSES}{}{}\nJackalope manages commits and attribution. Leave changes uncommitted. If files changed, end your result with: Commit message: <imperative summary of the actual changes>.\n", super::efficiency::INSTRUCTIONS, super::delegation::INSTRUCTIONS)
 }
 
@@ -62,8 +78,35 @@ mod tests {
 
     #[test]
     fn focused_and_managed_launches_both_stop_their_background_processes() {
-        for contract in [lean_contract(false), lean_contract(true), preamble()] {
+        for contract in [
+            lean_contract(false),
+            lean_contract(true),
+            managed_preamble(),
+            preamble(),
+        ] {
             assert!(contract.contains(PROCESSES.trim()), "{contract}");
+        }
+    }
+
+    #[test]
+    fn the_managed_contract_keeps_its_boundaries_without_workflow_advice() {
+        let contract = managed_preamble();
+        for boundary in [
+            CORE.trim(),
+            "Do not weaken tests",
+            "do not launch extra CLI processes",
+            "no-commit, merge and push rules",
+            "wait for or stop every worker",
+            "A client timeout does not stop a running check",
+        ] {
+            assert!(contract.contains(boundary), "{boundary}");
+        }
+        for advice in [
+            "batch independent",
+            "final verification phase",
+            "Prefer a small number",
+        ] {
+            assert!(!contract.contains(advice), "{advice}");
         }
     }
 

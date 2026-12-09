@@ -63,6 +63,17 @@ limited to 400 bytes; a later call replaces the earlier one. The task page shows
 "Understood as" so a misread is visible while work runs. Tasks without a restatement,
 including small, fully specified tasks and all earlier history, show nothing.
 
+## Reported problems
+
+A bridged agent can report a problem with its task or environment that it cannot fix
+itself through `report_problem` (HTTP `POST /v1/problems` with `problem`, 1–600
+characters, never a secret value or file contents). It does not pause the agent or wait
+for an answer, unlike `ask_user` and `request_human_action`. The task page lists the
+attempt's reports in a warning above its progress, the activity log records each one,
+and each distinct report raises a notification. A report matching an earlier one (case
+ignored) adds to its count; an attempt keeps at most 20 distinct reports. Reports are
+agent claims, redacted like other agent records.
+
 ## Read the decision trail
 
 Long and unattended work can leave a decision trail. Every attempt's harness

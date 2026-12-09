@@ -1,5 +1,6 @@
 import * as Primitive from '@radix-ui/react-tabs';
 import { type ComponentPropsWithoutRef, type ComponentRef, forwardRef } from 'react';
+import { SegmentIndicator } from './SegmentIndicator';
 import { useSegmentIndicator } from './useSegmentIndicator';
 import { cn } from './utils';
 import './segmented.css';
@@ -18,7 +19,7 @@ const SegmentedList = forwardRef<
   const track = useSegmentIndicator<ComponentRef<typeof Primitive.List>>(ref);
   return (
     <Primitive.List ref={track} {...props} className={cn('ui-segmented', className)}>
-      <span className="ui-segmented-indicator" aria-hidden="true" />
+      <SegmentIndicator />
       {children}
     </Primitive.List>
   );

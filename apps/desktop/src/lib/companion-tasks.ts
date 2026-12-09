@@ -1,6 +1,7 @@
 import { isActive, needsAttention } from '@jackalope/contracts/runs';
 import type { CompanionNotice } from '../stores/companionStore.ts';
 import { getAgentMetadata } from './agent-catalog.ts';
+import { plainMarkdown } from './markdown-normalize.ts';
 import type { TaskRun } from './run-types.ts';
 import { runTitle } from './task-title.ts';
 
@@ -37,7 +38,7 @@ export function taskNotices(
             .join(',')}`,
           kind: 'attention',
           title: 'Your answer is needed',
-          detail: `${detail}\n${pending[0].question}`,
+          detail: `${detail}\n${plainMarkdown(pending[0].question)}`,
           actionLabel: 'Answer question',
           onOpen,
         },
