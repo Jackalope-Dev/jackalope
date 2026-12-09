@@ -2,6 +2,7 @@ import type { PendingUserPrompt } from '@jackalope/contracts/runs';
 import { isRetryable } from '@jackalope/contracts/runs';
 import { sessionWork } from './live-session.ts';
 import { managedTaskWork } from './managed-task.ts';
+import { plainMarkdown } from './markdown-normalize.ts';
 import type { QueueView } from './queue.ts';
 import { capturedPages } from './review-captures.ts';
 import type { ScreenshotArtifact, TaskRun } from './run-types.ts';
@@ -227,7 +228,7 @@ function evidenceFor(run: TaskRun | undefined, changedFiles?: number): string[] 
 }
 
 function quoted(text: string, limit = 200) {
-  const line = text.replace(/\s+/g, ' ').trim();
+  const line = plainMarkdown(text);
   return line.length > limit ? `${line.slice(0, limit - 1).trimEnd()}…` : line;
 }
 

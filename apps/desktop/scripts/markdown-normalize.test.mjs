@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { normalizeAgentMarkdown } from '../src/lib/markdown-normalize.ts';
+import { normalizeAgentMarkdown, plainMarkdown } from '../src/lib/markdown-normalize.ts';
 
 test('a whole answer fenced as markdown renders as markdown', () => {
   assert.equal(
@@ -52,4 +52,25 @@ test('a long metadata-like block without a closing rule renders without stalling
   const started = performance.now();
   assert.equal(normalizeAgentMarkdown(content), content);
   assert.ok(performance.now() - started < 500, 'front matter matching stays linear');
+});
+
+test('plain previews keep the words of Markdown and drop its symbols', () => {
+  assert.equal(
+    plainMarkdown(
+      'Five updates are held back.\n\n- **Biome 2.6.5 → 2.6.10**: turns on `noDescendingSpecificity`.\n- **Vite 8**: see the [migration guide](https://vite.dev).',
+    ),
+    'Five updates are held back. Biome 2.6.5 → 2.6.10: turns on noDescendingSpecificity. Vite 8: see the migration guide.',
+  );
+  assert.equal(
+    plainMarkdown('## Found it\n> *Quoted* ~~old~~ text\n1. first'),
+    'Found it Quoted old text first',
+  );
+  assert.equal(plainMarkdown('Before\n```ts\nconst a = **1**;\n```\nAfter'), 'Before After');
+  assert.equal(plainMarkdown('Unclosed\n```\ncode'), 'Unclosed');
+});
+
+test('plain previews keep symbols that are not Markdown formatting', () => {
+  for (const text of ['snake_case and a*b*c', '2 * 3 * 4', 'Lone ` tick', 'Plain question?'])
+    assert.equal(plainMarkdown(text), text);
+  assert.equal(plainMarkdown('Run ``a `b` c`` now'), 'Run a `b` c now');
 });

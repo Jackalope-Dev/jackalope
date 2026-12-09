@@ -57,6 +57,7 @@ import {
 import { groupTemplates } from '../../lib/bot-presentation';
 import { BOT_TEMPLATES, type BotTemplate } from '../../lib/bot-templates';
 import { type LiveSession, type SessionDraft, sessionCommand } from '../../lib/live-session';
+import { plainMarkdown } from '../../lib/markdown-normalize';
 import { isTauriEnvironment } from '../../lib/native/env';
 import { invokeNative } from '../../lib/native/transport';
 import type { TaskRun } from '../../lib/run-types';
@@ -79,7 +80,7 @@ import { WorkspacePage } from '../ui/WorkspacePage';
 import { WorkspaceSectionHeading } from '../ui/WorkspaceSectionHeading';
 import { WorkspaceToolbar } from '../ui/WorkspaceToolbar';
 import { BotAvatar } from './BotAvatar';
-import { BotCardView } from './BotCardView';
+import { BotCardBody, BotCardView } from './BotCardView';
 import { BotCastCard, BotHello } from './BotCast';
 import { BotEditor } from './BotEditor';
 import { BotProjects } from './BotProjects';
@@ -794,11 +795,13 @@ const LIST_LIMIT = 12;
 function replyPreview(session: LiveSession, runs: TaskRun[]) {
   const id = session.batches.at(-1)?.runId;
   const result = runs.find((run) => run.id === id)?.result ?? '';
-  const line =
-    result
-      .split('\n')
-      .map((item) => item.replace(/^[\s#>*`|-]+/, '').trim())
-      .find(Boolean) ?? '';
+  let fenced = false;
+  let line = '';
+  for (const raw of result.split('\n')) {
+    if (/^\s{0,3}(?:```|~~~)/.test(raw)) fenced = !fenced;
+    else if (!fenced) line = plainMarkdown(raw).replace(/^[|\s]+/, '');
+    if (line) break;
+  }
   return [...line].length > 140 ? `${[...line].slice(0, 139).join('')}…` : line;
 }
 
@@ -1246,7 +1249,7 @@ function ProposalCard({
         <Sparkles size={16} aria-hidden="true" />
         <strong>Suggested bot: {proposal.name}</strong>
       </header>
-      <p className="bot-card-body">{proposal.reason}</p>
+      <BotCardBody text={proposal.reason} />
       {proposal.wake && (
         <p className="bot-card-body task-muted">
           Wakes up:{' '}
@@ -1311,7 +1314,7 @@ function ActivityRow({
         <Sparkles size={16} aria-hidden="true" />
       )}
       <span>
-        {event.text}
+        {plainMarkdown(event.text)}
         {other && event.kind === 'reply' ? ` to ${other}` : ''}
       </span>
       <small>{new Date(event.at).toLocaleString()}</small>
