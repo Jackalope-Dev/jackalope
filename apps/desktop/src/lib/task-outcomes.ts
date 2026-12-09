@@ -61,6 +61,12 @@ export interface GoalRestatement {
   smallestChange: string;
   recordedAt?: string;
 }
+/** A problem the agent reported with its task or environment; repeats are counted. */
+export interface ProblemReport {
+  problem: string;
+  count: number;
+  reportedAt?: string;
+}
 interface Rated {
   level?: EvidenceLevel;
   checkedLevel?: EvidenceLevel;

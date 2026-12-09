@@ -213,12 +213,32 @@ try {
                   ? 'The agent connection closed before the task finished.\n' +
                     'Diagnostic detail: connection unavailable. '.repeat(70)
                   : null,
+              problems:
+                status === 'review'
+                  ? [
+                      {
+                        problem:
+                          'The staging API token in STAGING_TOKEN is expired, so the live search check could not run.',
+                        count: 2,
+                      },
+                      {
+                        problem:
+                          'The task mentions docs/search.md, which does not exist in this repository.',
+                        count: 1,
+                      },
+                    ]
+                  : undefined,
             }),
           status,
         );
         await tabs.getByRole('tab', { name: 'Result', exact: true }).click();
-        if (status === 'review')
+        if (status === 'review') {
           await page.getByText('Search is ready for review.', { exact: true }).waitFor();
+          const problems = page.getByLabel('Problems the agent reported');
+          await problems.getByText('The agent reported 2 problems').waitFor();
+          assert.equal(await problems.getByRole('listitem').count(), 2);
+          await problems.getByText('reported 2 times').waitFor();
+        } else assert.equal(await page.getByLabel('Problems the agent reported').count(), 0);
         await page.locator('.task-detail').evaluate((el) => (el.scrollTop = 0));
         if (status === 'interrupted')
           assert.equal(

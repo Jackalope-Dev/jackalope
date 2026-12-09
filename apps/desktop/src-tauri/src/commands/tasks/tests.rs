@@ -34,6 +34,7 @@ pub(super) fn sample(agent: &str) -> TaskRun {
         handoff_context: None,
         contract: Default::default(),
         understanding: None,
+        problems: Vec::new(),
         monitor_change: None,
         context_receipt: Default::default(),
         id: "test-attempt-123".into(),

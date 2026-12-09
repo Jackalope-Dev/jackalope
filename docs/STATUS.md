@@ -488,7 +488,9 @@ separate acceptance; smaller responses do not establish general cost or speed ga
   and how sure, with Override, and say why anything was sent to the person. A committed
   `decide` section in `.jackalope/autonomy.json` can only make it stricter. Agents ask for
   sign-ins, payment, accounts and secrets with `request_human_action`, which always reaches
-  the person. Isolated work in a repository without commits creates the first commit
+  the person. Problems an agent cannot fix itself, such as an expired credential or a
+  missing file, go through `report_problem` to the task page and a notification without
+  pausing the agent. Isolated work in a repository without commits creates the first commit
   (leaving out `.env` files and keys); plans also initialize a plain folder. Decider runs
   with installed agents remain to be accepted on Windows and macOS.
 - Requests continuing with one lead can delegate through available provider subagent

@@ -1,5 +1,15 @@
 [
   {
+    "id": "agents-tell-you-when-something-is-broken",
+    "date": "2026-12-09",
+    "title": "Agents tell you when something is broken.",
+    "description": "When an agent finds a problem it can't fix itself, such as an expired token, a missing file or a task that can't be done as written, it reports it and keeps working on what it can.",
+    "items": [
+      "Reports appear at the top of the task and raise a notification, so unattended and scheduled work doesn't fail quietly.",
+      "Repeats of the same problem are counted instead of listed again."
+    ]
+  },
+  {
     "id": "run-computers-on-boat-github-codespaces-and-fly-io-sprites",
     "date": "2026-12-04",
     "title": "Run computers on Boat, GitHub Codespaces and Fly.io Sprites.",

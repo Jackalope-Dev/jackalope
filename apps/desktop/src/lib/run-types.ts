@@ -5,7 +5,13 @@ import type { ReviewCaptures } from './review-captures.ts';
 import type { RewindState } from './rewind.ts';
 import type { DesktopPermission } from './system-info.ts';
 import type { TaskEffort } from './task-effort.ts';
-import type { EvidenceLevel, GoalRestatement, SafetyFact, TaskContract } from './task-outcomes.ts';
+import type {
+  EvidenceLevel,
+  GoalRestatement,
+  ProblemReport,
+  SafetyFact,
+  TaskContract,
+} from './task-outcomes.ts';
 import type { AdvisorReview } from './turn-advisor.ts';
 
 /** The longest instruction the composer accepts for a task, follow-up or schedule. */
@@ -161,6 +167,8 @@ export interface TaskRun {
   contract?: TaskContract;
   /** The agent's own restatement of the task; absent when it never reported one. */
   understanding?: GoalRestatement | null;
+  /** Problems the agent reported with its task or environment; absent when none. */
+  problems?: ProblemReport[];
   monitorChange?: { before: string; after: string; path: string; branch: string } | null;
   contextReceipt?: ContextReceipt;
   id: string;

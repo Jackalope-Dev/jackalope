@@ -30,6 +30,7 @@ macro_rules! experiments {
 experiments! {
     VerificationOutput = "verification-output",
     ScopeGuard = "scope-guard",
+    ManagedGuidance = "managed-guidance",
     InstructionChannel = "instruction-channel",
     NativeTools = "native-tools",
     OpencodeTransport = "opencode-transport",

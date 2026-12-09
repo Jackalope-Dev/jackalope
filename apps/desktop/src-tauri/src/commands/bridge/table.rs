@@ -564,6 +564,17 @@ pub(super) fn tools() -> Vec<Tool> {
         .post("/v1/goal-restatement")
         .help("Restate the goal once, in your first message: POST $env:JACKALOPE_BRIDGE_URL/v1/goal-restatement (JSON {\"goal\":\"...\",\"problem\":\"...\",\"smallestChange\":\"...\"}), then continue."),
         Tool::new(
+            "report_problem",
+            "Report a problem with this task or its environment that you cannot fix yourself: a missing file, tool or dependency, a broken credential or sign-in, a service that is down, a tool that fails or returns nothing without saying why, or instructions that cannot be met as written. Name what is broken and how you noticed; never include a secret value or file contents. The person sees it with the task and in a notification. It does not pause you and nobody answers during the attempt, so keep doing the work you can; when you need the person to act or decide before you can go on, use request_human_action or ask_user instead.",
+            h::report_problem,
+        )
+        .read_only(false)
+        .destructive(false)
+        .idempotent(true)
+        .open_world(false)
+        .post("/v1/problems")
+        .help("Report a broken task or environment you cannot fix yourself: POST $env:JACKALOPE_BRIDGE_URL/v1/problems (JSON {\"problem\":\"what is broken and how you noticed\"}). Never include a secret value or file contents. It does not pause you and nobody answers during the attempt."),
+        Tool::new(
             "record_decision",
             "Add one entry to this attempt's decision trail at a real fork, pivot, revert, blocker or completed unit, with its check result. Evidence is pointers such as a commit, path:line, check:<name> or screenshot:<name>, never prose. Entries are append-only: correct a wrong call with a new entry whose supersedes is the old id. The reply checks each pointer now (fix any marked missing); Jackalope checks them again when the attempt ends.",
             h::record_decision,
