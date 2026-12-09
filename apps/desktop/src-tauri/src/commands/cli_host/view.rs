@@ -382,6 +382,7 @@ pub fn computer(status: crate::commands::computers::ComputerStatus) -> protocol:
     protocol::ComputerView {
         name: status.computer.name,
         provider: status.computer.provider,
+        provider_label: Some(status.provider_label),
         state: status.state,
         phase: status.phase,
         error: status.error,

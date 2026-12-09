@@ -174,12 +174,12 @@ h3 {
   transform: translateY(-2px);
 }
 .button-primary {
-  color: var(--color-on-accent);
-  background: var(--color-accent);
+  color: var(--color-on-action);
+  background: var(--color-action);
   box-shadow: 0 4px 12px var(--color-accent-subtle);
 }
 .button-primary:hover {
-  background: var(--color-accent-hover);
+  background: var(--color-action-hover);
   box-shadow: 0 6px 20px var(--color-accent-subtle);
 }
 .button-download {

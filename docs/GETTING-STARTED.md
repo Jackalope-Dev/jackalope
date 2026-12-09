@@ -15,9 +15,9 @@ opens the website in your browser; confirm the code shown in the app to connect 
 desktop. You can connect later from Settings → Jackalope account. See
 [desktop account connection](DESKTOP-ACCOUNT.md).
 
-First-run setup starts by looking for repositories on this computer: the folders your
-Claude Code and Codex conversations ran in, Git repositories one or two levels inside common
-code folders in your home (such as `~/Code`, `~/Developer`, `~/Projects`, `~/src` and
+Project setup, on first run and whenever you add a project, starts by looking for
+repositories on this computer: the folders your Claude Code and Codex conversations ran in,
+Git repositories one or two levels inside common code folders in your home (such as `~/Code`, `~/Developer`, `~/Projects`, `~/src` and
 `~/source/repos`), and folders VS Code, Cursor and Windsurf list as open or recently open
 in their `storage.json`. Worktrees count as their main checkout, and repositories that are
 already projects are left out. It reads only directory entries and Git metadata (current

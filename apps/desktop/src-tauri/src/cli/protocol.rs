@@ -362,8 +362,11 @@ impl Request {
 #[serde(rename_all = "camelCase")]
 pub struct ComputerView {
     pub name: String,
-    /// local-docker, remote-machine or jackalope-hosted.
+    /// The provider id, such as local-docker or agent37.
     pub provider: String,
+    /// The provider's name as people see it. Absent from older apps.
+    #[serde(default)]
+    pub provider_label: Option<String>,
     /// not-created, stopped, running, starting or unavailable.
     pub state: String,
     pub phase: Option<String>,

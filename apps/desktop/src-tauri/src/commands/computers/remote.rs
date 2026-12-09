@@ -287,6 +287,30 @@ pub(crate) fn block<T>(future: impl std::future::Future<Output = T>) -> T {
 }
 
 impl Provider for RemoteMachine {
+    fn label(&self) -> &'static str {
+        "Cloud machine"
+    }
+
+    fn capabilities(&self) -> super::Capabilities {
+        super::Capabilities {
+            viewer: true,
+            ..Default::default()
+        }
+    }
+
+    fn check(&self, root: &Path, machine_id: Option<&str>) -> Result<(), String> {
+        machine(root, machine_id.ok_or("Choose a paired machine.")?).map(|_| ())
+    }
+
+    fn platform(&self, root: &Path, computer: &Computer) -> HostPlatform {
+        computer
+            .machine_id
+            .as_deref()
+            .and_then(|id| machine(root, id).ok())
+            .map(|machine| machine.platform)
+            .unwrap_or_default()
+    }
+
     fn available(&self, root: &Path, computer: &Computer) -> Result<(), String> {
         paired(root, computer).map(|_| ())
     }

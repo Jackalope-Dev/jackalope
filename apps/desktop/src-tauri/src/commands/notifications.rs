@@ -55,6 +55,8 @@ pub struct Snapshot {
     pub review_of: Option<String>,
     /// How a provider limit that stopped the attempt reads, such as "Usage limit — resets 3:40 PM".
     pub limit: Option<String>,
+    /// Distinct problems the agent reported with its task or environment.
+    pub problems: usize,
 }
 
 #[derive(Clone)]
@@ -88,6 +90,13 @@ fn notices(runs: &[Snapshot]) -> Vec<Notice> {
     latest
         .values()
         .flat_map(|run| {
+            // Each new distinct report raises one notice, whatever the attempt's state.
+            let problems = (1..=run.problems).map(|n| Notice {
+                key: format!("{}:problem:{n}", run.id),
+                run_id: run.id.clone(),
+                title: "An agent reported a problem".into(),
+                attention: true,
+            });
             if run.status.is_active() {
                 return run
                     .questions
@@ -98,6 +107,7 @@ fn notices(runs: &[Snapshot]) -> Vec<Notice> {
                         title: "Your answer is needed".into(),
                         attention: true,
                     })
+                    .chain(problems)
                     .collect::<Vec<_>>();
             }
             let title = match (&run.status, &run.limit) {
@@ -105,14 +115,16 @@ fn notices(runs: &[Snapshot]) -> Vec<Notice> {
                 (RunStatus::Failed, None) => "A task needs attention".into(),
                 (RunStatus::Interrupted, _) => "A task was interrupted".into(),
                 (RunStatus::Review, _) => "A task is ready for review".into(),
-                _ => return vec![],
+                _ => return problems.collect(),
             };
-            vec![Notice {
-                key: format!("{}:{}", run.id, run.status),
-                run_id: run.id.clone(),
-                title,
-                attention: run.status != RunStatus::Review,
-            }]
+            problems
+                .chain([Notice {
+                    key: format!("{}:{}", run.id, run.status),
+                    run_id: run.id.clone(),
+                    title,
+                    attention: run.status != RunStatus::Review,
+                }])
+                .collect()
         })
         .chain(reviews)
         .collect()
@@ -448,7 +460,30 @@ mod tests {
             questions: vec![],
             review_of: None,
             limit: None,
+            problems: 0,
         }
+    }
+    #[test]
+    fn each_reported_problem_notifies_once_while_running_and_after() {
+        let mut active = run("1", "running");
+        active.problems = 2;
+        let current = notices(&[active.clone()]);
+        assert_eq!(current.len(), 2);
+        assert!(current
+            .iter()
+            .all(|n| n.attention && n.title == "An agent reported a problem"));
+        assert_ne!(current[0].key, current[1].key);
+        let mut finished = run("1", "review");
+        finished.problems = 2;
+        let after = notices(&[finished]);
+        assert_eq!(after.len(), 3);
+        assert_eq!(
+            after[..2].iter().map(|n| &n.key).collect::<Vec<_>>(),
+            current.iter().map(|n| &n.key).collect::<Vec<_>>()
+        );
+        let mut stopped = run("1", "stopped");
+        stopped.problems = 1;
+        assert_eq!(notices(&[stopped]).len(), 1);
     }
     #[test]
     fn agent_reviews_notify_on_the_reviewed_attempt() {

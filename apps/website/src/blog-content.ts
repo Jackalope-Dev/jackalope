@@ -293,18 +293,35 @@ export const practicalPosts: BlogPost[] = [
     slug: 'review-ai-generated-code-checklist',
     cover: { kind: 'review', tone: 'mint', label: 'Look closer' },
     title: 'How to review AI-generated code: a checklist with examples',
-    seoTitle: 'AI-generated code review checklist, with examples',
+    seoTitle: 'AI code review checklist: 8 checks for generated code',
     category: 'Practical guides',
     author: 'caden-sumner',
     date: '2026-09-09',
-    updated: '2026-11-22',
-    readingTime: '8 min read',
+    updated: '2026-11-29',
+    readingTime: '9 min read',
     description:
-      'A checklist for reviewing AI-generated code: test the promised behavior, find the input that breaks it, then check the tests and the combined patch.',
+      'An AI code review checklist with examples: eight checks for AI-generated code, from testing the promised behavior to reviewing the combined patch.',
+    faq: [
+      {
+        question: 'What should an AI code review checklist include?',
+        answer:
+          'Eight checks: the requested outcome is present, every change is in scope, boundary and error cases are handled, existing callers and saved data still work, permissions are unchanged, the tests would fail for a broken implementation, the evidence matches the current files, and the combined result has been checked.',
+      },
+      {
+        question: 'Is reviewing AI-generated code different from reviewing human code?',
+        answer:
+          'The questions are the same, but the weak points differ. Generated code usually compiles and reads well, so check behavior before style. Look hardest at tests that repeat the implementation, changes outside the requested scope, and summaries that claim checks which did not run on the current files.',
+      },
+      {
+        question: 'Can another AI agent review the code?',
+        answer:
+          'Yes, as a source of questions. Give the reviewing agent the patch and the acceptance criteria, keep it read-only, and ask for findings with a reproduction. Verify each finding yourself; several agents agreeing is not independent proof that the code is correct.',
+      },
+    ],
     sections: [
       {
         id: 'reusable-checklist',
-        title: 'The checklist for the acceptance decision',
+        title: 'AI code review checklist: the eight checks',
         paragraphs: [
           'These eight checks decide whether to accept a change an agent wrote; the sections after them work through each with examples. Read the checklist against the actual change, and mark a point as not applicable when there is a clear reason. A copy-only update and an authentication change deserve different depth. The checklist should make review decisions visible, not encourage a ritual where every box is marked without evidence.',
           'When asking another agent to review, provide the checklist and request only actionable findings with a reproduction or code-based explanation. Keep that review read-only until you decide which findings are valid. Several agents agreeing with each other is not independent proof of correctness.',
@@ -431,6 +448,15 @@ export const practicalPosts: BlogPost[] = [
           'Jackalope keeps task results, changes, and recorded evidence together before integration. Whatever interface you use today, the final review should answer three questions: what changed, what establishes that it works, and what still needs a decision.',
         ],
       },
+      {
+        id: 'common-questions',
+        title: 'Common questions about reviewing AI-generated code',
+        paragraphs: [
+          'What should an AI code review checklist include? The eight checks at the top of this page: outcome, scope, correctness, compatibility, access, tests, evidence, and integration. Mark one as not applicable only when you can say why.',
+          'Is reviewing AI-generated code different from reviewing human code? The questions are the same, but the weak points differ. Generated code usually compiles and reads well, so check behavior before style. Look hardest at tests that repeat the implementation, changes outside the requested scope, and summaries that claim checks which did not run on the current files.',
+          'Can another AI agent review the code? Yes, as a source of questions. Give the reviewing agent the patch and the acceptance criteria, keep it read-only, and ask for findings with a reproduction. Verify each finding yourself; several agents agreeing is not independent proof that the code is correct.',
+        ],
+      },
     ],
     related: [
       {
@@ -442,6 +468,14 @@ export const practicalPosts: BlogPost[] = [
       {
         label: 'Coordinate Claude Code and Codex',
         href: '/guides/run-codex-and-claude-code-in-parallel/',
+      },
+      {
+        label: 'Undo AI code changes: a Git checklist',
+        href: '/blog/undo-ai-code-changes-checklist/',
+      },
+      {
+        label: 'Score models on a real bug fix',
+        href: '/blog/coding-agent-model-evaluation-bug-fix-scorecard/',
       },
     ],
   },

@@ -348,6 +348,10 @@ pub async fn task_read_context(
     let allowed = [
         "package.json",
         "Cargo.toml",
+        "Package.swift",
+        "project.yml",
+        "Project.swift",
+        "Podfile",
         "AGENTS.md",
         "TODO.md",
         "TASKS.md",
@@ -361,7 +365,7 @@ pub async fn task_read_context(
         "apps/desktop/src-tauri/Cargo.toml",
     ];
     if !allowed.contains(&relative_path.as_str()) {
-        return Err("Unsupported context file.".into());
+        return Err(format!("{relative_path} is not a supported context file."));
     }
     let root = std::fs::canonicalize(project_path).map_err(|e| e.to_string())?;
     let path = match std::fs::canonicalize(root.join(relative_path)) {
@@ -376,14 +380,15 @@ pub async fn task_read_context(
     if file.metadata().map_err(|e| e.to_string())?.len() > 262144 {
         return Err("Context file exceeds 256 KiB.".into());
     }
-    let mut text = String::new();
+    let mut bytes = Vec::new();
     file.take(262145)
-        .read_to_string(&mut text)
+        .read_to_end(&mut bytes)
         .map_err(|e| e.to_string())?;
-    if text.len() > 262144 {
+    if bytes.len() > 262144 {
         return Err("Context file exceeds 256 KiB.".into());
     }
-    Ok(Some(text))
+    // Instructions saved in a legacy encoding still parse; only odd characters are replaced.
+    Ok(Some(String::from_utf8_lossy(&bytes).into_owned()))
 }
 
 #[derive(Debug, Serialize)]

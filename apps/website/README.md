@@ -226,6 +226,13 @@ Subdirectory hosting is not configured. Serve MP4 as `video/mp4`, WebM as
 Use immutable caching for hashed assets and revalidate HTML and named public media.
 Fonts are bundled locally with their OFL notices.
 
+After Workers Builds deploys master, `.github/workflows/website-indexnow.yml` submits
+new and changed sitemap pages to IndexNow with `scripts/indexnow.mjs`. A page counts
+as changed when its title, description, robots, canonical or `<main>` content differs
+from the hashes saved at the last accepted submission; shared chrome and structured
+data do not. The key is `public/<key>.txt`; keep it when replacing public files.
+Forks should remove the key file and workflow or use their own.
+
 Configure CSP for the service/form origins you actually use, including any
 no-JavaScript form action, structured data and initial theme styles. Private email
 and deployment credentials belong in server/hosting configuration.

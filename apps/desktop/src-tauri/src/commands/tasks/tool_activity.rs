@@ -508,6 +508,7 @@ pub(super) fn activity_kind(name: &str, input: &Value) -> &'static str {
         | "toolsearch"
         | "record_decision"
         | "restate_goal"
+        | "report_problem"
         | "record_validation_step"
         | "tools_search"
         | "tools_read" => "plan",

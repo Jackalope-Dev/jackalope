@@ -1,4 +1,5 @@
 import { isActive, isDone } from '@jackalope/contracts/runs';
+import { plainMarkdown } from './markdown-normalize.ts';
 import type { QueueView } from './queue';
 import type { TaskRun } from './run-types';
 import type { SwarmConflict, SwarmFile } from './swarm';
@@ -205,7 +206,7 @@ function phaseOf(
   held: Map<string, string>,
 ): { phase: SwarmPhase; detail: string } {
   const question = run.prompts?.find((prompt) => prompt.status === 'pending');
-  if (question) return { phase: 'attention', detail: `Asks: ${question.question}` };
+  if (question) return { phase: 'attention', detail: `Asks: ${plainMarkdown(question.question)}` };
   if (isActive(run)) {
     if (run.finishing || run.progress?.step === 'verification')
       return { phase: 'checking', detail: run.progress?.detail || 'Running the project checks' };

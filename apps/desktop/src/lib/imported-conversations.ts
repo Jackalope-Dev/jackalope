@@ -131,9 +131,21 @@ export const IMPORT_PERIODS = {
 } as const;
 export type ImportPeriod = keyof typeof IMPORT_PERIODS;
 
-/** Sessions that can be imported now: new ones and ones that grew, in a project. */
+/**
+ * Sessions that can be imported now: new ones and ones that grew, in a folder that still
+ * exists. A folder that is not a project yet is added as one when its sessions are imported.
+ */
 export function importable(group: ImportGroup, session: ImportCandidate) {
-  return !!group.projectId && (session.status === 'new' || session.status === 'changed');
+  return group.exists && (session.status === 'new' || session.status === 'changed');
+}
+
+/** The folders that become projects when `selected` is imported, in list order. */
+export function foldersToAdd(groups: ImportGroup[], selected: ReadonlySet<string>) {
+  return groups.filter(
+    (group) =>
+      !group.projectId &&
+      group.sessions.some((session) => importable(group, session) && selected.has(session.key)),
+  );
 }
 
 /** The groups with only the sessions active in `period`, leaving out groups left empty. */
@@ -152,12 +164,19 @@ export function activeIn(groups: ImportGroup[], period: ImportPeriod, now = Date
     .filter((group) => group.sessions.length);
 }
 
-/** What the dialog selects at first: everything that can be imported now. */
+/**
+ * What the dialog selects at first: everything that can be imported into an existing
+ * project. Folders that would become projects wait for the person to choose them.
+ */
 export function initialSelection(groups: ImportGroup[]) {
   return new Set(
-    groups.flatMap((group) =>
-      group.sessions.filter((session) => importable(group, session)).map((session) => session.key),
-    ),
+    groups
+      .filter((group) => group.projectId)
+      .flatMap((group) =>
+        group.sessions
+          .filter((session) => importable(group, session))
+          .map((session) => session.key),
+      ),
   );
 }
 

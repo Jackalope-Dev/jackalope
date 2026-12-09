@@ -62,3 +62,37 @@ function label(key: string) {
     .toLowerCase();
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
+
+/** Emphasis, strikethrough, images and links outside code spans, reduced to their text. */
+function plainInline(text: string): string {
+  return text
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/<(https?:\/\/[^>\s]+)>/g, '$1')
+    .replace(/(\*\*|__|~~)(?=\S)(.+?)(?<=\S)\1/g, '$2')
+    .replace(/(^|[\s(])[*_](?=\S)([^*_\n]+?)(?<=\S)[*_](?=[\s).,;:!?]|$)/g, '$1$2');
+}
+
+/**
+ * Markdown as one line of plain text, for previews, titles and notices that cannot render
+ * it: block markers, emphasis, code ticks and link targets go, and the words stay. Fenced
+ * code is dropped. Underscores and asterisks inside words, such as `snake_case`, are kept.
+ */
+export function plainMarkdown(text: string): string {
+  return text
+    .replace(/^ {0,3}(```|~~~)[\s\S]*?(?:^ {0,3}\1[^\n]*$|(?![\s\S]))/gm, ' ')
+    .split(/\r?\n/)
+    .map((line) =>
+      line
+        .replace(/^\s{0,3}#{1,6}\s+/, '')
+        .replace(/^\s{0,3}(?:>\s?)+/, '')
+        .replace(/^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/, '')
+        .replace(/^\s*(?:[-*_]\s*){3,}$/, '')
+        .replace(/(`+)(.+?)\1|((?:(?!`).)+)/g, (match, _ticks, code, rest) =>
+          code !== undefined ? code.trim() : rest !== undefined ? plainInline(rest) : match,
+        ),
+    )
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}

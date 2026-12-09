@@ -14,6 +14,8 @@ export interface PreparationJob {
   label: string;
   result: Promise<void>;
   optional?: boolean;
+  /** What someone loses if this check fails, shown beside its error. */
+  impact?: string;
 }
 
 const pending = new Map<string, Promise<void>>();
@@ -34,21 +36,25 @@ export function prepareWorkspace(
   project: Project | undefined,
   provisional = false,
 ): PreparationJob[] {
-  const jobs = [
-    job('history', 'Loading task history', async () => {
-      await useExecutionStore.getState().refresh();
-      const error = useExecutionStore.getState().historyError;
-      if (error) throw new Error(error);
-    }),
+  const jobs: PreparationJob[] = [
+    {
+      ...job('history', 'Loading task history', async () => {
+        await useExecutionStore.getState().refresh();
+        const error = useExecutionStore.getState().historyError;
+        if (error) throw new Error(error);
+      }),
+      impact: 'Earlier tasks and conversations won’t show until history loads.',
+    },
   ];
   if (!isTauriEnvironment()) return jobs;
-  jobs.push(
-    job('agents', 'Checking installed agents', async () => {
+  jobs.push({
+    ...job('agents', 'Checking installed agents', async () => {
       await useExecutionStore.getState().discover();
       const error = useExecutionStore.getState().discoveryError;
       if (error) throw new Error(error);
     }),
-  );
+    impact: 'Jackalope couldn’t tell which agents are installed, so starting work may fail.',
+  });
   jobs.push(
     {
       ...job('capacity', 'Reading account quotas', () => useCapacityStore.getState().fetch(false)),
@@ -80,17 +86,25 @@ export function prepareWorkspace(
   if (project) {
     const key = `${project.id}:${project.path}`;
     jobs.push(
-      job(`project:${key}`, 'Checking the project folder', async () => {
-        const info = await validateProject(project.path);
-        const current = useProjectStore.getState().projects.find((item) => item.id === project.id);
-        if (current?.path === project.path)
-          useProjectStore.getState().updateProject(project.id, projectGitState(info));
-      }),
-      job(`context:${key}:${provisional}`, 'Reading repository instructions and context', () =>
-        useContextMemoryStore
-          .getState()
-          .refreshMemory(project, { silent: true, applyDefaults: !provisional }),
-      ),
+      {
+        ...job(`project:${key}`, 'Checking the project folder', async () => {
+          const info = await validateProject(project.path);
+          const current = useProjectStore
+            .getState()
+            .projects.find((item) => item.id === project.id);
+          if (current?.path === project.path)
+            useProjectStore.getState().updateProject(project.id, projectGitState(info));
+        }),
+        impact: 'Check that the folder still exists and you can open it, or choose another.',
+      },
+      {
+        ...job(`context:${key}:${provisional}`, 'Reading repository instructions and context', () =>
+          useContextMemoryStore
+            .getState()
+            .refreshMemory(project, { silent: true, applyDefaults: !provisional }),
+        ),
+        impact: 'Jackalope won’t have this project’s tech stack, conventions or task lists.',
+      },
       job(`map:${key}`, 'Building the local codebase map', () => prepareCodebase(project.path)),
     );
   }

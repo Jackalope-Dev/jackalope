@@ -6,8 +6,10 @@
 //! project whose task agents run on it (`project`, see [`runs`]). Providers
 //! implement [`Provider`]: `local-docker` runs a Linux sandbox from the image in
 //! `resources/computer`, `remote-machine` reaches the same in-sandbox agent on a
-//! machine the person runs, over HTTPS with a pairing secret, and
-//! `agent37` creates machines on the person's own Agent37 account, and
+//! machine the person runs, over HTTPS with a pairing secret, `agent37` and
+//! `boat` create machines on the person's own Agent37 or Boat account,
+//! `github-codespaces` and `fly-sprites` are registered with their account
+//! connections (see [`accounts`]) but cannot create computers yet, and
 //! `jackalope-hosted` is reserved and unavailable. Every provider speaks the
 //! desktop helper's JSON-lines protocol through a [`Transport`], so desktop
 //! control, screenshots, input, accessibility snapshots, bounded commands and
@@ -17,12 +19,20 @@
 //! per-machine secrets go through `account_storage` and never enter the index,
 //! journals or the renderer except as a viewer URL fragment.
 
+pub(crate) mod accounts;
 pub(crate) mod agent37;
 pub(crate) mod artifacts;
+pub(crate) mod boat;
 mod browser;
+pub(crate) mod codespaces;
 pub(crate) mod credentials;
 pub(crate) mod docker;
 pub(crate) mod image;
+#[allow(
+    dead_code,
+    reason = "providers without Docker install through it once they create computers"
+)]
+pub(crate) mod linux;
 pub(crate) mod mac;
 pub(crate) mod platform;
 pub(crate) mod policy;
@@ -33,6 +43,7 @@ pub(crate) mod relay;
 pub(crate) mod remote;
 pub(crate) mod runner;
 pub(crate) mod runs;
+pub(crate) mod sprites;
 pub(crate) mod sync;
 #[cfg(test)]
 mod tests;
@@ -58,6 +69,9 @@ use std::{
 pub(crate) const LOCAL_DOCKER: &str = "local-docker";
 pub(crate) const REMOTE_MACHINE: &str = "remote-machine";
 pub(crate) const AGENT37: &str = "agent37";
+pub(crate) const BOAT: &str = "boat";
+pub(crate) const CODESPACES: &str = "github-codespaces";
+pub(crate) const SPRITES: &str = "fly-sprites";
 /// Jackalope-hosted computers are planned. Saved records may name them; no
 /// provider serves them yet.
 pub(crate) const HOSTED: &str = "jackalope-hosted";
@@ -89,6 +103,14 @@ pub struct ComputerSettings {
     /// Applies at once and is not part of the container's configuration.
     #[serde(default = "default_idle")]
     pub idle_stop_minutes: u32,
+    /// The provider's size id (see [`Size`]). Records without one use the
+    /// provider's default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<String>,
+    /// The `owner/name` repository the computer is made from, for providers
+    /// that make computers from one ([`Provider::prepare`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository: Option<String>,
 }
 
 fn default_cpus() -> f32 {
@@ -112,6 +134,8 @@ impl Default for ComputerSettings {
             network: true,
             project_mount: None,
             idle_stop_minutes: default_idle(),
+            size: None,
+            repository: None,
         }
     }
 }
@@ -145,8 +169,8 @@ pub struct Computer {
     /// `bot` or `task`.
     pub owner_kind: String,
     pub owner_id: String,
-    /// `local-docker`, `remote-machine`, `agent37` or `jackalope-hosted`. Unknown values
-    /// written by a newer app are kept and reported unavailable.
+    /// A provider id such as `local-docker`, `remote-machine` or `agent37`.
+    /// Unknown values written by a newer app are kept and reported unavailable.
     pub provider: String,
     /// The paired remote machine, for `remote-machine`.
     #[serde(default)]
@@ -223,17 +247,16 @@ pub(crate) fn configure(
         return Err("Choose a bot, task or project computer.".into());
     }
     settings.validate()?;
-    match provider {
-        LOCAL_DOCKER => {}
-        REMOTE_MACHINE => {
-            let machine = machine_id.as_deref().ok_or("Choose a paired machine.")?;
-            remote::machine(root, machine)?;
+    let chosen = match self::provider(provider) {
+        Ok(chosen) => chosen,
+        Err(error) if provider == HOSTED => return Err(error),
+        Err(_) => return Err("Choose where this computer runs.".into()),
+    };
+    chosen.check(root, machine_id.as_deref())?;
+    if let Some(size) = settings.size.as_deref() {
+        if !chosen.capabilities().resources.iter().any(|s| s.id == size) {
+            return Err(format!("{} has no size named {size}.", chosen.label()));
         }
-        AGENT37 => {
-            agent37::key(root)?;
-        }
-        HOSTED => return Err(hosted_unavailable()),
-        _ => return Err("Choose a local sandbox, a cloud machine or Agent37.".into()),
     }
     let _guard = index_lock().lock().map_err(|e| e.to_string())?;
     let mut index = read(root)?;
@@ -259,7 +282,10 @@ pub(crate) fn configure(
         .iter_mut()
         .find(|c| c.owner_kind == kind && c.owner_id == owner)
     {
-        if existing.provider != provider || existing.machine_id != machine_id {
+        if existing.provider != provider
+            || existing.machine_id != machine_id
+            || existing.settings.repository != settings.repository
+        {
             return Err("Delete this computer before choosing another kind of machine.".into());
         }
         existing.name = name;
@@ -402,11 +428,67 @@ pub(crate) trait Transport: Send {
     fn shutdown(&mut self) {}
 }
 
+/// One machine shape a provider offers, with its list price while running.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Size {
+    pub id: &'static str,
+    pub label: &'static str,
+    pub cpus: u32,
+    pub memory_gb: u32,
+    pub usd_per_hour: f64,
+}
+
+/// What a provider's computers support, so shared code and the interface
+/// never branch on a provider's name.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Capabilities {
+    /// A running computer can be stopped on request and started again.
+    pub stop: bool,
+    /// Jackalope stops it after its idle time; otherwise the provider's own
+    /// scheduling applies.
+    pub idle_stop: bool,
+    /// A running computer can be watched and taken over.
+    pub viewer: bool,
+    /// The sizes a computer can be created with; empty when there is no choice.
+    pub resources: &'static [Size],
+}
+
 /// A place bot computers run. Lifecycle methods block and are bounded; actions
 /// on a running computer go through [`Provider::transport`]. New providers
-/// (a VM API such as Fly, Hetzner or AWS) implement this and register in
-/// [`provider`].
+/// implement this and register in [`provider`]; one with an account to connect
+/// also implements [`accounts::Account`].
 pub(crate) trait Provider: Send + Sync {
+    /// The provider's name as people see it.
+    fn label(&self) -> &'static str;
+    fn capabilities(&self) -> Capabilities {
+        Capabilities::default()
+    }
+    /// Whether a computer can be given to this provider now, before its record
+    /// is saved: its account is connected, or its paired machine exists.
+    fn check(&self, _root: &Path, _machine_id: Option<&str>) -> Result<(), String> {
+        Ok(())
+    }
+    /// Completes and checks what the provider needs from the owner before the
+    /// record is saved, such as the repository a computer is made from.
+    /// `project` is the owner's folder for a project computer.
+    fn prepare(
+        &self,
+        _root: &Path,
+        _settings: &mut ComputerSettings,
+        _project: Option<&Path>,
+    ) -> Result<(), String> {
+        Ok(())
+    }
+    /// Ends anything this device keeps open for the computer, such as a local
+    /// port forward its transport or viewer goes through. Called when its
+    /// connection is released (before a stop, an idle stop or a delete) and as
+    /// Jackalope quits; the next use opens it again.
+    fn close(&self, _root: &Path, _computer: &Computer) {}
+    /// The system the computer runs; the Linux image unless the provider knows otherwise.
+    fn platform(&self, _root: &Path, _computer: &Computer) -> platform::HostPlatform {
+        platform::HostPlatform::default()
+    }
     /// Whether the provider can be used on this device now, with a reason when not.
     fn available(&self, root: &Path, computer: &Computer) -> Result<(), String>;
     fn state(&self, root: &Path, computer: &Computer) -> Result<MachineState, String>;
@@ -421,7 +503,8 @@ pub(crate) trait Provider: Send + Sync {
     /// Removes the machine and everything it stored.
     fn delete(&self, root: &Path, computer: &Computer) -> Result<(), String>;
     fn transport(&self, root: &Path, computer: &Computer) -> Result<Box<dyn Transport>, String>;
-    /// noVNC address for watching (`interactive` false) or taking over.
+    /// noVNC address for watching (`interactive` false) or taking over. The app
+    /// embeds only loopback addresses; others open in the browser.
     fn viewer(
         &self,
         root: &Path,
@@ -436,13 +519,24 @@ pub(crate) trait Provider: Send + Sync {
 pub(crate) fn provider(name: &str) -> Result<&'static dyn Provider, String> {
     static DOCKER: docker::LocalDocker = docker::LocalDocker;
     static REMOTE: remote::RemoteMachine = remote::RemoteMachine;
-    static AGENT37_PROVIDER: agent37::Agent37 = agent37::Agent37;
     match name {
         LOCAL_DOCKER => Ok(&DOCKER),
         REMOTE_MACHINE => Ok(&REMOTE),
-        AGENT37 => Ok(&AGENT37_PROVIDER),
+        AGENT37 => Ok(&agent37::Agent37),
+        BOAT => Ok(&boat::Boat),
+        CODESPACES => Ok(&codespaces::Codespaces),
+        SPRITES => Ok(&sprites::Sprites),
         HOSTED => Err(hosted_unavailable()),
         _ => Err("This computer was made by a newer Jackalope. Update to use it.".into()),
+    }
+}
+
+/// The provider's name as people see it, for records of any age.
+pub(crate) fn provider_label(name: &str) -> &'static str {
+    match provider(name) {
+        Ok(provider) => provider.label(),
+        Err(_) if name == HOSTED => "Jackalope-hosted",
+        Err(_) => "Unknown machine",
     }
 }
 
@@ -867,6 +961,11 @@ fn state_name(state: MachineState) -> &'static str {
 pub struct ComputerStatus {
     #[serde(flatten)]
     pub computer: Computer,
+    pub provider_label: String,
+    /// A running computer can be stopped from here.
+    pub can_stop: bool,
+    /// Jackalope stops it after its idle time, which can be changed.
+    pub idle_stop: bool,
     /// not-created, stopped, running, starting or unavailable.
     pub state: String,
     pub phase: Option<String>,
@@ -891,6 +990,10 @@ fn screen_reachable(computer: &Computer) -> bool {
 pub(crate) fn status(root: &Path, computer: Computer) -> ComputerStatus {
     let busy = current_activity(&computer.id);
     let provider = provider(&computer.provider);
+    let capabilities = provider
+        .as_ref()
+        .map(|p| p.capabilities())
+        .unwrap_or_default();
     let (state, mut error) = match provider.and_then(|p| {
         p.available(root, &computer)
             .and_then(|_| p.state(root, &computer))
@@ -911,8 +1014,11 @@ pub(crate) fn status(root: &Path, computer: Computer) -> ComputerStatus {
         in_use: usage.in_use,
         stopped_idle: usage.stopped_idle,
         usage: usage.line,
-        viewer: state == "running" && computer.provider != AGENT37 && screen_reachable(&computer),
-        startable: state == "stopped" && screen_reachable(&computer),
+        viewer: state == "running" && capabilities.viewer && screen_reachable(&computer),
+        startable: state == "stopped" && capabilities.viewer && screen_reachable(&computer),
+        provider_label: provider_label(&computer.provider).into(),
+        can_stop: capabilities.stop,
+        idle_stop: capabilities.idle_stop,
         computer,
         state,
         phase: busy.phase,
@@ -920,7 +1026,7 @@ pub(crate) fn status(root: &Path, computer: Computer) -> ComputerStatus {
     }
 }
 
-fn blocking<T: Send + 'static>(
+pub(crate) fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> impl std::future::Future<Output = Result<T, String>> {
     async move {
@@ -937,6 +1043,7 @@ macro_rules! tauri_commands {
             commands::computers::computer_list,
             commands::computers::computer_status,
             commands::computers::computer_configure,
+            commands::computers::computer_prepare,
             commands::computers::computer_start,
             commands::computers::computer_stop,
             commands::computers::computer_delete,
@@ -955,6 +1062,15 @@ macro_rules! tauri_commands {
             commands::computers::computer_agent37,
             commands::computers::computer_set_agent37_key,
             commands::computers::computer_agent37_usage,
+            commands::computers::accounts::computer_providers,
+            commands::computers::accounts::computer_provider_check,
+            commands::computers::accounts::computer_provider_usage,
+            commands::computers::accounts::computer_provider_repositories,
+            commands::computers::accounts::computer_provider_token,
+            commands::computers::accounts::computer_provider_oauth_begin,
+            commands::computers::accounts::computer_provider_oauth_complete,
+            commands::computers::accounts::computer_provider_oauth_cancel,
+            commands::computers::accounts::computer_provider_disconnect,
         ] $($rest)*)
     };
 }
@@ -1011,8 +1127,10 @@ pub async fn computer_configure(
             "Only bots and projects get a computer from settings; tasks ask for one.".into(),
         );
     }
+    let runtime = state.inner().clone();
     let root = state.computers_root();
     blocking(move || {
+        let settings = prepare(&runtime, &owner_kind, &owner_id, &provider, settings)?;
         let (name, decisions) = if owner_kind == PROJECT {
             (format!("{} agents", owner_name.trim()), owner_id.clone())
         } else {
@@ -1034,6 +1152,40 @@ pub async fn computer_configure(
         Ok(status(&root, computer))
     })
     .await
+}
+
+/// The owner's settings as [`Provider::prepare`] completes them, for a
+/// provider that knows it.
+fn prepare(
+    runtime: &TaskRuntime,
+    owner_kind: &str,
+    owner_id: &str,
+    provider: &str,
+    mut settings: ComputerSettings,
+) -> Result<ComputerSettings, String> {
+    let Ok(chosen) = self::provider(provider) else {
+        return Ok(settings);
+    };
+    let folder = (owner_kind == PROJECT)
+        .then(|| super::project_registry::record(runtime, owner_id))
+        .flatten()
+        .map(|project| PathBuf::from(project.path));
+    chosen.prepare(&runtime.computers_root(), &mut settings, folder.as_deref())?;
+    Ok(settings)
+}
+
+/// What [`computer_configure`] would save for these settings, such as the
+/// repository a project's computer is made from, or why it would refuse.
+#[tauri::command]
+pub async fn computer_prepare(
+    owner_kind: String,
+    owner_id: String,
+    provider: String,
+    settings: ComputerSettings,
+    state: tauri::State<'_, TaskRuntime>,
+) -> Result<ComputerSettings, String> {
+    let runtime = state.inner().clone();
+    blocking(move || prepare(&runtime, &owner_kind, &owner_id, &provider, settings)).await
 }
 
 #[tauri::command]

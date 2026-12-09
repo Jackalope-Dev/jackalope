@@ -22,6 +22,7 @@ import { Newsletter, Signup, WaitlistButton } from './Signup';
 import { TourPage } from './TourPage';
 import { DEFAULT_WEBSITE_THEME, readWebsiteTheme, saveWebsiteTheme } from './theme';
 import { WaitlistPage } from './Waitlist';
+import { signupCampaign } from './WaitlistPreferences';
 import './knowledge.css';
 
 function DownloadButton({ compact = false }: { compact?: boolean }) {
@@ -56,7 +57,7 @@ const faqs = [
   ],
   [
     'Can I download Jackalope now?',
-    `Yes. Builds for ${platforms} are on the download page. You can use the app without an account; a free account adds sync across your computers, invitations and the Microsoft Store beta.`,
+    `Yes. Builds for ${platforms} are on the download page. You can use the app without an account; a free account adds sync across your computers, invitations and joining the beta program, which delivers Windows beta builds through Microsoft Store. On macOS you can also install with Homebrew; the download page has the commands.`,
   ],
   [
     'Why use it instead of more terminal tabs?',
@@ -81,7 +82,7 @@ const faqs = [
   ],
   [
     'Which tools does Jackalope give agents?',
-    'Connect MCP tools from the directory for each project. Built-in tools cover browser interaction, screenshots, accessibility audits, questions and local checks. On Windows, an agent can control an app window you select; a status bar shows when control is active, mouse or keyboard activity pauses it, and Escape revokes it. Desktop control on macOS and Linux is still in validation.',
+    'Connect MCP tools from the directory for each project. Built-in tools cover browser interaction, screenshots, accessibility audits, questions and local checks. With desktop control, an agent can use a window, an app or the whole desktop you grant on Windows and macOS, one window on Linux X11 or Ubuntu GNOME 46, and one app or the desktop on Wayland desktops with the remote desktop portal, such as KDE Plasma. You can pause or stop it at any time. macOS and Linux support is newer and still being tested on real devices.',
     'tools-question',
   ],
   [
@@ -94,6 +95,7 @@ const faqs = [
 export function App({ path = '/' }: { path?: string }) {
   useEffect(() => {
     waitlistReferral();
+    signupCampaign();
   }, []);
   const home = path === '/';
   const marketingPage = marketingPages.find((page) => page.path === path);

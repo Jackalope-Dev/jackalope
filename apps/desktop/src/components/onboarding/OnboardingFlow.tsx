@@ -13,6 +13,7 @@ import { useAgentConfigStore } from '../../stores/agentConfigStore';
 import { useExecutionStore } from '../../stores/executionStore';
 import { useMascotStore } from '../../stores/mascotStore';
 import { type OnboardingStep, useOnboardingStore } from '../../stores/onboardingStore';
+import { useProjectDiscoveryStore } from '../../stores/projectDiscoveryStore';
 import { type Project, useProjectStore } from '../../stores/projectStore';
 import { useThemeStore } from '../../stores/themeStore';
 import { LocalAiSetup } from '../agents/LocalAiSetup';
@@ -99,11 +100,10 @@ export function OnboardingFlow({
   const tipIndex = useRef(0);
   const desktop = isTauriEnvironment();
   const step = !project ? 'project' : onboarding.step;
-  // Only first-run setup offers the repositories it found; adding one from the workspace
-  // goes straight to choosing a folder.
-  const [firstRun] = useState(() => useProjectStore.getState().projects.length === 0);
+  // The next setup looks for repositories again, since this one may have added some.
+  useEffect(() => () => useProjectDiscoveryStore.getState().reset(), []);
   const repositories = useRepositoryStep(
-    desktop && firstRun && step === 'project' && !onboarding.pendingProject,
+    desktop && step === 'project' && !onboarding.pendingProject,
   );
   const index = steps.findIndex((item) => item.id === step);
   const draft =

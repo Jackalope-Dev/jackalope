@@ -51,8 +51,8 @@ export function detectDesktopPlatform({
 export function platformDownloads(env: Record<string, string | undefined>): PlatformDownload[] {
   const definitions = [
     { id: 'windows', name: 'Windows', detail: 'Windows 10 or later · x64' },
-    { id: 'macos', name: 'macOS', detail: 'For your Mac' },
-    { id: 'linux', name: 'Linux', detail: 'For your Linux desktop' },
+    { id: 'macos', name: 'macOS', detail: 'macOS 11 or later · Apple silicon or Intel' },
+    { id: 'linux', name: 'Linux', detail: 'x64 AppImage' },
   ] as const;
   return definitions.map((platform) => {
     const storeUrl = platform.id === 'windows' ? env.VITE_WINDOWS_STORE_URL?.trim() : '';

@@ -513,6 +513,24 @@ pub(super) async fn restate_goal(
     json(understood)
 }
 
+pub(super) async fn report_problem(
+    call: Call,
+    input: crate::commands::outcomes::ProblemReport,
+) -> Result<Value, ToolError> {
+    let report = input.validated().map_err(ToolError::invalid)?;
+    call.runtime()
+        .update_checked(&call.run().id, |run| {
+            run.activity
+                .push(format!("[Problem reported] {}", report.problem));
+            report.clone().add_to(&mut run.problems);
+        })
+        .map_err(ToolError::failed)?;
+    Ok(serde_json::json!({
+        "status": "recorded",
+        "message": crate::commands::outcomes::PROBLEM_ACKNOWLEDGMENT,
+    }))
+}
+
 pub(super) async fn record_decision(
     call: Call,
     input: crate::commands::decision_trail::RecordDecisionInput,

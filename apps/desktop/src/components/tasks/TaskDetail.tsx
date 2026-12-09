@@ -64,6 +64,7 @@ import { DecisionTrail } from './DecisionTrail';
 import { DesktopPermissionNotice } from './DesktopPermissionNotice';
 import { EditFromHereButton, RewindUndoNotice } from './EditFromHere';
 import { FeedbackTouchpoint } from './FeedbackTouchpoint';
+import { ReportedProblems } from './ReportedProblems';
 import { ResultReview, type ReviewSection } from './ResultReview';
 import { ResumeInterrupted, resumePrompt, StopInterrupted } from './ResumeInterrupted';
 import { ScreenshotPreview } from './ScreenshotPreview';
@@ -666,6 +667,7 @@ export function TaskDetail({
       <div className="task-status-stack">
         <TaskComparison run={run} />
         <UnderstoodAs understanding={run.understanding} />
+        <ReportedProblems problems={run.problems} />
         {active && (
           <TaskProgress
             run={run}

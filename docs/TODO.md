@@ -1,5 +1,9 @@
 # Contributor priorities
 
+Released today: Jackalope is publicly available for Windows, macOS and Linux at
+[jackalope.dev/download](https://jackalope.dev/download/). The items below are open
+acceptance and feature work, not a list of unreleased platforms.
+
 Open work for contributors. Check [current capabilities](STATUS.md) and
 [agent support](AGENT-SUPPORT.md) before starting a change; discuss larger features
 in an issue first. The [roadmap](ROADMAP.md) describes direction without promising
@@ -109,8 +113,20 @@ release dates.
   using it once the ten minutes pass.
 - [ ] Publish the first computer image from `beta`, make its package public, and accept
   a local pull, a cloud machine started from it and an Agent37 registry import.
-- [ ] Give Agent37 computers a viewer through signed port URLs, sizes beyond the default
-  shape and idle-time changes after creation.
+- [ ] Give Agent37 computers a viewer through signed port URLs and idle-time changes
+  after creation.
+- [ ] Run the Boat live round trip (`computers::boat::tests::live_round_trip`) on an
+  account with an active plan: create, the in-sandbox image build, agent requests through
+  the port cookie, the viewer, stop, resume and Docker's restart, delete.
+- [ ] Accept every compute provider connection and computer in an installed app: Boat's
+  sign-in and its rotating refresh token across restarts, a bot's and a project's
+  codespace with Watch and Take over through the forward, the idle stop, and quit ending
+  every `gh` forward.
+- [ ] Run the Sprites live round trip on an organization with a payment method and accept
+  a Sprites computer in an installed app: the install on a real Sprite, the service route
+  and `0.0.0.0` bind, waking from warm and cold, that an idle Sprite with Chrome running
+  does go to sleep, and spend; then give Sprites computers a viewer through Sprites' port
+  proxy (`/v1/sprites/{name}/proxy`).
 
 - [ ] Enforce Keep and combine worktree retention in native cleanup and integration (it is
   enforced only in Project worktrees today).

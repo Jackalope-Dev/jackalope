@@ -13,6 +13,9 @@ use std::time::{Duration, Instant};
 
 mod context;
 
+/// Opens the map Jackalope adds to a task prompt, so sessions it started can be told apart.
+pub(crate) const HEADING: &str = "Jackalope repository map.";
+
 /// A repeated task on the same repository and commit reuses the scan, across worktrees.
 const CACHE_TTL: Duration = Duration::from_secs(600);
 const CACHE_ENTRIES: usize = 6;
@@ -431,7 +434,7 @@ pub(crate) fn prepare_task_map(
         .collect();
 
     let mut text = format!(
-        "\n\nJackalope repository map. Static file names, declarations, related tests and resolved imports. Cached line numbers may drift with local edits. This is a starting point, not a complete or authoritative list. Read a file before changing it, and search normally for anything absent.\nProject areas by file count: {}.\nFiles related to this task:\n",
+        "\n\n{HEADING} Static file names, declarations, related tests and resolved imports. Cached line numbers may drift with local edits. This is a starting point, not a complete or authoritative list. Read a file before changing it, and search normally for anything absent.\nProject areas by file count: {}.\nFiles related to this task:\n",
         shape(&snapshot)
     );
     let mut rendered = 0;

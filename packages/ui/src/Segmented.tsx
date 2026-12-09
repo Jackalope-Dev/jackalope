@@ -1,4 +1,5 @@
 import type { ReactNode, Ref } from 'react';
+import { SegmentIndicator } from './SegmentIndicator';
 import { useSegmentIndicator } from './useSegmentIndicator';
 import { cn } from './utils';
 import './segmented.css';
@@ -40,7 +41,7 @@ export function SegmentedControl<T extends string>({
   return (
     <fieldset ref={track} className={cn('ui-segmented', className)}>
       <legend className="ui-sr-only">{label}</legend>
-      <span className="ui-segmented-indicator" aria-hidden="true" />
+      <SegmentIndicator />
       {items.map((item) => (
         <button
           key={item.id}
@@ -78,7 +79,7 @@ export function SegmentedNav<T extends string>({
   const track = useSegmentIndicator<HTMLElement>();
   return (
     <nav ref={track} aria-label={label} className={cn('ui-segmented', className)}>
-      <span className="ui-segmented-indicator" aria-hidden="true" />
+      <SegmentIndicator />
       {items.map((item) => (
         <button
           key={item.id}
