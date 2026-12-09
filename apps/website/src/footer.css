@@ -78,8 +78,8 @@
 .landing-footer {
   width: 100%;
   padding-inline: max(5vw, calc((100% - 1280px) / 2));
-  background: var(--color-accent);
-  color: var(--color-on-accent);
+  background: var(--color-action);
+  color: var(--color-on-action);
 }
 .landing-footer .footer-group a,
 .landing-footer .footer-bottom p {
