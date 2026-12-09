@@ -211,6 +211,65 @@ impl GoalRestatement {
     }
 }
 
+/// The most distinct problems one attempt keeps; later ones only add to the count.
+const MAX_PROBLEMS: usize = 20;
+
+/// What the agent hears back from `report_problem`, the same every time.
+pub const PROBLEM_ACKNOWLEDGMENT: &str = "Recorded for the person. Nobody will answer during this attempt: continue with the work you can do, and mention the problem in your final report.";
+
+/// A problem the agent reported with its task or environment that it could not fix
+/// itself. It reaches the person through the task and a notification; it never pauses
+/// the agent or waits for an answer.
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProblemReport {
+    #[schemars(
+        description = "What is broken and how you noticed, in one or two sentences. Never include a secret value or file contents."
+    )]
+    pub problem: String,
+    /// How many times the agent reported this same problem.
+    #[serde(default = "one")]
+    #[schemars(skip)]
+    pub count: u32,
+    /// Set by Jackalope when first recorded.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[schemars(skip)]
+    pub reported_at: String,
+}
+
+fn one() -> u32 {
+    1
+}
+
+impl ProblemReport {
+    pub fn validated(mut self) -> Result<Self, String> {
+        self.problem = self
+            .problem
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        if self.problem.is_empty() || self.problem.len() > 600 || self.problem.contains('\0') {
+            return Err("Describe the problem in 1–600 bytes.".into());
+        }
+        self.count = 1;
+        self.reported_at = chrono::Utc::now().to_rfc3339();
+        Ok(self)
+    }
+
+    /// Adds a report to an attempt's list, counting a repeat of the same problem
+    /// instead of listing it twice.
+    pub fn add_to(self, reports: &mut Vec<ProblemReport>) {
+        let same = |report: &&mut ProblemReport| report.problem.eq_ignore_ascii_case(&self.problem);
+        if let Some(report) = reports.iter_mut().find(same) {
+            report.count = report.count.saturating_add(1);
+        } else if reports.len() < MAX_PROBLEMS {
+            reports.push(self);
+        } else if let Some(last) = reports.last_mut() {
+            last.count = last.count.saturating_add(1);
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TaskContract {
@@ -731,5 +790,40 @@ mod tests {
         )
         .unwrap();
         assert!(empty.validated().is_err());
+    }
+
+    #[test]
+    fn problem_reports_are_bounded_and_repeats_are_counted() {
+        let report = |text: &str| {
+            serde_json::from_value::<ProblemReport>(serde_json::json!({ "problem": text }))
+                .unwrap()
+                .validated()
+        };
+        assert!(report("  ").is_err());
+        assert!(report(&"x".repeat(601)).is_err());
+        let mut reports = Vec::new();
+        report("The staging   API token is expired")
+            .unwrap()
+            .add_to(&mut reports);
+        report("the staging API token is expired")
+            .unwrap()
+            .add_to(&mut reports);
+        assert_eq!(reports.len(), 1);
+        assert_eq!(reports[0].problem, "The staging API token is expired");
+        assert_eq!(reports[0].count, 2);
+        for n in 0..30 {
+            report(&format!("Problem {n}"))
+                .unwrap()
+                .add_to(&mut reports);
+        }
+        assert_eq!(reports.len(), MAX_PROBLEMS);
+        assert_eq!(reports.last().unwrap().count, 12);
+        let claimed: ProblemReport = serde_json::from_value(
+            serde_json::json!({ "problem": "p", "count": 9, "reportedAt": "never" }),
+        )
+        .unwrap();
+        let claimed = claimed.validated().unwrap();
+        assert_eq!(claimed.count, 1);
+        assert_ne!(claimed.reported_at, "never");
     }
 }

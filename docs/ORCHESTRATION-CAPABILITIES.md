@@ -97,6 +97,7 @@ message. Agents must read pending answers; elapsed time is never an answer.
 | Ask the person to do something only they can | request_human_action | POST /v1/human-action with kind, title, instructions, optional url and secretName |
 | Retrieve an answer | user_response | GET /v1/user-prompt/poll?id=question |
 | Restate the goal at the start | restate_goal | POST /v1/goal-restatement with goal, problem, smallestChange |
+| Report a broken task or environment | report_problem | POST /v1/problems with problem |
 | Record checks and requirement assessments | record_validation_step | POST /v1/validation-step |
 | Log a fork, pivot, revert, blocker or finished unit | record_decision | POST /v1/decisions with phase, decision, why, evidence pointers, result, optional supersedes |
 | Report a departure from an approved plan | plan_deviation | POST /v1/plan-deviation with summary, optional amendment |
@@ -135,6 +136,11 @@ attempt's 100-question limit.
 `record_validation_step` requirement assessments and the optional `safety_fact` carry an
 evidence level that Jackalope checks locally; `restate_goal` records the agent's short
 restatement once at the start. See [task outcomes](TASK-OUTCOMES.md#evidence-levels).
+`report_problem` records a problem the agent cannot fix itself, such as a missing file or
+tool, a broken credential or a task that cannot be done as written, without pausing it:
+the agent always hears the same acknowledgment that nobody will answer during the attempt.
+A repeat of the same problem is counted instead of listed again. See
+[task outcomes](TASK-OUTCOMES.md#reported-problems).
 `plan_deviation` is accepted only from attempts working on an approved plan, records the
 departure for the person and pauses that plan's dispatch; agents never edit the plan.
 

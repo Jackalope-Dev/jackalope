@@ -133,6 +133,9 @@ pub struct TaskRun {
     /// The agent's own restatement of the task, reported once at the start.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub understanding: Option<crate::commands::outcomes::GoalRestatement>,
+    /// Problems the agent reported with its task or environment, repeats counted.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub problems: Vec<crate::commands::outcomes::ProblemReport>,
     #[serde(default)]
     pub monitor_change: Option<crate::commands::monitors::MonitorChange>,
     #[serde(default)]
@@ -332,6 +335,7 @@ impl TaskRun {
         secrets.record(&mut self.validation_steps);
         secrets.record(&mut self.decisions);
         secrets.record(&mut self.understanding);
+        secrets.record(&mut self.problems);
         secrets.record(&mut self.screenshots);
         secrets.record(&mut self.desktop_actions);
         secrets.record(&mut self.quota_failure);
@@ -555,6 +559,7 @@ impl TaskRun {
             handoff_context: None,
             contract: self.contract.clone(),
             understanding: self.understanding.clone(),
+            problems: self.problems.clone(),
             monitor_change: self.monitor_change.clone(),
             context_receipt: context_receipt,
             id: self.id.clone(),

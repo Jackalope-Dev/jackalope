@@ -621,7 +621,7 @@ is refused rather than run against this device's copy:
 | Browser tools | Workspace (`browser`, with `policy-callbacks`) | On the computer, every computer type | The computer's Chromium from this device on a local sandbox with networking; otherwise unavailable |
 | `browser_open_profile`, `peer_adopt`, `permission_prompt` | This device only | Unavailable | Unavailable |
 | `desktop_control`, `computer_exec`, `computer_request` | Control | Act on the agent's computer, as for a bot's computer | Same |
-| Peers, messages, `ask_user` and `user_response`, `request_human_action`, `propose_subtask`, plan deviations, agreements, validation steps, decisions, Jev questions, bot tools | Control | This device, as for a local agent | Same |
+| Peers, messages, `ask_user` and `user_response`, `request_human_action`, `report_problem`, `propose_subtask`, plan deviations, agreements, validation steps, decisions, Jev questions, bot tools | Control | This device, as for a local agent | Same |
 | On-demand connections over HTTP | Control | `search_tools`, `read_tool`, `read_tool_result` and `execute_tool` reach them on this device | Same |
 | On-demand stdio connections | Not bridge tools | Writing attempts: run on the computer as the agent's own MCP servers; read-only attempts: on this device through on-demand tools | Same |
 | Directly delivered connections | Not bridge tools | Withheld | Withheld |
