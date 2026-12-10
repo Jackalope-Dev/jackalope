@@ -279,6 +279,8 @@ function travel(samples, clickAt) {
     );
     longestFrame = Math.max(longestFrame, after[i].time - after[i - 1].time);
   }
+  const intervals = after.slice(1).map((s, i) => s.time - after[i].time);
+  intervals.sort((a, b) => a - b);
   const firstMove = after.find((s) => Math.abs(s[main.key] - before[main.key]) > 0.05);
   const error = (s) => Math.max(Math.abs(s.l - s.active.l), Math.abs(s.r - s.active.r));
   return {
@@ -294,6 +296,7 @@ function travel(samples, clickAt) {
     maxStep: round(step),
     maxHeightStep: round(heightStep),
     longestFrameMs: round(longestFrame),
+    frameMs: round(intervals[Math.floor(intervals.length / 2)] ?? 0),
     finalError: last.active ? round(error(last)) : null,
     sameTrack: frames.every((s) => s.track),
   };
@@ -313,12 +316,15 @@ function alignment(samples, from = 0) {
   };
 }
 
-function smooth(mode, name, result, { minPositions = 8 } = {}) {
+// Eight positions at 60 frames a second. Chrome drops to 30 on a low battery, which halves
+// the frames a slide of the same length can show.
+function smooth(mode, name, result) {
+  const minPositions = Math.round(8 * Math.min(1, 1000 / 60 / Math.max(result.frameMs, 1)));
   check(mode, result.sameTrack, `${name}: the control stays mounted`);
   check(
     mode,
     result.positions >= minPositions,
-    `${name}: travels through ${result.positions} positions (≥ ${minPositions})`,
+    `${name}: travels through ${result.positions} positions (≥ ${minPositions} at ${result.frameMs}ms a frame)`,
   );
   check(
     mode,
