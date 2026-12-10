@@ -1,20 +1,24 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { chromium } from 'playwright-core';
+import { chromium, webkit } from 'playwright-core';
 import { createServer } from 'vite';
 
 // Records the segmented controls' sliding highlight every animation frame while switching,
 // interrupting, resizing, swapping fonts and blocking the main thread, and checks that it
-// moves continuously and lands on the selected item. A screencast measures what the
-// compositor painted while the main thread was busy, which frame sampling cannot see.
+// travels to the selected item without snapping. WebKit runs first because the desktop app
+// renders in WKWebView, then Chrome. A screencast measures what was painted while the main
+// thread was busy, which frame sampling cannot see.
+//   UI_MOTION_ENGINES=webkit,chrome (default) picks the engines; WebKit needs
+//   `node scripts/run-bin.mjs playwright-core install webkit` once.
 const output = 'output/playwright/segmented-motion';
 mkdirSync(output, { recursive: true });
 const gallery = path.resolve('packages/ui/gallery');
 const entry = path.join(gallery, '__segmented-motion.js');
+const engines = (process.env.UI_MOTION_ENGINES ?? 'webkit,chrome').split(',');
 
 const fixture = `
-import { createElement as h, StrictMode, useEffect, useState } from 'react';
+import { createElement as h, Fragment, lazy, StrictMode, Suspense, useEffect, useLayoutEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { applyThemeTokens, DEFAULT_THEME } from '@jackalope/brand/theme';
 import '@jackalope/brand/fonts.css';
@@ -31,6 +35,7 @@ css.textContent = \`
   .flex > .ui-segmented { width: 100%; }
   .late-font .ui-segment { font-family: Georgia, serif; letter-spacing: 0.06em; }
   .probe { --color-surface-elevated: rgb(255 0 128); }
+  .page { display: grid; grid-template-columns: repeat(4, max-content); gap: 2px 12px; max-height: 120px; overflow: hidden; font-size: 12px; }
 \`;
 document.head.append(css);
 
@@ -50,26 +55,45 @@ function busy(ms) {
   while (performance.now() < end) {}
 }
 
-// Stands in for a workspace page that mounts after the subnavigation changes: a lazy page
-// often renders a little after the click, while the highlight is still travelling.
-function Page({ view }) {
+// A workspace page as the desktop shell renders one: lazy, loaded on first visit, with a
+// heavy first frame (window.motion.firstFrame ms of layout work in the frame after it
+// mounts) and optional busy work while the highlight travels (window.motion.block).
+function PageBody({ view }) {
+  useLayoutEffect(() => {
+    const cost = window.motion.firstFrame;
+    if (cost) requestAnimationFrame(() => busy(cost));
+  }, []);
   useEffect(() => {
     const block = window.motion.block;
-    if (!block || view === 'bots') return;
-    const timer = setTimeout(() => busy(block.ms), block.delay);
+    if (!block) return;
+    const timer = setTimeout(() => {
+      window.motion.blocked = { start: performance.now() };
+      busy(block.ms);
+      window.motion.blocked.end = performance.now();
+    }, block.delay);
     return () => clearTimeout(timer);
-  }, [view]);
-  return h('p', null, 'Showing ' + view);
+  }, []);
+  return h('div', { className: 'page' }, Array.from({ length: 400 }, (_, i) => h('span', { key: i }, view + ' row ' + i)));
 }
+const pages = Object.fromEntries(
+  navItems.map((item) => [
+    item.id,
+    lazy(() => new Promise((resolve) => setTimeout(() => resolve({ default: PageBody }), 30))),
+  ]),
+);
 
 function App() {
   const [view, setView] = useState('bots');
   const [filter, setFilter] = useState('all');
   const [late, setLate] = useState(false);
   window.motion.mountLate = () => setLate(true);
+  const Page = pages[view];
   return h('main', { className: 'fixture' },
+    // As in the desktop shell: the subnavigation sits beside a page boundary keyed by the
+    // open view, so switching views remounts the page under a Suspense fallback but keeps
+    // the subnavigation (and its highlight) mounted.
     h('div', { id: 'nav' }, h(SegmentedNav, { label: 'Bots views', items: navItems, value: view, onChange: setView })),
-    h(Page, { view }),
+    h(Fragment, { key: view }, h(Suspense, { fallback: h('p', null, 'Opening…') }, h(Page, { view }))),
     h('div', { id: 'flex', className: 'flex', style: { width: '301.5px' } },
       h(SegmentedControl, { label: 'Status filter', items: filterItems, value: filter, onChange: setFilter })),
     h('div', { id: 'tabs' },
@@ -114,12 +138,14 @@ function active(id) {
   return { l: rect.left, r: rect.right, t: rect.top, b: rect.bottom };
 }
 function sample(id, time) {
-  return { time, ...(visual(id) ?? { l: null, r: null, t: null, b: null }), active: active(id) };
+  return { time, ...(visual(id) ?? { l: null, r: null, t: null, b: null }), active: active(id), track: track(id) === window.motion.node };
 }
 
-// Runs the steps against the frame clock and samples every frame before applying that
-// frame's steps, so each sample shows what the previous frame left on screen.
+// Runs the steps against the frame clock and samples every frame. Each sample is read just
+// after its frame, so it shows what that frame painted, including a slide the frame started;
+// then the steps that are due run in the same task, as a click or key press would.
 function run(id, steps, duration) {
+  window.motion.node = track(id);
   return new Promise((resolve) => {
     const samples = [];
     const pending = [...steps].sort((a, b) => a.at - b.at);
@@ -127,10 +153,17 @@ function run(id, steps, duration) {
     function frame(now) {
       if (start === null) start = now;
       const elapsed = now - start;
-      samples.push(sample(id, elapsed));
-      while (pending.length && pending[0].at <= elapsed) pending.shift().run();
-      if (elapsed < duration) requestAnimationFrame(frame);
-      else resolve(samples);
+      const done = elapsed >= duration;
+      if (!done) requestAnimationFrame(frame);
+      setTimeout(() => {
+        samples.push(sample(id, elapsed));
+        while (pending.length && pending[0].at <= elapsed) {
+          const step = pending.shift();
+          step.ranAt = performance.now() - start;
+          step.run();
+        }
+        if (done) resolve({ samples, steps: steps.map((step) => step.ranAt ?? null) });
+      });
     }
     requestAnimationFrame(frame);
   });
@@ -138,16 +171,19 @@ function run(id, steps, duration) {
 
 window.motion = {
   block: null,
+  firstFrame: 0,
   run,
   select: (id, index) => () => items(id)[index].click(),
   resize: (id, width) => () => { document.getElementById(id).style.width = width + 'px'; },
   font: (on) => () => document.body.classList.toggle('late-font', on),
   visual,
   active,
+  animations(id) {
+    return track(id).querySelector(':scope > .ui-segmented-indicator').getAnimations({ subtree: true });
+  },
   animated(id) {
-    const indicator = track(id).querySelector(':scope > .ui-segmented-indicator');
     const names = new Set();
-    for (const animation of indicator.getAnimations({ subtree: true })) {
+    for (const animation of window.motion.animations(id)) {
       if (animation.transitionProperty) names.add(animation.transitionProperty);
       for (const frame of animation.effect?.getKeyframes?.() ?? [])
         for (const key of Object.keys(frame))
@@ -192,82 +228,155 @@ const failures = [];
 function check(mode, condition, message) {
   if (!condition) failures.push(`${mode}: ${message}`);
 }
-
-// Per-frame movement of each edge and of the height, the largest and final gap between the
-// highlight and the selected item, and how many frames moved at all.
-function analyse(samples, { from = 0, to = Infinity } = {}) {
-  const frames = samples.filter((s) => s.time >= from && s.time <= to && s.l !== null);
-  let step = 0;
-  let heightStep = 0;
-  let frameGap = 0;
-  for (let i = 1; i < frames.length; i++) {
-    const a = frames[i - 1];
-    const b = frames[i];
-    step = Math.max(step, Math.abs(b.l - a.l), Math.abs(b.r - a.r));
-    heightStep = Math.max(heightStep, Math.abs(b.b - b.t - (a.b - a.t)));
-    frameGap = Math.max(frameGap, b.time - a.time);
-  }
-  const last = frames.at(-1);
-  const error = (s) => Math.max(Math.abs(s.l - s.active.l), Math.abs(s.r - s.active.r));
-  return {
-    frames: frames.length,
-    maxEdgeStep: round(step),
-    maxHeightStep: round(heightStep),
-    longestFrameMs: round(frameGap),
-    finalError: last?.active ? round(error(last)) : null,
-    maxError: round(Math.max(0, ...frames.filter((s) => s.active).map(error))),
-    moving: frames.filter((s, i) => i > 0 && Math.abs(s.l - frames[i - 1].l) > 0.05).length,
-  };
-}
 function round(value) {
   return Math.round(value * 100) / 100;
 }
 
-// Steps between consecutive frames around an interruption: a continuous highlight changes
-// course without moving further in one frame than it did in the frames just before.
-function interruption(samples, at) {
-  const index = samples.findIndex((s) => s.time >= at);
-  const before = samples.slice(Math.max(1, index - 4), index + 1);
-  const after = samples.slice(index + 1, index + 3);
-  const steps = (list, offset) =>
-    list.map((s, i) => {
-      const prev = samples[offset + i - 1];
-      return Math.max(Math.abs(s.l - prev.l), Math.abs(s.r - prev.r));
-    });
-  const height = (list, offset) =>
-    list.map((s, i) => {
-      const prev = samples[offset + i - 1];
-      return Math.abs(s.b - s.t - (prev.b - prev.t));
-    });
+// One switch from the frames sampled around it: how long it took to settle after the click,
+// how many distinct positions it passed through, whether either edge ever moved backwards or
+// past its destination, the largest step between frames, and the first visible step as a
+// share of the whole distance (a snap is one step of nearly all of it).
+function travel(samples, clickAt) {
+  const frames = samples.filter((s) => s.l !== null);
+  const before = frames.filter((s) => s.time <= clickAt).at(-1) ?? frames[0];
+  const after = frames.filter((s) => s.time > clickAt);
+  const last = frames.at(-1);
+  const edges = ['l', 'r'].map((key) => {
+    const from = before[key];
+    const to = last[key];
+    const dir = Math.sign(to - from);
+    let backwards = 0;
+    let overshoot = 0;
+    let previous = from;
+    for (const s of after) {
+      if (Math.abs(to - from) > 0.5) backwards = Math.max(backwards, -dir * (s[key] - previous));
+      overshoot = Math.max(overshoot, dir * (s[key] - to));
+      previous = s[key];
+    }
+    return { key, distance: Math.abs(to - from), backwards, overshoot };
+  });
+  const main = edges[0].distance >= edges[1].distance ? edges[0] : edges[1];
+  const between = after.filter(
+    (s) =>
+      Math.abs(s[main.key] - before[main.key]) > 0.5 &&
+      Math.abs(s[main.key] - last[main.key]) > 0.5,
+  );
+  const off = (s) => Math.max(Math.abs(s.l - last.l), Math.abs(s.r - last.r));
+  const unsettled = after.filter((s) => off(s) > 0.5).at(-1);
+  const settledFrame = unsettled ? after[after.indexOf(unsettled) + 1] : after[0];
+  let step = 0;
+  let heightStep = 0;
+  let longestFrame = 0;
+  for (let i = 1; i < after.length; i++) {
+    step = Math.max(
+      step,
+      Math.abs(after[i].l - after[i - 1].l),
+      Math.abs(after[i].r - after[i - 1].r),
+    );
+    heightStep = Math.max(
+      heightStep,
+      Math.abs(after[i].b - after[i].t - (after[i - 1].b - after[i - 1].t)),
+    );
+    longestFrame = Math.max(longestFrame, after[i].time - after[i - 1].time);
+  }
+  const intervals = after.slice(1).map((s, i) => s.time - after[i].time);
+  intervals.sort((a, b) => a - b);
+  const firstMove = after.find((s) => Math.abs(s[main.key] - before[main.key]) > 0.05);
+  const error = (s) => Math.max(Math.abs(s.l - s.active.l), Math.abs(s.r - s.active.r));
   return {
-    stepBefore: round(Math.max(...steps(before, Math.max(1, index - 4)))),
-    stepAfter: round(Math.max(...steps(after, index + 1))),
-    heightStepBefore: round(Math.max(...height(before, Math.max(1, index - 4)))),
-    heightStepAfter: round(Math.max(...height(after, index + 1))),
+    distance: round(main.distance),
+    settledMs: settledFrame ? round(settledFrame.time - clickAt) : null,
+    firstMoveMs: firstMove ? round(firstMove.time - clickAt) : null,
+    firstStep: firstMove
+      ? round(Math.abs(firstMove[main.key] - before[main.key]) / main.distance)
+      : null,
+    positions: new Set(between.map((s) => round(s[main.key]))).size,
+    backwards: round(Math.max(...edges.map((e) => e.backwards))),
+    overshoot: round(Math.max(...edges.map((e) => e.overshoot))),
+    maxStep: round(step),
+    maxHeightStep: round(heightStep),
+    longestFrameMs: round(longestFrame),
+    frameMs: round(intervals[Math.floor(intervals.length / 2)] ?? 0),
+    finalError: last.active ? round(error(last)) : null,
+    sameTrack: frames.every((s) => s.track),
   };
 }
 
-async function suite(page, mode, result) {
-  const open = async (query = '') => {
-    await page.goto(url + query);
-    await page.waitForFunction(() => window.motion?.visual('nav'));
-    await page.evaluate(() => document.fonts.ready);
-    await page.waitForTimeout(300);
+// Largest error between the highlight and the selected item over a stretch of frames.
+function alignment(samples, from = 0) {
+  const frames = samples.filter((s) => s.time >= from && s.l !== null && s.active);
+  return {
+    maxError: round(
+      Math.max(
+        0,
+        ...frames.map((s) => Math.max(Math.abs(s.l - s.active.l), Math.abs(s.r - s.active.r))),
+      ),
+    ),
+    moving: frames.filter((s, i) => i > 0 && Math.abs(s.l - frames[i - 1].l) > 0.05).length,
   };
-  await open(mode === 'plain' ? '?plain' : '');
+}
+
+// Eight positions at 60 frames a second. Chrome drops to 30 on a low battery, which halves
+// the frames a slide of the same length can show.
+function smooth(mode, name, result) {
+  const minPositions = Math.round(8 * Math.min(1, 1000 / 60 / Math.max(result.frameMs, 1)));
+  check(mode, result.sameTrack, `${name}: the control stays mounted`);
+  check(
+    mode,
+    result.positions >= minPositions,
+    `${name}: travels through ${result.positions} positions (≥ ${minPositions} at ${result.frameMs}ms a frame)`,
+  );
+  check(
+    mode,
+    result.firstStep !== null && result.firstStep <= 0.35,
+    `${name}: first frame moves ${round((result.firstStep ?? 1) * 100)}% of the way (≤ 35%)`,
+  );
+  check(mode, result.backwards <= 0.5, `${name}: never moves backwards (${result.backwards}px)`);
+  check(mode, result.overshoot <= 2, `${name}: overshoots ${result.overshoot}px (≤ 2)`);
+  check(
+    mode,
+    result.maxHeightStep <= 0.5,
+    `${name}: keeps its height (${result.maxHeightStep}px per frame)`,
+  );
+  check(
+    mode,
+    result.finalError !== null && result.finalError <= 0.25,
+    `${name}: lands on the item (${result.finalError}px)`,
+  );
+}
+
+async function suite(browser, page, mode, result) {
+  await page.goto(url + (mode.includes('plain') ? '?plain' : ''));
+  await page.waitForFunction(() => window.motion?.visual('nav'));
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(300);
+  const switchTo = (id, index, duration = 700, extra = {}) =>
+    page.evaluate(
+      async ({ id, index, duration, extra }) => {
+        Object.assign(window.motion, extra);
+        const run = await window.motion.run(
+          id,
+          [{ at: 40, run: window.motion.select(id, index) }],
+          duration,
+        );
+        Object.assign(window.motion, { firstFrame: 0, block: null });
+        return run;
+      },
+      { id, index, duration, extra },
+    );
+  const settle = () => page.waitForTimeout(500);
 
   // First paint: the highlight is under the selected item from the first frame, including a
   // control that mounts later.
-  const mount = await page.evaluate(async () => {
+  const mount = await page.evaluate(() => {
     const run = window.motion.run('late', [], 400);
     window.motion.mountLate();
     return run;
   });
-  result.mount = analyse(mount);
-  result.mount.firstFrame = mount.find((s) => s.active);
+  result.mount = alignment(mount.samples);
   check(
     mode,
-    result.mount.firstFrame?.l !== null && result.mount.firstFrame?.l !== undefined,
+    (mount.samples.find((s) => s.active)?.l ?? null) !== null,
     'late control shows its highlight on its first frame',
   );
   check(
@@ -277,33 +386,38 @@ async function suite(page, mode, result) {
   );
   check(mode, result.mount.moving === 0, 'late control does not slide in');
 
-  // One switch across a long distance.
-  const single = await page.evaluate(() =>
-    window.motion.run('nav', [{ at: 50, run: window.motion.select('nav', 2) }], 900),
-  );
-  result.single = analyse(single);
-  result.single.animated = await page.evaluate(async () => {
-    const run = window.motion.run('nav', [{ at: 0, run: window.motion.select('nav', 0) }], 60);
-    await run;
+  // Ordinary switches between the views of a page, which reopen a lazy page each time.
+  // The first visit to each page also loads it.
+  result.switches = {};
+  for (const [name, index] of [
+    ['bots → schedules', 1],
+    ['schedules → bots', 0],
+    ['bots → history', 2],
+    ['history → schedules', 1],
+    ['schedules → bots (cached)', 0],
+  ]) {
+    const run = await switchTo('nav', index);
+    const outcome = travel(run.samples, run.steps[0]);
+    result.switches[name] = outcome;
+    smooth(mode, name, outcome);
+    check(
+      mode,
+      outcome.settledMs >= 180 && outcome.settledMs <= 320,
+      `${name}: settles ${outcome.settledMs}ms after the click (180–320)`,
+    );
+    await settle();
+  }
+  result.animated = await page.evaluate(async () => {
+    window.motion.select('nav', 2)();
+    for (let i = 0; i < 4; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
     return window.motion.animated('nav');
   });
-  await page.waitForTimeout(900);
-  check(mode, result.single.moving >= 8, `switch animates (${result.single.moving} moving frames)`);
   check(
     mode,
-    result.single.finalError <= 0.25,
-    `switch lands on the item (${result.single.finalError}px)`,
+    result.animated.length > 0 && result.animated.every((name) => name === 'transform'),
+    `only transforms animate (${result.animated.join(', ')})`,
   );
-  check(
-    mode,
-    result.single.maxHeightStep <= 1.5,
-    `height changes gradually (${result.single.maxHeightStep}px per frame)`,
-  );
-  check(
-    mode,
-    result.single.animated.every((name) => name === 'transform'),
-    `only transforms animate (${result.single.animated.join(', ')})`,
-  );
+  await settle();
 
   // Selecting makes a label heavier; the other labels stay where they are.
   result.labelShift = await page.evaluate(async () => {
@@ -312,43 +426,81 @@ async function suite(page, mode, result) {
         (item) => item.getBoundingClientRect().left,
       );
     window.motion.select('nav', 0)();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await new Promise((resolve) => setTimeout(resolve, 400));
     const before = lefts();
     window.motion.select('nav', 1)();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await new Promise((resolve) => setTimeout(resolve, 400));
     const after = lefts();
     return Math.max(...after.map((left, index) => Math.abs(left - before[index])));
   });
-  await page.waitForTimeout(900);
+  await settle();
 
-  // Rapid switching, each change landing mid-flight.
+  // The page the click opens spends 200ms laying out its first frame. WebKit dates an
+  // animation from the frame it was created in, so a slide started in that frame used to be
+  // over before anything was painted and the highlight appeared at its destination.
+  await switchTo('nav', 0);
+  await settle();
+  const heavy = await switchTo('nav', 2, 900, { firstFrame: 200 });
+  result.heavyFirstFrame = travel(heavy.samples, heavy.steps[0]);
+  smooth(mode, 'after a 200ms first frame', result.heavyFirstFrame);
+  check(
+    mode,
+    result.heavyFirstFrame.longestFrameMs >= 180,
+    `the first frame was actually slow (${result.heavyFirstFrame.longestFrameMs}ms)`,
+  );
+  await settle();
+
+  // Rapid switching, each change landing mid-flight: the highlight turns from where it is,
+  // never jumps further in a frame than an ordinary switch across the track does, and lands.
+  await switchTo('nav', 0);
+  await settle();
+  const longest = await switchTo('nav', 2);
+  const reference = travel(longest.samples, longest.steps[0]).maxStep;
+  await switchTo('nav', 0);
+  await settle();
   const rapid = await page.evaluate(() =>
     window.motion.run(
       'nav',
       [
         { at: 30, run: window.motion.select('nav', 2) },
         { at: 130, run: window.motion.select('nav', 1) },
-        { at: 210, run: window.motion.select('nav', 0) },
+        { at: 200, run: window.motion.select('nav', 0) },
         { at: 260, run: window.motion.select('nav', 2) },
-        { at: 330, run: window.motion.select('nav', 1) },
+        { at: 340, run: window.motion.select('nav', 1) },
       ],
-      1200,
+      1000,
     ),
   );
-  result.rapid = analyse(rapid);
-  result.rapid.interruptions = [130, 210, 260, 330].map((at) => interruption(rapid, at));
+  const rapidFrames = rapid.samples.filter((s) => s.l !== null);
+  let rapidStep = 0;
+  for (let i = 1; i < rapidFrames.length; i++)
+    rapidStep = Math.max(
+      rapidStep,
+      Math.abs(rapidFrames[i].l - rapidFrames[i - 1].l),
+      Math.abs(rapidFrames[i].r - rapidFrames[i - 1].r),
+    );
+  const rapidLast = rapidFrames.at(-1);
+  result.rapid = {
+    maxStep: round(rapidStep),
+    referenceStep: reference,
+    finalError: round(
+      Math.max(
+        Math.abs(rapidLast.l - rapidLast.active.l),
+        Math.abs(rapidLast.r - rapidLast.active.r),
+      ),
+    ),
+  };
   check(
     mode,
     result.rapid.finalError <= 0.25,
     `rapid switching lands (${result.rapid.finalError}px)`,
   );
-  for (const [index, cut] of result.rapid.interruptions.entries()) {
-    check(
-      mode,
-      cut.heightStepAfter <= Math.max(1.5, cut.heightStepBefore * 1.5),
-      `interruption ${index + 1} keeps the squash continuous (${cut.heightStepBefore} → ${cut.heightStepAfter}px)`,
-    );
-  }
+  check(
+    mode,
+    result.rapid.maxStep <= reference * 1.1 + 1,
+    `rapid switching turns without jumping (${result.rapid.maxStep}px per frame, an ordinary switch ${reference}px)`,
+  );
+  await settle();
 
   // Item widths change without a selection change: resizing a shared-width track every
   // frame, then a font swap after mount. The highlight stays on the item every frame.
@@ -356,9 +508,9 @@ async function suite(page, mode, result) {
     const steps = [];
     for (let i = 0; i < 30; i++)
       steps.push({ at: 20 + i * 16, run: window.motion.resize('flex', 301.5 + i * 7.3) });
-    return window.motion.run('flex', steps, 900);
+    return window.motion.run('flex', steps, 700);
   });
-  result.resize = analyse(resize, { from: 40 });
+  result.resize = alignment(resize.samples, 40);
   check(
     mode,
     result.resize.maxError <= 0.5,
@@ -369,37 +521,34 @@ async function suite(page, mode, result) {
       'nav',
       [
         { at: 30, run: window.motion.font(true) },
-        { at: 500, run: window.motion.font(false) },
+        { at: 400, run: window.motion.font(false) },
       ],
-      900,
+      700,
     ),
   );
-  result.fonts = analyse(fonts, { from: 50 });
+  result.fonts = alignment(fonts.samples, 50);
   check(mode, result.fonts.maxError <= 0.5, `follows a font swap (${result.fonts.maxError}px)`);
 
   // Fractional item widths line up to the subpixel.
   const fraction = await page.evaluate(async () => {
     window.motion.select('flex', 1)();
-    await new Promise((resolve) => setTimeout(resolve, 900));
+    await new Promise((resolve) => setTimeout(resolve, 600));
     return { visual: window.motion.visual('flex'), active: window.motion.active('flex') };
   });
-  result.fraction = {
-    item: fraction.active,
-    error: round(
-      Math.max(
-        Math.abs(fraction.visual.l - fraction.active.l),
-        Math.abs(fraction.visual.r - fraction.active.r),
-      ),
+  result.fraction = round(
+    Math.max(
+      Math.abs(fraction.visual.l - fraction.active.l),
+      Math.abs(fraction.visual.r - fraction.active.r),
     ),
-  };
-  check(mode, result.fraction.error <= 0.1, `subpixel alignment (${result.fraction.error}px)`);
+  );
+  check(mode, result.fraction <= 0.1, `subpixel alignment (${result.fraction}px)`);
 
   // Keyboard: arrow keys move between tabs and the highlight follows the focused tab.
   await page.getByRole('tab', { name: 'Overview' }).focus();
   await page.keyboard.press('ArrowRight');
   await page.waitForTimeout(100);
   await page.keyboard.press('ArrowRight');
-  await page.waitForTimeout(800);
+  await page.waitForTimeout(600);
   const keyboard = await page.evaluate(() => ({
     focused: document.activeElement?.textContent,
     visual: window.motion.visual('tabs'),
@@ -415,131 +564,131 @@ async function suite(page, mode, result) {
   );
   await page.screenshot({ path: `${output}/${mode}-light.png` });
 
-  // Mid-flight and at rest, magnified, for checking the joins between the highlight's parts.
+  // Mid-flight, magnified, for checking the joins between the highlight's parts.
   for (const [name, at] of [
-    ['stretched', 70],
-    ['settling', 260],
+    ['early', 40],
+    ['late', 140],
   ]) {
     await page.evaluate(() => window.motion.select('nav', 0)());
-    await page.waitForTimeout(900);
-    const paused = await page.evaluate(async (time) => {
+    await settle();
+    await page.evaluate(async (time) => {
       window.motion.select('nav', 2)();
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-      const indicator = document.querySelector('#nav .ui-segmented-indicator');
-      for (const animation of indicator.getAnimations({ subtree: true })) {
+      for (let i = 0; i < 4; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+      for (const animation of window.motion.animations('nav')) {
         animation.pause();
         animation.currentTime = time;
       }
-      return window.motion.visual('nav');
     }, at);
-    result[name] = paused;
     await page
       .locator('#nav')
       .screenshot({ path: `${output}/${mode}-${name}.png`, scale: 'device' });
     await page.evaluate(() => {
-      const indicator = document.querySelector('#nav .ui-segmented-indicator');
-      for (const animation of indicator.getAnimations({ subtree: true })) animation.finish();
+      for (const animation of window.motion.animations('nav')) animation.finish();
     });
   }
 
-  // A busy main thread mid-flight: what the compositor paints, captured by screencast.
-  const cdp = await page.context().newCDPSession(page);
-  const screencast = async (block) => {
-    await page.evaluate((value) => {
-      window.motion.block = value;
-      document.getElementById('nav').classList.add('probe');
-    }, block);
-    await page.evaluate(() => window.motion.select('nav', 0)());
-    await page.waitForTimeout(900);
-    const row = await page.evaluate(() => {
-      const rest = window.motion.active('nav');
-      const trackRect = document.querySelector('#nav .ui-segmented').getBoundingClientRect();
-      return { y: rest.t + 6, x0: trackRect.left, x1: trackRect.right, width: innerWidth };
-    });
-    const frames = [];
-    cdp.on('Page.screencastFrame', (event) => {
-      frames.push({ data: event.data, timestamp: event.metadata.timestamp });
-      cdp.send('Page.screencastFrameAck', { sessionId: event.sessionId }).catch(() => {});
-    });
-    await cdp.send('Page.startScreencast', { format: 'png', everyNthFrame: 1 });
-    await page.waitForTimeout(300);
-    const clicked = await page.evaluate(() => {
-      window.motion.select('nav', 2)();
-      return Date.now() / 1000;
-    });
-    await page.waitForTimeout(1100);
-    await cdp.send('Page.stopScreencast');
-    cdp.removeAllListeners('Page.screencastFrame');
-    await page.evaluate(() => {
-      window.motion.block = null;
-      document.getElementById('nav').classList.remove('probe');
-    });
-    const decoder = await browser.newPage();
-    const extents = await decoder.evaluate(
-      async ({ frames, row }) => {
-        const result = [];
-        for (const frame of frames) {
-          const image = new Image();
-          image.src = `data:image/png;base64,${frame.data}`;
-          await image.decode();
-          const canvas = new OffscreenCanvas(image.width, image.height);
-          const context = canvas.getContext('2d');
-          context.drawImage(image, 0, 0);
-          const scale = image.width / row.width;
-          const pixels = context.getImageData(0, Math.round(row.y * scale), image.width, 1).data;
-          let left = null;
-          let right = null;
-          for (let x = Math.floor(row.x0 * scale); x < Math.ceil(row.x1 * scale); x++) {
-            const [r, g, b] = pixels.slice(x * 4, x * 4 + 3);
-            if (r > 200 && g < 90 && b > 80 && b < 180) {
-              left ??= x / scale;
-              right = x / scale;
-            }
-          }
-          result.push({ timestamp: frame.timestamp, left, right });
-        }
-        return result;
-      },
-      { frames, row },
-    );
-    await decoder.close();
-    const seen = extents.filter((f) => f.left !== null);
-    const moving = seen.filter((f) => f.timestamp >= clicked - 0.05);
-    let step = 0;
-    for (let i = 1; i < moving.length; i++) {
-      step = Math.max(
-        step,
-        Math.abs(moving[i].left - moving[i - 1].left),
-        Math.abs(moving[i].right - moving[i - 1].right),
-      );
+  // A busy main thread mid-flight: what was painted, read from a screencast. The page blocks
+  // for 200ms shortly after the slide starts; a slide run by the compositor keeps moving.
+  await page.evaluate(() => document.getElementById('nav').classList.add('probe'));
+  await page.evaluate(() => window.motion.select('nav', 0)());
+  await settle();
+  const row = await page.evaluate(() => {
+    const rest = window.motion.active('nav');
+    const box = document.querySelector('#nav .ui-segmented').getBoundingClientRect();
+    return { y: rest.t + 6, x0: box.left, x1: box.right, width: innerWidth };
+  });
+  const viewport = page.viewportSize();
+  const frames = [];
+  await page.screencast.start({
+    size: viewport,
+    quality: 90,
+    onFrame: (frame) =>
+      frames.push({ data: frame.data.toString('base64'), timestamp: frame.timestamp }),
+  });
+  await page.waitForTimeout(300);
+  const busy = await page.evaluate(async () => {
+    window.motion.block = { delay: 70, ms: 200 };
+    window.motion.blocked = null;
+    window.motion.select('nav', 2)();
+    let started = null;
+    for (let i = 0; i < 10 && started === null; i++) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      started = window.motion.animations('nav')[0]?.startTime ?? null;
     }
-    // The window in which the page was (or, idle, would have been) blocking the main thread.
-    const from = clicked + 0.06;
-    const to = clicked + 0.24;
-    const during = seen.filter((f) => f.timestamp >= from && f.timestamp <= to);
-    return {
-      captured: extents.length,
-      frames: moving.length,
-      distinctPositions: new Set(moving.map((f) => `${f.left}:${f.right}`)).size,
-      maxEdgeStep: step,
-      framesWhileBusy: during.length,
-      positionsWhileBusy: new Set(during.map((f) => `${f.left}:${f.right}`)).size,
-    };
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    window.motion.block = null;
+    return { started, blocked: window.motion.blocked, origin: performance.timeOrigin };
+  });
+  await page.waitForTimeout(200);
+  await page.screencast.stop();
+  await page.evaluate(() => document.getElementById('nav').classList.remove('probe'));
+  const decoder = await browser.newPage();
+  const extents = await decoder.evaluate(
+    async ({ frames, row }) => {
+      const result = [];
+      for (const frame of frames) {
+        const image = new Image();
+        image.src = `data:image/jpeg;base64,${frame.data}`;
+        await image.decode();
+        const canvas = new OffscreenCanvas(image.width, image.height);
+        const context = canvas.getContext('2d');
+        context.drawImage(image, 0, 0);
+        const scale = image.width / row.width;
+        const pixels = context.getImageData(0, Math.round(row.y * scale), image.width, 1).data;
+        let left = null;
+        let right = null;
+        for (let x = Math.floor(row.x0 * scale); x < Math.ceil(row.x1 * scale); x++) {
+          const [r, g, b] = pixels.slice(x * 4, x * 4 + 3);
+          if (r > 190 && g < 110 && b > 60 && b < 200) {
+            left ??= x / scale;
+            right = x / scale;
+          }
+        }
+        result.push({ timestamp: frame.timestamp, left, right });
+      }
+      return result;
+    },
+    { frames, row },
+  );
+  await decoder.close();
+  // Screencast timestamps are wall-clock milliseconds, so the block maps onto them. WebKit's
+  // screencast runs at about 20 frames a second and Chrome's at 60.
+  const seen = extents.filter((f) => f.left !== null).sort((a, b) => a.timestamp - b.timestamp);
+  const blockStart = busy.blocked ? busy.origin + busy.blocked.start : 0;
+  const blockEnd = busy.blocked ? busy.origin + busy.blocked.end : 0;
+  const during = seen.filter((f) => f.timestamp >= blockStart + 17 && f.timestamp <= blockEnd);
+  let backwards = 0;
+  for (let i = 1; i < seen.length; i++)
+    backwards = Math.max(backwards, seen[i - 1].left - seen[i].left);
+  result.paintedBusy = {
+    captured: extents.length,
+    painted: seen
+      .map((f) => `${Math.round(f.timestamp - blockStart)}:${Math.round(f.left)}`)
+      .join(' '),
+    framesWhileBusy: during.length,
+    positionsWhileBusy: new Set(during.map((f) => Math.round(f.left))).size,
+    backwards: round(backwards),
+    blockStartsAfterSlideMs:
+      busy.blocked && busy.started !== null ? round(busy.blocked.start - busy.started) : null,
+    blockMs: busy.blocked ? round(busy.blocked.end - busy.blocked.start) : null,
   };
-  result.paintedIdle = await screencast(null);
-  result.paintedBusy = await screencast({ delay: 40, ms: 220 });
   check(
     mode,
-    result.paintedBusy.positionsWhileBusy >= 4,
-    `keeps moving while the main thread is busy (${result.paintedBusy.positionsWhileBusy} positions painted in 180ms)`,
+    result.paintedBusy.blockStartsAfterSlideMs !== null &&
+      result.paintedBusy.blockStartsAfterSlideMs >= 0 &&
+      result.paintedBusy.blockStartsAfterSlideMs <= 120,
+    `the main thread blocked mid-slide (${result.paintedBusy.blockStartsAfterSlideMs}ms after it started)`,
+  );
+  check(
+    mode,
+    result.paintedBusy.positionsWhileBusy >= 3 && result.paintedBusy.backwards <= 1,
+    `keeps moving while the main thread is busy (${result.paintedBusy.positionsWhileBusy} positions painted in ${result.paintedBusy.framesWhileBusy} frames during the ${result.paintedBusy.blockMs}ms block)`,
   );
 
   // Reduced motion: the highlight jumps straight to the new item.
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  const reduced = await page.evaluate(() =>
-    window.motion.run('nav', [{ at: 30, run: window.motion.select('nav', 1) }], 300),
-  );
-  result.reduced = analyse(reduced, { from: 40 });
+  const reduced = await switchTo('nav', 1, 300);
+  result.reduced = alignment(reduced.samples, reduced.steps[0] + 20);
   check(
     mode,
     result.reduced.moving <= 1,
@@ -573,35 +722,47 @@ async function suite(page, mode, result) {
       await page.screenshot({ path: `${output}/${mode}-${width}-${dark ? 'dark' : 'light'}.png` });
     }
   }
-  samples[mode] = { mount, single, rapid, resize, fonts, reduced };
+  samples[mode] = { heavy: heavy.samples, rapid: rapid.samples };
 }
 
-let browser;
 let url;
+const errors = [];
 try {
   await server.listen();
   const address = server.httpServer.address();
   assert(address && typeof address === 'object');
   url = `http://127.0.0.1:${address.port}/motion.html`;
-  browser = await chromium.launch({
-    channel: process.env.UI_BROWSER_CHANNEL || (process.platform === 'win32' ? 'msedge' : 'chrome'),
-    headless: true,
-  });
-  const errors = [];
-  for (const mode of ['strict', 'plain']) {
-    const result = {};
-    report[mode] = result;
-    const page = await browser.newPage({
-      viewport: { width: 1000, height: 640 },
-      deviceScaleFactor: mode === 'plain' ? 2 : 1,
-    });
-    page.setDefaultTimeout(20_000);
-    page.on('pageerror', (error) => errors.push(error.message));
-    page.on('console', (message) => {
-      if (message.type() === 'error') errors.push(message.text());
-    });
-    await suite(page, mode, result);
-    await page.close();
+  for (const engine of engines) {
+    const browser =
+      engine === 'webkit'
+        ? await webkit.launch({ headless: true })
+        : await chromium.launch({
+            channel:
+              process.env.UI_BROWSER_CHANNEL ||
+              (process.platform === 'win32' ? 'msedge' : 'chrome'),
+            headless: true,
+          });
+    try {
+      // StrictMode at 1x, as the desktop develops; plain React at 2x, as it ships on Retina.
+      for (const variant of ['strict', 'plain']) {
+        const mode = `${engine}-${variant}`;
+        const result = {};
+        report[mode] = result;
+        const page = await browser.newPage({
+          viewport: { width: 1000, height: 640 },
+          deviceScaleFactor: variant === 'plain' ? 2 : 1,
+        });
+        page.setDefaultTimeout(20_000);
+        page.on('pageerror', (error) => errors.push(`${mode}: ${error.message}`));
+        page.on('console', (message) => {
+          if (message.type() === 'error') errors.push(`${mode}: ${message.text()}`);
+        });
+        await suite(browser, page, mode, result);
+        await page.close();
+      }
+    } finally {
+      await browser.close();
+    }
   }
   check('page', errors.length === 0, `page errors: ${errors.join('; ')}`);
   writeFileSync(`${output}/report.json`, `${JSON.stringify(report, null, 2)}\n`);
@@ -614,6 +775,5 @@ try {
     console.log(`Segmented motion fixture passed; frames and screenshots in ${output}`);
   }
 } finally {
-  await browser?.close();
   await server.close();
 }

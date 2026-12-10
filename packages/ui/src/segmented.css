@@ -28,7 +28,7 @@
     isolation: isolate;
   }
   /* The selected fill slides between items once the track has measured them. It is drawn as
-     two rounded caps and a middle that stretches between them, so useSegmentIndicator can
+     two rounded caps and a middle that scales between them, so useSegmentIndicator can
      move it with compositor transforms alone and the corners never distort. */
   .ui-segmented-indicator {
     --segment-cap: calc(var(--radius-lg) - 3px);
@@ -38,7 +38,6 @@
     z-index: -1;
     display: none;
     width: 0;
-    transform-origin: 0 50%;
     pointer-events: none;
   }
   .ui-segmented[data-indicator] > .ui-segmented-indicator {

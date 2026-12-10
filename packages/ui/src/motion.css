@@ -10,6 +10,9 @@
     --motion-slow: 240ms;
     --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
     --ease-in: cubic-bezier(0.4, 0, 1, 1);
+    /* Something already on screen travelling to a new resting place, such as a selection:
+       it gathers speed over the first frames instead of jumping, then settles. */
+    --ease-move: cubic-bezier(0.3, 0.6, 0.2, 1);
   }
   @keyframes ui-fade-in {
     from {
