@@ -44,6 +44,9 @@ https URL; anything else fails the build) becomes the post's og:image, twitter:i
 and structured-data image, with `image_alt` (the title by default) as its alt text.
 `image_kind: artwork`, or no kind, also shows it above the post; a `title_card`
 repeats the heading, so it only serves link previews. Both kinds are 1200x630.
+A paragraph that is only a link to a YouTube video renders as a thumbnail that loads
+the youtube-nocookie player when clicked; a YouTube link inside a sentence stays a link.
+Images in the body load lazily, and the ones LopeBase hosts carry their 1536x1024 size.
 
 The landing page's terminal demo (`src/TerminalDemo.tsx`) imitates the `jackalope`
 terminal UI with scripted replies. It copies the terminal's layout, glyphs, copy and
