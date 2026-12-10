@@ -269,7 +269,7 @@ Use motion to explain changes, acknowledge input or express the mascot's
 personality. Avoid competing animation, ambient pulses and unnecessary delays.
 `@jackalope/ui` owns shared motion: dialogs, menus, popovers, selects and tooltips
 animate in and out, tab panels and opened pages settle into place, and segmented
-controls stretch their selection like a droplet. Reuse its `--motion-*` durations and `--ease-*` curves
+controls slide their selection to the chosen item. Reuse its `--motion-*` durations and `--ease-*` curves
 instead of adding feature keyframes, and keep reduced motion static.
 Maintain the existing setup acknowledgment and workspace-entry behavior.
 
