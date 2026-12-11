@@ -21,6 +21,7 @@ import {
   builtinAgents,
   connectionSupport,
   MCP_SIGN_IN_AGENTS,
+  unsupportedConnectionAgents,
 } from '../../lib/agent-catalog';
 import type { McpServerConfig } from '../../lib/mcp-client';
 import { bearerToken, withBearerToken, withoutBearerToken } from '../../lib/mcp-connection';
@@ -126,15 +127,17 @@ export function McpConnectionForm({
         throw new Error(
           `For agent sign-in, turn off on-demand tools and select from ${agentNames(MCP_SIGN_IN_AGENTS, 'and')}.`,
         );
-      if (
-        !legacy &&
-        (agents ?? builtinAgents.map((agent) => agent.id)).some((agent) =>
-          connectionSupport(agent, transport, transport !== 'sse' && discovery),
-        )
-      )
-        throw new Error(
-          'The selected agents do not all support this connection. Enable on-demand tools or choose compatible agents.',
+      const unsupported = unsupportedConnectionAgents(agents, transport, discovery);
+      if (!legacy && unsupported.length > 0) {
+        const reason = connectionSupport(
+          unsupported[0],
+          transport,
+          transport !== 'sse' && discovery,
         );
+        throw new Error(
+          `${agentNames(unsupported, 'and')} cannot use this connection. ${reason ?? 'Choose agents that support it.'}`,
+        );
+      }
       let parsed: unknown;
       try {
         parsed = JSON.parse(extra || '{}');

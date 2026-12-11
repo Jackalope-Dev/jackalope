@@ -1624,7 +1624,7 @@ mod tests {
     }
 
     #[test]
-    fn discovery_is_native_only_and_rejects_unsupported_adapters() {
+    fn on_demand_connections_reach_every_adapter_without_entering_its_client_config() {
         let scope = "project:test";
         let server = parse_server_spec(
             "tools",
@@ -1636,24 +1636,26 @@ mod tests {
         assert!(spec(&server, "codex").get("jackalopeDiscovery").is_none());
         let global = json!({});
         let project = json!({"mcpServers":{"tools":spec(&server,scope)}});
-        for adapter in [
-            "codex",
-            "claude",
-            "grok",
-            "antigravity",
-            "gemini",
-            "opencode",
-        ] {
-            let (direct, optimized) =
-                delivery_from_configs(scope, &global, &project, Some(&["tools".into()]), adapter)
-                    .unwrap();
-            assert!(direct.is_empty());
-            assert_eq!(optimized.len(), 1);
+        let agents = crate::commands::agents::all();
+        assert!(agents.iter().any(|agent| agent.id == "acp"));
+        for agent in agents {
             assert!(
-                delivery_from_configs(scope, &global, &project, Some(&[]), adapter)
+                agent.capabilities.discovery,
+                "{} must accept on-demand tools so a connection for every agent can be saved",
+                agent.id
+            );
+            let (direct, optimized) =
+                delivery_from_configs(scope, &global, &project, Some(&["tools".into()]), &agent.id)
+                    .unwrap();
+            assert!(direct.is_empty(), "{}", agent.id);
+            assert_eq!(optimized.len(), 1, "{}", agent.id);
+            assert!(
+                delivery_from_configs(scope, &global, &project, Some(&[]), &agent.id)
                     .unwrap()
                     .1
-                    .is_empty()
+                    .is_empty(),
+                "{}",
+                agent.id
             );
         }
     }

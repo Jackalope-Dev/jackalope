@@ -1036,14 +1036,14 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'Choose tools for a task, check agent compatibility, and inspect browser results with useful evidence.',
     readingTime: '3 min read',
-    updated: '2026-11-20',
+    updated: '2026-12-11',
     sections: [
       {
         id: 'central-broker',
         question: 'How are project MCP tools delivered?',
         paragraphs: [
           'Configure connections in Agents → Tools and select the project tools for a task. Codex supports direct stdio and HTTP connections; Claude Code also supports SSE.',
-          'Supported task adapters offer on-demand discovery for stdio and HTTP connections. Grok, Antigravity, and Gemini CLI use an HTTP bridge and need permission for an HTTP client. Direct delivery supports Codex, Claude Code, OpenCode, and Kimi Code; CLI-global tools still use the agent’s own configuration.',
+          'Every task adapter, including a custom ACP agent, offers on-demand discovery for stdio and HTTP connections. Grok, Antigravity, and Gemini CLI use an HTTP bridge and need permission for an HTTP client. Direct delivery supports Codex, Claude Code, OpenCode, Kimi Code, and a custom ACP agent for stdio and HTTP; CLI-global tools still use the agent’s own configuration.',
         ],
       },
       {

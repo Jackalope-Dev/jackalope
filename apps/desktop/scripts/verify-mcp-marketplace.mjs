@@ -74,7 +74,7 @@ try {
     `${process.env.JACKALOPE_PREVIEW_URL ?? 'http://127.0.0.1:5197'}/scratch/mcp-marketplace/fixture.html`,
   );
   await page.getByRole('button', { name: 'Add tools', exact: true }).click();
-  await page.getByRole('heading', { name: 'MCP marketplace', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Tool marketplace', exact: true }).waitFor();
   const curatedCount = await page.evaluate(() => window.curatedCount());
   assert.ok(curatedCount > 0);
   assert.equal(await page.locator('.mcp-market-card').count(), curatedCount);
@@ -129,7 +129,10 @@ try {
     .getByRole('article', { name: 'Linear', exact: true })
     .getByRole('button', { name: 'Configure', exact: true })
     .click();
-  assert.equal(await page.getByLabel('Authentication').inputValue(), 'oauth');
+  assert.match(
+    await page.getByLabel('Authentication').innerText(),
+    /Sign in through Codex or Claude/,
+  );
   assert.equal(await page.getByRole('switch', { name: 'On-demand tools' }).isChecked(), false);
   assert.equal(await page.getByRole('switch', { name: 'On-demand tools' }).isDisabled(), true);
   await page.getByRole('button', { name: 'Save connection', exact: true }).click();
@@ -148,7 +151,7 @@ try {
   );
   await page.screenshot({ path: 'output/playwright/mcp-agent-sign-in.png' });
   await page.getByRole('button', { name: 'Done', exact: true }).click();
-  await page.getByRole('heading', { name: 'MCP connections', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Tools', exact: true }).waitFor();
   await page.evaluate(() => {
     window.pagesFixture.calls = [];
   });
@@ -164,7 +167,8 @@ try {
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Name', { exact: true }).fill('Sample tools');
   await dialog.getByLabel('Endpoint URL').fill('https://example.com/mcp');
-  await dialog.getByLabel('Authentication').selectOption('token');
+  await dialog.getByLabel('Authentication').click();
+  await page.getByRole('option', { name: 'Bearer token or API key', exact: true }).click();
   await dialog.getByLabel('Bearer token', { exact: true }).fill('fixture-token');
   await dialog.getByRole('button', { name: 'All projects', exact: true }).click();
   await dialog.locator('summary').click();
@@ -202,6 +206,8 @@ try {
     headers: { 'X-Tenant': 'sample', Authorization: 'Bearer fixture-token' },
     enabled_tools: ['read_item'],
   });
+  assert.equal(await page.evaluate(() => window.pagesFixture.mcpSaved.discovery), true);
+  assert.equal(await page.evaluate(() => window.pagesFixture.mcpSaved.agents), null);
   await dialog.getByRole('button', { name: 'Done', exact: true }).click();
   await page
     .getByRole('button', { name: /Connections/ })
@@ -221,14 +227,11 @@ try {
   await dialog.getByText(/already exists here/).waitFor();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Add tools', exact: true }).click();
-  await page.evaluate(async () => {
-    const { useSettingsStore } = await window.storeModule('settingsStore');
-    useSettingsStore.getState().setUseMcpMarketplace(false);
-  });
-  await page.getByText('MCP Marketplace is currently disabled', { exact: true }).waitFor();
+  const marketplaceSwitch = page.getByRole('switch', { name: 'Use MCP marketplace' });
+  await marketplaceSwitch.click();
   assert.equal(await page.locator('.mcp-market-card').count(), 0);
   const before = directoryRequests.length;
-  await page.getByRole('button', { name: 'Enable Marketplace', exact: true }).click();
+  await marketplaceSwitch.click();
   assert.equal(await page.locator('.mcp-market-card').count(), curatedCount);
   assert.equal(directoryRequests.length, before);
   assert.deepEqual(errors, []);

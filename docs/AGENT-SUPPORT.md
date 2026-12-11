@@ -296,7 +296,8 @@ CLI (`copilot --acp`, 1.0.93 or newer), Goose (`goose acp`), Qwen Code (`qwen --
 looks for those commands on PATH and in the usual install folders without running them, and
 a preset found there fills in its path. A preset is only a starting point for the form. It
 runs as a generic ACP agent, with the same permission, question and session handling, and
-has not been accepted with each CLI.
+has not been accepted with each CLI. On-demand project connections reach it through the
+Jackalope MCP endpoint. Direct connections are stdio and HTTP; legacy SSE is not.
 
 When the session reports a `model` config option and the agent refuses
 `session/set_model`, as Oh My Pi does, a chosen model is set once more through

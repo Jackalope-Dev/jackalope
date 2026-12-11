@@ -323,7 +323,7 @@
     "mcpSignIn": false,
     "bridge": "mcp",
     "direct": ["stdio", "http"],
-    "discovery": false,
+    "discovery": true,
     "accounts": false,
     "capacity": false,
     "tasksInDevelopment": false,
