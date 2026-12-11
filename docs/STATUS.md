@@ -24,8 +24,8 @@ separate acceptance; smaller responses do not establish general cost or speed ga
   lists projects as a tree of their work, needs-you first, then running and recent;
   a project row opens that project's work and its menu opens project pages, including
   Appearance. Favorites sit above the tree as tiles sized by how many there are; pinned
-  work stays at the top of its project and folders group a project's work, all saved
-  locally. A project with no work leads with a launchpad of starting points and project
+  work stays at the top of its project, folders group a project's work and project
+  folders group projects under the Projects heading, all saved locally. A project with no work leads with a launchpad of starting points and project
   pages; a project with work shows it below the work list, where it can be hidden per
   project and brought back from the list's menu.
   The sidebar and the Work project switcher offer General, a place without a project for

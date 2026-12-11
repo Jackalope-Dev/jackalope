@@ -15,7 +15,11 @@ interface SidebarState {
   folders: Record<string, SidebarFolder[]>;
   /** The folder a work item was moved into; absent work sits in the project's list. */
   placement: Record<string, string>;
-  /** Folders folded in the sidebar; absent folders are open. */
+  /** Folders that group projects under the Projects heading, in creation order. */
+  projectFolders: SidebarFolder[];
+  /** The project folder each project was moved into; absent projects sit in the main list. */
+  projectPlacement: Record<string, string>;
+  /** Folders folded in the sidebar, work and project folders alike; absent folders are open. */
   collapsedFolders: Record<string, boolean>;
   /** The folder whose name is being edited in place; not saved. */
   renaming: string | null;
@@ -29,6 +33,12 @@ interface SidebarState {
   /** Moves work into a folder, or out of any folder with `null`. */
   place: (workId: string, folderId: string | null) => void;
   toggleFolder: (folderId: string) => void;
+  addProjectFolder: (name: string) => string;
+  renameProjectFolder: (folderId: string, name: string) => void;
+  /** Removes the folder; its projects go back to the main list. */
+  removeProjectFolder: (folderId: string) => void;
+  /** Moves a project into a folder, or out of any folder with `null`. */
+  placeProject: (projectId: string, folderId: string | null) => void;
 }
 
 const toggled = (list: string[], id: string) =>
@@ -41,6 +51,8 @@ export const useSidebarStore = create<SidebarState>()(
       pinnedWork: [],
       folders: {},
       placement: {},
+      projectFolders: [],
+      projectPlacement: {},
       collapsedFolders: {},
       renaming: null,
       setRenaming: (renaming) => set({ renaming }),
@@ -96,14 +108,53 @@ export const useSidebarStore = create<SidebarState>()(
           else collapsedFolders[folderId] = true;
           return { collapsedFolders };
         }),
+      addProjectFolder: (name) => {
+        const id = `folder-${crypto.randomUUID()}`;
+        set((state) => ({ projectFolders: [...state.projectFolders, { id, name }] }));
+        return id;
+      },
+      renameProjectFolder: (folderId, name) =>
+        set((state) => ({
+          projectFolders: state.projectFolders.map((folder) =>
+            folder.id === folderId ? { ...folder, name } : folder,
+          ),
+        })),
+      removeProjectFolder: (folderId) =>
+        set((state) => {
+          const { [folderId]: _, ...collapsedFolders } = state.collapsedFolders;
+          return {
+            projectFolders: state.projectFolders.filter((folder) => folder.id !== folderId),
+            projectPlacement: Object.fromEntries(
+              Object.entries(state.projectPlacement).filter(([, folder]) => folder !== folderId),
+            ),
+            collapsedFolders,
+          };
+        }),
+      placeProject: (projectId, folderId) =>
+        set((state) => {
+          const projectPlacement = { ...state.projectPlacement };
+          if (folderId) projectPlacement[projectId] = folderId;
+          else delete projectPlacement[projectId];
+          return { projectPlacement };
+        }),
     }),
     {
       name: 'jackalope-sidebar',
-      partialize: ({ favorites, pinnedWork, folders, placement, collapsedFolders }) => ({
+      partialize: ({
         favorites,
         pinnedWork,
         folders,
         placement,
+        projectFolders,
+        projectPlacement,
+        collapsedFolders,
+      }) => ({
+        favorites,
+        pinnedWork,
+        folders,
+        placement,
+        projectFolders,
+        projectPlacement,
         collapsedFolders,
       }),
     },

@@ -1,5 +1,16 @@
 [
   {
+    "id": "project-folders-and-a-simpler-project-setup",
+    "date": "2026-12-11",
+    "title": "Project folders and a simpler project setup.",
+    "description": "Group projects into folders in the sidebar, and add several projects at once with one default agent.",
+    "items": [
+      "Create a project folder from the Projects heading, or move a project into one from its menu. Folders fold, keep their place and can be removed without touching their projects.",
+      "Adding several repositories in setup now asks for one default agent for all of them, with accounts chosen under that agent; each project can change it later in Project settings.",
+      "Setup's repository list keeps its actions on one row, and the scan no longer announces each repository it reads."
+    ]
+  },
+  {
     "id": "agents-tell-you-when-something-is-broken",
     "date": "2026-12-09",
     "title": "Agents tell you when something is broken.",

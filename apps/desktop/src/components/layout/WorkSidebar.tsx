@@ -145,6 +145,29 @@ function newFolder(projectId: string, workId?: string) {
   store.setRenaming(id);
 }
 
+/** A new project folder, opened for naming; `projectId` moves that project into it. */
+function newProjectFolder(projectId?: string) {
+  const store = useSidebarStore.getState();
+  const id = store.addProjectFolder('New folder');
+  if (projectId) store.placeProject(projectId, id);
+  store.setRenaming(id);
+}
+
+/** Projects in sidebar order: each project folder's projects in folder order, then the rest. */
+function sidebarProjectOrder(
+  projects: Project[],
+  folders: SidebarFolder[],
+  placement: Record<string, string>,
+) {
+  const known = new Set(folders.map((folder) => folder.id));
+  return [
+    ...folders.flatMap((folder) =>
+      projects.filter((project) => placement[project.id] === folder.id),
+    ),
+    ...projects.filter((project) => !known.has(placement[project.id] ?? '')),
+  ];
+}
+
 /** A closing menu returns focus to its trigger, which would end a rename it just started. */
 function keepRenameFocus(event: Event) {
   if (useSidebarStore.getState().renaming) event.preventDefault();
@@ -179,7 +202,15 @@ function ProjectMenuItems({
   onSetIcon: (project: Project) => void;
 }) {
   const editor = useSettingsStore((state) => state.preferredEditor);
-  const favorite = useSidebarStore((state) => state.favorites.includes(`project:${project.id}`));
+  const { favorite, projectFolders, projectFolder } = useSidebarStore(
+    useShallow((state) => ({
+      favorite: state.favorites.includes(`project:${project.id}`),
+      projectFolders: state.projectFolders,
+      projectFolder: state.projectPlacement[project.id],
+    })),
+  );
+  // General leads the tree on its own, so it stays out of project folders.
+  const groupable = project.id !== GENERAL_PROJECT_ID;
   return (
     <>
       <M.Item className="workspace-menu-item" onSelect={() => onNewWork(project.id)}>
@@ -215,9 +246,39 @@ function ProjectMenuItems({
         )}
         {favorite ? 'Remove from favorites' : 'Add to favorites'}
       </M.Item>
+      {groupable &&
+        projectFolders
+          .filter((candidate) => candidate.id !== projectFolder)
+          .map((candidate) => (
+            <M.Item
+              key={candidate.id}
+              className="workspace-menu-item"
+              onSelect={() => useSidebarStore.getState().placeProject(project.id, candidate.id)}
+            >
+              <FolderInput size={16} aria-hidden="true" />
+              <span className="work-sidebar-menu-label">Move to {candidate.name}</span>
+            </M.Item>
+          ))}
+      {groupable &&
+        projectFolder &&
+        projectFolders.some((candidate) => candidate.id === projectFolder) && (
+          <M.Item
+            className="workspace-menu-item"
+            onSelect={() => useSidebarStore.getState().placeProject(project.id, null)}
+          >
+            <FolderMinus size={16} aria-hidden="true" />
+            Remove from folder
+          </M.Item>
+        )}
+      {groupable && (
+        <M.Item className="workspace-menu-item" onSelect={() => newProjectFolder(project.id)}>
+          <FolderPlus size={16} aria-hidden="true" />
+          Move to new folder
+        </M.Item>
+      )}
       <M.Item className="workspace-menu-item" onSelect={() => newFolder(project.id)}>
         <FolderPlus size={16} aria-hidden="true" />
-        New folder
+        New folder for its work
       </M.Item>
       <M.Item className="workspace-menu-item" onSelect={() => onSetIcon(project)}>
         <Smile size={16} aria-hidden="true" />
@@ -514,7 +575,15 @@ function WorkRow({
 }
 
 /** Edits a folder's name in place: Enter or leaving the field saves, Escape cancels. */
-function FolderName({ projectId, folder }: { projectId: string; folder: SidebarFolder }) {
+function FolderName({
+  folder,
+  onRename,
+  className = 'work-sidebar-item work-sidebar-folder-head',
+}: {
+  folder: SidebarFolder;
+  onRename: (name: string) => void;
+  className?: string;
+}) {
   const input = useRef<HTMLInputElement>(null);
   const done = useRef(false);
   useEffect(() => {
@@ -530,11 +599,11 @@ function FolderName({ projectId, folder }: { projectId: string; folder: SidebarF
     done.current = true;
     const name = input.current?.value.trim();
     const store = useSidebarStore.getState();
-    if (save && name) store.renameFolder(projectId, folder.id, name);
+    if (save && name) onRename(name);
     store.setRenaming(null);
   };
   return (
-    <span className="work-sidebar-item work-sidebar-folder-head" data-editing>
+    <span className={className} data-editing>
       <FolderOpen size={15} aria-hidden="true" className="work-sidebar-folder-icon" />
       <input
         ref={input}
@@ -601,7 +670,10 @@ function FolderGroup({
     <li className="work-sidebar-folder">
       <div className="work-sidebar-row" data-actions={1}>
         {renaming ? (
-          <FolderName projectId={projectId} folder={folder} />
+          <FolderName
+            folder={folder}
+            onRename={(name) => store().renameFolder(projectId, folder.id, name)}
+          />
         ) : (
           <>
             <RowContextMenu content={menu(ContextMenu)}>
@@ -644,6 +716,102 @@ function FolderGroup({
         </ul>
       )}
     </li>
+  );
+}
+
+/** A named group of projects under the Projects heading; removing it keeps its projects. */
+function ProjectFolderGroup({
+  folder,
+  projects,
+  byProject,
+  children,
+}: {
+  folder: SidebarFolder;
+  projects: Project[];
+  byProject: Map<string, WorkItem[]>;
+  children: ReactNode;
+}) {
+  const { open, renaming } = useSidebarStore(
+    useShallow((state) => ({
+      open: !state.collapsedFolders[folder.id],
+      renaming: state.renaming === folder.id,
+    })),
+  );
+  const store = useSidebarStore.getState;
+  const attention = projects
+    .flatMap((project) => byProject.get(project.id) ?? [])
+    .filter((item) => ['attention', 'review'].includes(item.stage)).length;
+  const listId = `project-folder-${folder.id}`;
+  const menu = (M: typeof Menu | typeof ContextMenu) => (
+    <>
+      <M.Item className="workspace-menu-item" onSelect={() => store().setRenaming(folder.id)}>
+        <Pencil size={16} aria-hidden="true" />
+        Rename
+      </M.Item>
+      <M.Item
+        className="workspace-menu-item"
+        onSelect={() => store().removeProjectFolder(folder.id)}
+      >
+        <Trash2 size={16} aria-hidden="true" />
+        Remove folder, keep its projects
+      </M.Item>
+    </>
+  );
+  return (
+    <section className="project-folder">
+      {renaming ? (
+        <div className="project-tree-head">
+          <FolderName
+            folder={folder}
+            className="project-tree-name project-folder-name"
+            onRename={(name) => store().renameProjectFolder(folder.id, name)}
+          />
+        </div>
+      ) : (
+        <RowContextMenu content={menu(ContextMenu)}>
+          <div className="project-tree-head">
+            <button
+              type="button"
+              className="project-tree-name project-folder-name"
+              aria-expanded={open}
+              aria-controls={open && projects.length ? listId : undefined}
+              onClick={() => store().toggleFolder(folder.id)}
+              onDoubleClick={() => store().setRenaming(folder.id)}
+            >
+              <span className="project-folder-chevron" aria-hidden="true">
+                <ChevronRight size={14} className="project-tree-chevron" />
+              </span>
+              <span className="project-tree-mark project-folder-mark" aria-hidden="true">
+                {open ? <FolderOpen size={14} /> : <Folder size={14} />}
+              </span>
+              <span className="project-tree-label">{folder.name}</span>
+              {(!open || !projects.length) && (
+                <span className="project-tree-counts">
+                  <span
+                    className="project-tree-count"
+                    data-tone={attention ? 'attention' : undefined}
+                  >
+                    {projects.length}
+                    <span className="sr-only">
+                      {' '}
+                      projects{attention ? `, ${attention} need you` : ''}
+                    </span>
+                  </span>
+                </span>
+              )}
+            </button>
+            <span className="project-tree-head-actions">
+              <RowOptions label={`${folder.name} folder options`}>{menu(Menu)}</RowOptions>
+            </span>
+          </div>
+        </RowContextMenu>
+      )}
+      {open && projects.length > 0 && (
+        <div id={listId} className="project-folder-projects">
+          {children}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -809,14 +977,21 @@ export function WorkSidebar({
     }
     return grouped;
   }, [allWork]);
-  const { favorites, pinnedWork, folders, placement } = useSidebarStore(
-    useShallow((state) => ({
-      favorites: state.favorites,
-      pinnedWork: state.pinnedWork,
-      folders: state.folders,
-      placement: state.placement,
-    })),
-  );
+  const { favorites, pinnedWork, folders, placement, projectFolders, projectPlacement } =
+    useSidebarStore(
+      useShallow((state) => ({
+        favorites: state.favorites,
+        pinnedWork: state.pinnedWork,
+        folders: state.folders,
+        placement: state.placement,
+        projectFolders: state.projectFolders,
+        projectPlacement: state.projectPlacement,
+      })),
+    );
+  const listed = projects.filter((project) => project.id !== GENERAL_PROJECT_ID);
+  const grouped = new Set(projectFolders.map((folder) => folder.id));
+  const inProjectFolder = (folderId: string) =>
+    listed.filter((project) => projectPlacement[project.id] === folderId);
   const row: RowContext = {
     signals,
     openKey,
@@ -1059,18 +1234,45 @@ export function WorkSidebar({
       )}
       <div className="project-tree-heading">
         <h2>Projects</h2>
-        <Tooltip side="right" content="Add a project">
-          <button
-            type="button"
-            className="project-tree-action"
-            aria-label="Add a project"
-            onClick={onAddProject}
-          >
-            <Plus size={14} aria-hidden="true" />
-          </button>
-        </Tooltip>
+        <span className="project-tree-heading-actions">
+          <Tooltip side="right" content="New project folder">
+            <button
+              type="button"
+              className="project-tree-action"
+              aria-label="New project folder"
+              onClick={() => newProjectFolder()}
+            >
+              <FolderPlus size={14} aria-hidden="true" />
+            </button>
+          </Tooltip>
+          <Tooltip side="right" content="Add a project">
+            <button
+              type="button"
+              className="project-tree-action"
+              aria-label="Add a project"
+              onClick={onAddProject}
+            >
+              <Plus size={14} aria-hidden="true" />
+            </button>
+          </Tooltip>
+        </span>
       </div>
-      {projects.filter((project) => project.id !== GENERAL_PROJECT_ID).map(projectGroup)}
+      {projectFolders.map((folder) => {
+        const inside = inProjectFolder(folder.id);
+        return (
+          <ProjectFolderGroup
+            key={folder.id}
+            folder={folder}
+            projects={inside}
+            byProject={byProject}
+          >
+            {inside.map(projectGroup)}
+          </ProjectFolderGroup>
+        );
+      })}
+      {listed
+        .filter((project) => !grouped.has(projectPlacement[project.id] ?? ''))
+        .map(projectGroup)}
       <ProjectIconDialog project={iconFor} onOpenChange={(next) => !next && setIconFor(null)} />
     </nav>
   );
@@ -1084,12 +1286,22 @@ export function CollapsedProjects(actions: ProjectActions) {
   const activeProject = useProjectStore((state) => state.activeProjectId);
   const byProject = useProjectWork();
   const hints = useMemo(() => projectNameHints(projects), [projects]);
+  const { projectFolders, projectPlacement } = useSidebarStore(
+    useShallow((state) => ({
+      projectFolders: state.projectFolders,
+      projectPlacement: state.projectPlacement,
+    })),
+  );
   return (
     <nav className="project-rail" aria-label="Projects">
-      {/* General leads here too, as it does in the full tree. */}
+      {/* General leads here too, then projects in the full tree's order. */}
       {[
         ...projects.filter((project) => project.id === GENERAL_PROJECT_ID),
-        ...projects.filter((project) => project.id !== GENERAL_PROJECT_ID),
+        ...sidebarProjectOrder(
+          projects.filter((project) => project.id !== GENERAL_PROJECT_ID),
+          projectFolders,
+          projectPlacement,
+        ),
       ].map((project) => {
         const attention = (byProject.get(project.id) ?? []).filter((item) =>
           ['attention', 'review'].includes(item.stage),

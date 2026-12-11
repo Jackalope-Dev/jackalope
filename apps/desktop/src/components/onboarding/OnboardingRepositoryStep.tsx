@@ -5,6 +5,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { invokeNative } from '../../lib/native/transport';
 import { addDetectedProject, openProject, validateProject } from '../../lib/project-setup';
+import { useOnboardingStore } from '../../stores/onboardingStore';
 import { useProjectDiscoveryStore } from '../../stores/projectDiscoveryStore';
 import type { Project } from '../../stores/projectStore';
 import { RepositoryChoices } from '../projects/RepositoryChoices';
@@ -76,7 +77,8 @@ export function OnboardingRepositoryStep({
       const failed: string[] = [];
       for (const path of rest) {
         try {
-          await addDetectedProject(path);
+          const added = await addDetectedProject(path);
+          useOnboardingStore.getState().addCompanion(added.id);
           discovery.toggle(path, false);
         } catch (cause) {
           failed.push(`${path}: ${describeError(cause)}`);
@@ -113,6 +115,16 @@ export function OnboardingRepositoryStep({
         disabled={busy}
         onToggle={discovery.toggle}
       />
+      <Button
+        variant="ghost"
+        size="sm"
+        className="onboarding-add-folder"
+        disabled={busy}
+        onClick={() => void addFolder()}
+      >
+        <FolderPlus size={16} />
+        Add another folder…
+      </Button>
       {discovery.error && <InlineNotice tone="error">{discovery.error}</InlineNotice>}
       {pickError && <InlineNotice tone="error">{pickError}</InlineNotice>}
       {!!failures.length && (
@@ -122,11 +134,12 @@ export function OnboardingRepositoryStep({
       )}
       {errorNotice}
       <div className="onboarding-actions">
-        <Button variant="ghost" disabled={busy} onClick={() => void addFolder()}>
-          <FolderPlus size={16} />
-          Add another folder…
-        </Button>
-        <Button variant="outline" disabled={busy} onClick={discovery.dismiss}>
+        <Button
+          variant="ghost"
+          className="onboarding-actions-start"
+          disabled={busy}
+          onClick={discovery.dismiss}
+        >
           Choose a folder or create one
         </Button>
         <Button disabled={busy || !chosen.length} onClick={() => void add()}>

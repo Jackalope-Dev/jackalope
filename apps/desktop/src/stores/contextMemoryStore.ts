@@ -58,8 +58,6 @@ export const useContextMemoryStore = create<ContextMemoryState>()(
               useProjectStore.getState().updateProjectPreferences(id, defaults);
           }
 
-          if (!options.silent) useMascotStore.getState().say('Repository context updated.', 2500);
-
           // Record in Audit Log
           useAuditStore.getState().addEntry({
             projectId: id,

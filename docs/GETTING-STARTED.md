@@ -25,9 +25,11 @@ commit time and the default remote's host), never file contents. On macOS it nev
 Desktop, Documents, Downloads, the media folders, `~/Library` (including iCloud Drive) or
 mounted volumes, so macOS does not ask for permission. The scan stops after a few seconds
 with what it found. The few with recent agent conversations or commits start chosen; **Add
-another folder…** adds one you pick, and **Skip** goes to choosing a folder instead. Each
-chosen repository is added with its commands detected, and the first continues through
-setup. Command search's **Find projects on this computer** runs the same scan later.
+another folder…** adds one you pick, and **Choose a folder or create one** goes to choosing a
+folder instead. Each chosen repository is added with its commands detected. The agent step
+then picks one default agent for all of them, which each project can change later in
+Project settings. Command search's **Find projects on
+this computer** runs the same scan later.
 
 1. Open a Git repository with at least one commit (Project settings → Integrations →
    Cloudflare Artifacts can make the first one). Choose the agent you want.

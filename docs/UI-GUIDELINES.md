@@ -184,8 +184,8 @@ and size inputs to what they hold, such as a short code.
 Controls use the shared `--control-height` (36px) and `--control-height-compact` (32px)
 for menu rows, segments and dense navigation; coarse pointers raise both to 44px. The sidebar
 leads with Inbox (work across projects that needs the person), Overview (what is running
-and how each project stands) and Library (files work created), then favorite projects and work as tiles, then projects with their pinned work,
-folders, live work and an "N more" link to the rest, then Setup (Bots, Agents) and Settings. Prefer
+and how each project stands) and Library (files work created), then favorite projects and work as tiles, then project folders and the projects
+outside them, each project with its pinned work, folders, live work and an "N more" link to the rest, then Setup (Bots, Agents) and Settings. Prefer
 compact layouts that keep this in view over extra padding. Native
 window chrome can follow platform sizing. Dialogs retain viewport space and scroll on
 small windows. Respect reduced motion, including preference changes while open.
@@ -205,7 +205,10 @@ provisional setup.
 The first task remains optional on that final step. Give slow or failed checks a
 clear retry path.
 
-Project setup is project → agents → first task. Decisions, commit behavior and
+Project setup is project → agents → first task. The agents step picks one default agent
+for every project the setup added, with the account picker only under the chosen agent;
+every installed agent stays available, and per-project choices live in Project settings.
+Decisions, commit behavior and
 appearance use defaults and are edited in Project settings, not added as setup steps.
 Show every step in the progress list and preserve saved setup on reload.
 Detect workspace command defaults in
