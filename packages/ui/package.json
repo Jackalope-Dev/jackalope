@@ -34,7 +34,7 @@
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",
     "typescript": "^7.0.2",
-    "vite": "^8.3.3"
+    "vite": "^8.3.7"
   },
   "scripts": {
     "dev": "vite gallery --host 127.0.0.1 --port 5190 --strictPort",
