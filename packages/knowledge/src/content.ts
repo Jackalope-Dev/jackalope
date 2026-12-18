@@ -716,7 +716,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'How Jackalope uses native Git worktrees to isolate parallel coding agents, prevent dirty checkout collisions, and enforce guarded fast-forward integration.',
     readingTime: '3 min read',
-    updated: '2026-11-20',
+    updated: '2026-12-18',
     sections: [
       {
         id: 'why-worktrees',
@@ -769,6 +769,12 @@ export const knowledgeGuides: KnowledgeGuide[] = [
         paragraphs: [
           'Open Review & merge, select finished tasks, and prepare their combined patch. Inspect the results, changes, and saved checks before choosing Merge tasks into the target branch.',
           'Applying the review rechecks source and target state, dirty files, and saved evidence, then uses a guarded fast-forward. It does not automatically stash, push, or remove task worktrees. A prepared patch does not prove that the combined code builds.',
+        ],
+        links: [
+          {
+            label: 'AI-generated code review checklist',
+            href: '/blog/review-ai-generated-code-checklist/',
+          },
         ],
       },
       {
@@ -1358,7 +1364,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'How to safely diagnose, remove and prevent stale Git index locks and orphaned worktrees left behind by an unexpected shutdown.',
     readingTime: '4 min read',
-    updated: '2026-11-30',
+    updated: '2026-12-18',
     sections: [
       {
         id: 'what-are-git-locks',
@@ -1430,6 +1436,12 @@ export const knowledgeGuides: KnowledgeGuide[] = [
         paragraphs: [
           'Avoid overlapping Git operations in the same checkout. Close tools holding the affected files after saving work, then retry. Keep independent tasks in separate worktrees and investigate recurring errors before changing system settings.',
         ],
+        links: [
+          {
+            label: 'Run coding agents in parallel without checkout collisions',
+            href: '/parallel-coding-agents/',
+          },
+        ],
       },
       {
         id: 'after-unlock',
@@ -1446,6 +1458,10 @@ export const knowledgeGuides: KnowledgeGuide[] = [
           {
             label: 'Review worktree cleanup safeguards',
             href: '/knowledge/git-worktrees/',
+          },
+          {
+            label: 'Review AI-generated code before merging',
+            href: '/blog/review-ai-generated-code-checklist/',
           },
           {
             label: 'Prepare a support report if the error persists',

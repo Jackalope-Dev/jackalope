@@ -365,9 +365,9 @@ if (duplicateSlug) throw new Error(`Two blog posts use the slug ${duplicateSlug.
  */
 const guideSearch: Record<string, { title?: string; description?: string }> = {
   'resolving-git-worktree-locks': {
-    title: 'Git "index.lock: File exists" / lock file may be stale: fix',
+    title: 'Fix Git "index.lock: File exists" & Worktree Lock Errors',
     description:
-      'Fix "Unable to create index.lock: File exists" and "the lock file may be stale": check no Git process is running, then remove only that lock. Commands inside.',
+      'Fix "Unable to create .git/index.lock: File exists", stale locks, and locked Git worktrees safely. Copyable macOS, Linux, and Windows PowerShell commands.',
   },
   'fixing-cli-path-on-windows': {
     title: 'Fix "CLI not found" on Windows for Codex & Claude Code',
@@ -424,10 +424,10 @@ export const pages: SitePage[] = [
   },
   {
     path: '/download/',
-    title: 'Jackalope download for Windows, macOS and Linux',
-    updated: '2026-12-02',
+    title: 'Download Jackalope Free — Windows, macOS & Linux',
+    updated: '2026-12-18',
     description:
-      'Download Jackalope for Windows, macOS or Linux and run coding agents side by side. No account needed; a free one adds sync across computers.',
+      'Free open-source download for Windows (Microsoft Store), macOS (DMG & Homebrew), and Linux (AppImage). Run Claude Code, Codex & Gemini CLI—no account needed.',
   },
   {
     path: '/benchmarks/',
