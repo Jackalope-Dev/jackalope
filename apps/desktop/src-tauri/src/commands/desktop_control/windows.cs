@@ -94,6 +94,8 @@ public static class JackalopeDesktop {
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr handle);
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr handle, int command);
     [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr handle, uint flags);
+    [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr handle, uint command);
+    [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr handle, int attribute, out int value, int size);
     [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point point);
     [DllImport("user32.dll")] static extern bool GetCursorPos(out Point point);
     [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
@@ -228,6 +230,31 @@ public static class JackalopeDesktop {
         return new int[] { rect.Left, rect.Top, width, height };
     }
 
+    // Shown by DWM on no desktop: a window on another virtual desktop, or a suspended app.
+    static bool Cloaked(IntPtr handle) {
+        int value;
+        return DwmGetWindowAttribute(handle, 14, out value, 4) == 0 && value != 0;
+    }
+
+    // Whether another window sits over the top-centre of this one, where its badge rides.
+    // Only ordinary titled windows count, so an invisible overlay never hides the badge;
+    // the denied process's own always-on-top windows (the badge itself) are skipped.
+    static bool Covered(IntPtr target, HashSet<uint> deny) {
+        Rect rect;
+        if (!GetWindowRect(target, out rect)) return false;
+        int x = (rect.Left + rect.Right) / 2, y = rect.Top + Math.Min(28, (rect.Bottom - rect.Top) / 2);
+        int steps = 0;
+        for (var above = GetWindow(target, 3); above != IntPtr.Zero && steps < 500; above = GetWindow(above, 3), steps++) {
+            if (!IsWindowVisible(above) || IsIconic(above) || Cloaked(above)) continue;
+            int style = GetWindowStyle(above, -20);
+            if ((style & 0x20) != 0 || Title(above).Length == 0) continue;
+            if ((style & 0x8) != 0 && deny.Contains(Pid(above))) continue;
+            Rect other;
+            if (GetWindowRect(above, out other) && x >= other.Left && x < other.Right && y >= other.Top && y < other.Bottom) return true;
+        }
+        return false;
+    }
+
     static IntPtr Verify(IDictionary<string, object> identity) {
         var target = new IntPtr(long.Parse((string)identity["handle"]));
         if (!IsWindow(target) || !IsWindowVisible(target) || IsIconic(target)) throw new Exception("Selected window closed, is hidden, or is minimized. Restore it or request access again.");
@@ -248,13 +275,16 @@ public static class JackalopeDesktop {
             if (hit != null) { try { frame = Bounds(new IntPtr(long.Parse((string)hit["handle"]))); } catch { } }
             return new Dictionary<string, object> { {"window", hit}, {"bounds", frame} };
         }
-        // Bounds of one window, for the badge on an attached window; geometry only.
+        // Bounds of one window, for the badge on an attached window, and whether another
+        // window covers the badge's place; geometry only. A window on another virtual
+        // desktop has none.
         if (action == "bounds") {
             try {
                 var badged = Map(request, "window");
                 var handle = Verify(badged);
-                if (Deny(request).Contains(Pid(handle))) return new Dictionary<string, object> { {"bounds", null} };
-                return new Dictionary<string, object> { {"bounds", Bounds(handle)} };
+                var denied = Deny(request);
+                if (denied.Contains(Pid(handle)) || Cloaked(handle)) return new Dictionary<string, object> { {"bounds", null} };
+                return new Dictionary<string, object> { {"bounds", Bounds(handle)}, {"covered", Covered(handle, denied)} };
             } catch { return new Dictionary<string, object> { {"bounds", null} }; }
         }
         var guard = Map(request, "guard");

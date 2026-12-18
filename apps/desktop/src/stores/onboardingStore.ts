@@ -14,12 +14,15 @@ interface OnboardingState {
   projectId: string | null;
   pendingProject: Project | null;
   firstTask: string | null;
+  /** Other projects this setup added beside the staged one; the agent step's choice applies to them too. */
+  companionIds: string[];
   historyOffer: HistoryOffer;
   initialize: (hasProjects: boolean) => void;
   begin: (projectId?: string) => void;
   selectProject: (projectId: string) => void;
   stageProject: (project: Project, firstTask?: string) => void;
   setFirstTask: (prompt: string) => void;
+  addCompanion: (projectId: string) => void;
   go: (step: OnboardingStep) => void;
   finish: () => void;
   /** Leaves setup started from the workspace without adding the project. */
@@ -36,6 +39,7 @@ export const useOnboardingStore = create<OnboardingState>()(
       projectId: null,
       pendingProject: null,
       firstTask: null,
+      companionIds: [],
       historyOffer: 'unseen',
       initialize: (hasProjects) => {
         if (get().status === 'new')
@@ -48,6 +52,7 @@ export const useOnboardingStore = create<OnboardingState>()(
           projectId: projectId ?? null,
           pendingProject: null,
           firstTask: null,
+          companionIds: [],
         }),
       selectProject: (projectId) =>
         set((state) => ({
@@ -62,6 +67,8 @@ export const useOnboardingStore = create<OnboardingState>()(
           firstTask: firstTask ?? (state.projectId === project.id ? state.firstTask : null),
         })),
       setFirstTask: (firstTask) => set({ firstTask }),
+      addCompanion: (projectId) =>
+        set((state) => ({ companionIds: [...new Set([...state.companionIds, projectId])] })),
       go: (step) => set({ step }),
       finish: () =>
         set((state) => ({
@@ -69,6 +76,7 @@ export const useOnboardingStore = create<OnboardingState>()(
           pendingProject: null,
           firstTask: null,
           projectId: null,
+          companionIds: [],
           historyOffer: state.historyOffer === 'unseen' ? 'due' : state.historyOffer,
         })),
       cancel: () =>
@@ -78,6 +86,7 @@ export const useOnboardingStore = create<OnboardingState>()(
           pendingProject: null,
           firstTask: null,
           projectId: null,
+          companionIds: [],
         }),
       settleHistoryOffer: () => set({ historyOffer: 'done' }),
     }),
@@ -103,6 +112,9 @@ export const useOnboardingStore = create<OnboardingState>()(
           ...kept,
           pendingProject: value.pendingProject ?? null,
           firstTask: value.firstTask ?? null,
+          companionIds: Array.isArray(value.companionIds)
+            ? value.companionIds.filter((id): id is string => typeof id === 'string')
+            : [],
           historyOffer: ['unseen', 'due', 'done'].includes(value.historyOffer ?? '')
             ? (value.historyOffer as HistoryOffer)
             : 'unseen',

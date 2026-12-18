@@ -6,7 +6,8 @@ import {
   recommendedServers,
 } from '../src/components/mcp/curated-servers.ts';
 import { marketplaceSetup, safeMarketplaceUrl } from '../src/components/mcp/marketplace-info.ts';
-import { connectionSupport } from '../src/lib/agent-catalog.ts';
+import { connectionSupport, unsupportedConnectionAgents } from '../src/lib/agent-catalog.ts';
+import catalog from '../src/lib/agents.json' with { type: 'json' };
 import {
   deleteMcpServer,
   listMcpServers,
@@ -25,11 +26,18 @@ import { useMcpStore } from '../src/stores/mcpStore.ts';
 import { useSettingsStore } from '../src/stores/settingsStore.ts';
 
 test('all built-in agents share discovery with explicit transport and account limits', () => {
-  for (const agent of ['codex', 'claude', 'grok', 'opencode', 'antigravity', 'gemini']) {
-    assert.equal(connectionSupport(agent, 'stdio', true), null);
-    assert.equal(connectionSupport(agent, 'http', true), null);
-    assert.notEqual(connectionSupport(agent, 'sse', true), null);
+  for (const agent of Object.keys(catalog)) {
+    assert.equal(catalog[agent].discovery, true, agent);
+    assert.equal(connectionSupport(agent, 'stdio', true), null, agent);
+    assert.equal(connectionSupport(agent, 'http', true), null, agent);
+    assert.notEqual(connectionSupport(agent, 'sse', true), null, agent);
   }
+  assert.deepEqual(unsupportedConnectionAgents(null, 'http', true), []);
+  assert.deepEqual(unsupportedConnectionAgents(null, 'stdio', true), []);
+  const legacySse = unsupportedConnectionAgents(null, 'sse', true);
+  assert.ok(legacySse.includes('codex') && legacySse.includes('acp'));
+  assert.ok(!legacySse.includes('claude') && !legacySse.includes('kimi'));
+  assert.deepEqual(unsupportedConnectionAgents(['grok'], 'http', false), ['grok']);
   assert.equal(connectionSupport('claude', 'sse', false), null);
   assert.notEqual(connectionSupport('codex', 'sse', false), null);
   assert.notEqual(connectionSupport('antigravity', 'http', false), null);

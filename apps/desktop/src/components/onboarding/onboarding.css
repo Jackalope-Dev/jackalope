@@ -237,6 +237,14 @@
   border-radius: 0 0 var(--radius-3xl) var(--radius-3xl);
   background: var(--onboarding-footer-background);
 }
+/* A secondary action that leads the footer, apart from the step's forward actions. */
+.onboarding-actions > .onboarding-actions-start {
+  margin-right: auto;
+}
+.onboarding-add-folder {
+  align-self: flex-start;
+  margin-top: 8px;
+}
 .onboarding-runner-list {
   display: grid;
   gap: 16px;
@@ -990,7 +998,14 @@ html[data-window-glass] .onboarding-intro {
   overflow: visible;
 }
 html[data-window-glass] .onboarding-actions {
-  min-height: var(--onboarding-footer-height);
+  /* The pane tint lets a little of the list through; blurred, rows passing under the footer
+     read as tint rather than ghosted text. */
+  backdrop-filter: blur(16px);
+}
+@media (prefers-reduced-transparency: reduce) {
+  html[data-window-glass] .onboarding-actions {
+    backdrop-filter: none;
+  }
 }
 .onboarding-install-catalog .onboarding-note {
   margin-top: 12px;

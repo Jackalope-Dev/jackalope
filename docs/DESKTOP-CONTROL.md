@@ -124,8 +124,13 @@ Clicking the badge opens a box for asking Jackalope about the window, which send
 question into the conversation. A thin accent edge, solid for control and dashed for
 see only, stays around the window and follows it. In the app the conversation's agent
 shows as away, dimmed with a link mark, beside the window's app name; clicking the name
-shows the window again and × detaches it. The badge and edge close when the person
-detaches, the 30 minutes pass or the agent takes the window, so the grant's own bar and
+shows the window again and × detaches it. On Windows the badge and edge hide while
+another window covers the attached window's top edge or it sits on another virtual
+desktop; macOS keeps them shown. The drag overlay and target outline draw nothing
+between drags and their windows close after 45 seconds idle. A drag whose button is
+never seen held ends at once, and none follows the pointer for more than three minutes.
+The badge and edge close when the person
+detaches, finishes the conversation, the 30 minutes pass or the agent takes the window, so the grant's own bar and
 frame are then the only indicator. The drag overlay, target outline, badge and edge are
 excluded from screen capture.
 

@@ -409,6 +409,10 @@ button.project-tree-toggle:hover {
   width: 24px;
   height: 24px;
 }
+.project-tree-heading-actions {
+  display: flex;
+  gap: 2px;
+}
 /* Bots and Agents are set up once and visited occasionally, so they sit together above
    Settings, below the projects; the heading matches Projects. */
 .workspace-setup {
@@ -552,6 +556,48 @@ button.project-tree-toggle:hover {
   margin: 1px 0 4px;
   padding: 0;
   list-style: none;
+}
+/* A project folder's row lines up with project rows: its chevron takes the toggle's 22px,
+   then a 20px mark, then the name. Its projects sit one step in. */
+.project-folder + .project-folder,
+.project-folder + .project-tree-group,
+.project-tree-group + .project-folder {
+  margin-top: 2px;
+}
+.project-folder-name {
+  gap: 0;
+  padding-left: 2px;
+}
+.project-folder-name > .project-tree-mark {
+  margin: 0 8px 0 2px;
+}
+.project-folder-name > .project-tree-label {
+  margin-right: 8px;
+}
+.project-folder-chevron {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 20px;
+  color: var(--color-text-muted);
+}
+.project-folder-name[aria-expanded="true"] .project-tree-chevron {
+  rotate: 90deg;
+}
+.project-folder-mark {
+  background: transparent;
+}
+.project-folder-name[data-editing] {
+  gap: 8px;
+  padding-left: 24px;
+  cursor: text;
+}
+.project-folder-projects {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 2px;
+  padding-left: 12px;
 }
 .work-sidebar-row {
   position: relative;

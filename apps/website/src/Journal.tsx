@@ -1,10 +1,11 @@
 import { MailIcon } from '@jackalope/ui';
 import { ArrowRight } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Markdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { type Author, authorPath, authors, findAuthor } from './authors';
 import { type BlogPost, type BlogSection, blogImageSize, postPageImage } from './blog-types';
+import { youtubeId } from './blog-video';
 import { posts, updates } from './content';
 import { EditorialArt } from './EditorialArt';
 import { InlineLinks } from './InlineLinks';
@@ -25,11 +26,93 @@ const dateLabel = (date: string) =>
 
 const sectionId = (section: BlogSection, index: number) => section.id || `section-${index + 1}`;
 
+/**
+ * A YouTube video as a thumbnail link in a fixed 16:9 box. Nothing but the thumbnail
+ * loads from YouTube until the reader clicks; the player then comes from
+ * youtube-nocookie.com in the same box. A modified click, or a page that has not
+ * loaded its scripts, follows the link to the video instead.
+ */
+function BlogVideo({ id, title }: { id: string; title: string }) {
+  const [playing, setPlaying] = useState(false);
+  return (
+    <div className="blog-video">
+      {playing ? (
+        <iframe
+          src={`https://www.youtube-nocookie.com/embed/${id}?autoplay=1`}
+          title={title}
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+          referrerPolicy="strict-origin-when-cross-origin"
+          allowFullScreen
+        />
+      ) : (
+        <a
+          href={`https://www.youtube.com/watch?v=${id}`}
+          title={title}
+          aria-label={`Play video: ${title}`}
+          target="_blank"
+          rel="noopener"
+          onClick={(event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            setPlaying(true);
+          }}
+        >
+          <img
+            src={`https://i.ytimg.com/vi/${id}/hqdefault.jpg`}
+            alt=""
+            width={480}
+            height={360}
+            loading="lazy"
+            decoding="async"
+            referrerPolicy="no-referrer"
+          />
+          <span className="blog-video-play" aria-hidden="true" />
+        </a>
+      )}
+    </div>
+  );
+}
+
+/** Images LopeBase hosts inside a post body are drawn at this size. */
+const hostedImageSize = (src: string | undefined) =>
+  src?.startsWith('https://app.lopebase.com/') ? { width: 1536, height: 1024 } : undefined;
+
 // Raw HTML in Markdown is dropped (skipHtml) and react-markdown strips unsafe URLs, so
 // posts merged without review cannot inject markup or scripts.
 const markdownComponents: Components = {
   h1: 'h3',
   h2: 'h3',
+  // A paragraph that is only a link to a YouTube video becomes the video. A link
+  // inside a sentence stays a link.
+  p: ({ node, ...props }) => {
+    const parts = (node?.children ?? []).filter(
+      (child) => child.type !== 'text' || child.value.trim(),
+    );
+    const [link] = parts;
+    if (parts.length === 1 && link.type === 'element' && link.tagName === 'a') {
+      const id = youtubeId(String(link.properties.href ?? ''));
+      const label = link.children
+        .map((child) => (child.type === 'text' ? child.value : ''))
+        .join('')
+        .trim();
+      if (id)
+        return (
+          <BlogVideo id={id} title={!label || /^https?:/.test(label) ? 'YouTube video' : label} />
+        );
+    }
+    return <p {...props} />;
+  },
+  // Images load as they near the screen, and a known size keeps the text from moving.
+  img: ({ node: _node, src, alt, ...props }) => (
+    <img
+      {...props}
+      src={src}
+      alt={alt ?? ''}
+      {...hostedImageSize(src)}
+      loading="lazy"
+      decoding="async"
+    />
+  ),
   ul: ({ node: _node, ...props }) => <ul className="blog-checklist" {...props} />,
   ol: ({ node: _node, ...props }) => <ol className="blog-checklist" {...props} />,
   pre: ({ node: _node, ...props }) => (
@@ -389,7 +472,7 @@ function Byline({ author }: { author?: Author }) {
   if (!author) return <>Jackalope Digital LLC</>;
   return (
     <a className="article-author" href={authorPath(author)} rel="author">
-      <img src={author.image} alt="" width={20} height={20} />
+      <img src={author.image} alt={`${author.name}, ${author.jobTitle}`} width={20} height={20} />
       {author.name}
     </a>
   );

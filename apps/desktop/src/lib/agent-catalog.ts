@@ -96,6 +96,22 @@ export function connectionSupport(adapter: string, transport: string, discovery:
     : 'Enable on-demand tools for this connection to use it with this agent.';
 }
 
+/**
+ * Catalog agents that cannot use this connection. A null `agents` list is every
+ * built-in agent, which is what All agents saves. Legacy SSE is always judged
+ * as a direct connection: on-demand tools do not carry it.
+ */
+export function unsupportedConnectionAgents(
+  agents: readonly string[] | null,
+  transport: string,
+  discovery: boolean,
+) {
+  const onDemand = transport !== 'sse' && discovery;
+  return (agents ?? builtinAgents.map((agent) => agent.id)).filter((agent) =>
+    connectionSupport(agent, transport, onDemand),
+  );
+}
+
 /** Whether a side question can fork `agent`'s saved session read-only (`tasks/side_chat.rs`). */
 export function answersSideQuestions(agent: string, customAgents: CustomAgents) {
   return catalogEntry(agentAdapter(agent, customAgents))?.sideQuestions ?? false;

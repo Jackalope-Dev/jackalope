@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { isNonCodeRequest, isQuestionOnly, nonCodeReason } from '../src/lib/question-intent.ts';
 
-test('questions skip workspace preparation', () => {
+test('questions are answered without code setup', () => {
   for (const text of [
+    'What format does the config use?',
+    'how does the release pipeline work?',
     'How is Jev used?',
     'Where are bot conversations stored',
     'Explain the coordinator lock order.',
@@ -17,6 +19,9 @@ test('requests that may change files keep the full setup', () => {
     'Fix the failing login test',
     'How do I add a settings page? Please add it.',
     'Can you update the README?',
+    'Could you clean up the header?',
+    'Can you simplify this?',
+    'Would you turn off the animation?',
     'Add a dark mode toggle',
     '',
     `How does this work?${'\n'.repeat(5)}more`,

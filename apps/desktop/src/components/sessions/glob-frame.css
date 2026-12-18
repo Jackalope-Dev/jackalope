@@ -1,8 +1,9 @@
-/* The window sits 14px outside the framed window on every side (attach/overlay.rs
-   FRAME_MARGIN), which leaves room for the outer glow. */
+/* The window sits 24px outside the framed window on every side (attach/overlay.rs
+   FRAME_MARGIN), which leaves room for the outer glow to fade out. Nothing here scales:
+   a scale grows with the framed window and would be cut off at this window's edge. */
 .glob-frame {
   position: fixed;
-  inset: 12px;
+  inset: 22px;
   border: 3px solid var(--color-accent);
   border-radius: 12px;
   box-shadow:
@@ -23,7 +24,6 @@
 @keyframes glob-frame-in {
   from {
     opacity: 0;
-    transform: scale(1.015);
   }
 }
 @keyframes glob-frame-pulse {
@@ -34,11 +34,9 @@
 @keyframes glob-frame-attached {
   0% {
     opacity: 0;
-    transform: scale(1.02);
   }
   8% {
     opacity: 1;
-    transform: none;
   }
   65% {
     opacity: 0.85;
@@ -61,10 +59,10 @@
   }
 }
 /* Stays around an attached window: a calm line, dashed when the agent may only see it.
-   The window sits 6px outside it (attach/badge.rs EDGE_MARGIN). */
+   The window sits 12px outside it (attach/badge.rs EDGE_MARGIN), past its glow. */
 .attach-edge {
   position: fixed;
-  inset: 5px;
+  inset: 11px;
   border: 1.5px dashed color-mix(in srgb, var(--color-accent) 75%, transparent);
   border-radius: 11px;
   box-shadow: 0 0 6px color-mix(in srgb, var(--color-accent) 35%, transparent);
