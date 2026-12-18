@@ -8,7 +8,7 @@ tags: ["GitHub", "Coding Agents", "Git", "SSH"]
 image: "https://app.lopebase.com/api/content/images/317071b1-3ad9-437b-8af4-7315ae632e52/cover-731fc5084db92470.png"
 image_alt: "Multiple GitHub Accounts for Coding Agents Without Mix-Ups"
 image_kind: "title_card"
-faq: [{"q":"Does changing Git's user.email switch GitHub accounts?","a":"No. It changes commit metadata. SSH and GitHub CLI select their accounts separately."},{"q":"Can two coding agents use different GitHub accounts simultaneously?","a":"Yes. Use the correct SSH alias per repository and a separate GHCONFIGDIR per account. Verify both sessions before allowing writes."},{"q":"Do Git worktrees get separate GitHub identities automatically?","a":"No. Linked worktrees share repository configuration by default. Git's worktree-specific configuration can separate commit settings, but doesn't select a GitHub CLI account. The Git worktrees guide for coding agents covers task-directory setup."},{"q":"Does this prevent an agent from accessing my other account?","a":"No. This selects the intended account. It doesn't block access to other credentials the agent can read."}]
+faq: [{"q":"Does changing Git's user.email switch GitHub accounts?","a":"No. It changes commit metadata. SSH and GitHub CLI select their accounts separately."},{"q":"Can two coding agents use different GitHub accounts simultaneously?","a":"Yes. Use the correct SSH alias per repository and a separate GHCONFIGDIR per account. Verify both sessions before allowing writes."},{"q":"Do Git worktrees get separate GitHub identities automatically?","a":"No. Linked worktrees share repository configuration by default. Git's worktree-specific configuration can separate commit settings, but doesn't select a GitHub CLI account. The guide to Git worktrees for AI agents covers task-directory setup."},{"q":"Does this prevent an agent from accessing my other account?","a":"No. This selects the intended account. It doesn't block access to other credentials the agent can read."}]
 ---
 
 Give each repository an explicit GitHub identity before you let an agent push or call the GitHub API. Configure Git transport, commit authorship, and GitHub CLI authentication separately. Passing one check doesn't establish the other two.
@@ -178,7 +178,7 @@ Yes. Use the correct SSH alias per repository and a separate `GH_CONFIG_DIR` per
 
 ### Do Git worktrees get separate GitHub identities automatically?
 
-No. Linked worktrees share repository configuration by default. [Git's worktree-specific configuration](https://git-scm.com/docs/git-worktree) can separate commit settings, but doesn't select a GitHub CLI account. The [Git worktrees guide for coding agents](https://jackalope.dev/git-worktrees-for-ai-agents/) covers task-directory setup.
+No. Linked worktrees share repository configuration by default. [Git's worktree-specific configuration](https://git-scm.com/docs/git-worktree) can separate commit settings, but doesn't select a GitHub CLI account. The guide to [Git worktrees for AI agents](https://jackalope.dev/git-worktrees-for-ai-agents/) covers task-directory setup.
 
 ### Does this prevent an agent from accessing my other account?
 
