@@ -1,5 +1,18 @@
 [
   {
+    "id": "faster-answers-and-a-steadier-window-attach",
+    "date": "2026-12-18",
+    "title": "Faster answers and a steadier window attach",
+    "description": "Questions get answered without waiting on a workspace, and the window attach helpers stay out of the way.",
+    "items": [
+      "A question in a project conversation is answered in the project folder straight away. The conversation moves into its own worktree the first time you ask for changes.",
+      "The character you drag onto a window can no longer be left on screen, and its glow is no longer cut off at the edges.",
+      "On Windows the Attached badge hides while another window covers the attached one, and finishing a conversation detaches its window.",
+      "When an agent is signed out, the conversation offers a Sign in button for that agent.",
+      "The offer to import Claude Code and Codex history waits until your first work has finished."
+    ]
+  },
+  {
     "id": "project-folders-and-a-simpler-project-setup",
     "date": "2026-12-11",
     "title": "Project folders and a simpler project setup.",

@@ -155,8 +155,11 @@ export function globLog(message: string) {
   void invokeNative<void>('desktop_glob_log', { message }).catch(() => undefined);
 }
 
-/** The overlay or badge page painted its first transparent frame. */
-export const overlayReady = () => invokeNative<void>('desktop_overlay_ready');
+/**
+ * The overlay or badge page painted its first transparent frame. For the drag overlay it
+ * resolves to the agent a drag already under way is carrying, or null between drags.
+ */
+export const overlayReady = () => invokeNative<string | null>('desktop_overlay_ready');
 
 export const badgeState = () => invokeNative<BadgeState>('desktop_badge_state');
 export const resizeBadge = (expanded: boolean) =>

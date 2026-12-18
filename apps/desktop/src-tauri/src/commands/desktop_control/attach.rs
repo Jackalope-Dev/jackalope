@@ -636,6 +636,15 @@ pub fn desktop_attach_clear(conversation: String) {
     }
 }
 
+/// Detaches a conversation's window when the conversation itself ends, and tells the
+/// app windows showing it.
+pub fn detach(app: &AppHandle, conversation: &str) {
+    if staged(conversation).is_some() {
+        clear(conversation);
+        announce(app, conversation);
+    }
+}
+
 /// Tells app windows that the attachment under `key` changed outside them.
 fn announce(app: &AppHandle, key: &str) {
     let _ = app.emit(CHANGED_EVENT, key);

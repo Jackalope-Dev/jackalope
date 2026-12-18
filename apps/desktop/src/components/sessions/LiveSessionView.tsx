@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { type CSSProperties, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useAgentGaze } from '../../hooks/useAgentGaze';
+import { openAgentConfiguration } from '../../lib/app-events';
 import { BOT_BATCH_ALLOWANCE, batchLimitReached } from '../../lib/bot-conversations';
 import { type BotCard, useBotHubStore } from '../../lib/bot-hub';
 import { copyText } from '../../lib/clipboard';
@@ -39,6 +40,7 @@ import { respondToPrompt, stopTask } from '../../lib/task-client';
 import { taskDecision } from '../../lib/task-workflow';
 import { usageLimitOf } from '../../lib/usage-limit';
 import { openImportedConversation, selectWork } from '../../lib/work-selection';
+import { agentName } from '../../stores/agentConfigStore';
 import { BOT_COLORS, useBotStore } from '../../stores/botStore';
 import { useImportedConversationStore } from '../../stores/importedConversationStore';
 import { useLiveSessionStore } from '../../stores/liveSessionStore';
@@ -364,6 +366,11 @@ export function LiveSessionView({
       await stopTask(active.id);
     });
   const retryable = !active && !!session.batches.at(-1)?.error;
+  // A turn that failed because its agent is signed out leads with the way to sign in.
+  const signInAgent =
+    !active && latest?.status === 'failed' && latest.failureKind === 'authentication'
+      ? latest.agent
+      : null;
   // A usage limit that paused the conversation gets its own banner, until the person
   // resumes it, sends it on or dismisses the banner.
   const latestLimit = useMemo(() => usageLimitOf(latest), [latest]);
@@ -876,12 +883,16 @@ export function LiveSessionView({
           />
         </div>
       ) : (
-        (error || workspace.error || session.error || replyError || retryable) && (
+        (error || workspace.error || session.error || replyError || retryable || signInAgent) && (
           <div className="live-notice">
             <InlineNotice
               tone="error"
               action={
-                retryable && !error && !workspace.error && !session.error && !replyError ? (
+                signInAgent && !error && !workspace.error && !replyError ? (
+                  <Button onClick={() => openAgentConfiguration(signInAgent)}>
+                    Sign in to {agentName(signInAgent)}
+                  </Button>
+                ) : retryable && !error && !workspace.error && !session.error && !replyError ? (
                   <Button
                     variant="outline"
                     disabled={busy}
@@ -905,9 +916,10 @@ export function LiveSessionView({
             >
               {error ||
                 workspace.error ||
-                session.error ||
                 replyError ||
-                session.batches.at(-1)?.error}
+                (signInAgent
+                  ? `${agentName(signInAgent)} isn’t signed in on this computer. Sign in, then send your message again.`
+                  : session.error || session.batches.at(-1)?.error)}
             </InlineNotice>
           </div>
         )

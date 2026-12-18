@@ -603,17 +603,22 @@ impl TaskRuntime {
                 .open(exclude_path)
                 .map_err(|e| e.to_string())?;
             writeln!(exclude, "\n/.worktrees/{name}/").map_err(|e| e.to_string())?;
-            git(
-                &root,
-                &[
-                    "worktree",
-                    "add",
-                    "-b",
-                    &branch,
-                    path.to_str().ok_or("Invalid workspace path")?,
-                    &base,
-                ],
-            )?;
+            // Writing the tree is most of the wait, so Git checks files out in parallel
+            // (as many workers as it has cores) unless the person configured it.
+            let parallel = git(&root, &["config", "--get", "checkout.workers"]).is_err();
+            let mut add = Vec::new();
+            if parallel {
+                add.extend(["-c", "checkout.workers=0"]);
+            }
+            add.extend([
+                "worktree",
+                "add",
+                "-b",
+                &branch,
+                path.to_str().ok_or("Invalid workspace path")?,
+                &base,
+            ]);
+            git(&root, &add)?;
             (path.to_string_lossy().into_owned(), branch, base)
         } else if mode == WorkspaceMode::Branch {
             let changes = git(&root, &["status", "--porcelain", "--untracked-files=no"])?;

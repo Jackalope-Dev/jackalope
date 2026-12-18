@@ -21,7 +21,9 @@ task execution. Preserve the contracts in [CORE-WORKFLOW.md](CORE-WORKFLOW.md)
 and [task outcomes](TASK-OUTCOMES.md).
 
 Match the work to the request. A question should not wait on workspace preparation or
-automatic checks; reserve full setup and verification for work that changes files.
+automatic checks; reserve full setup and verification for work that changes files. A
+question-only turn is answered in the project folder, and the conversation moves to a
+worktree when a turn asks for changes.
 Non-code work, such as operating a web page or an attached window, skips the worktree,
 preparation, checks and planning check, and Options → Treat as code work reverses an
 inferred guess.

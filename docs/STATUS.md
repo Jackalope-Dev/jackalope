@@ -53,7 +53,7 @@ separate acceptance; smaller responses do not establish general cost or speed ga
   left out. Continue in Jackalope starts a conversation that resumes the CLI's session
   directly in the checkout or worktree it ran in. Settings → Privacy turns reading off.
   Import Claude and Codex history (command search, Settings → Data & reset, and offered
-  once after setup) copies those conversations into Jackalope by project, in the
+  once after the first work finishes) copies those conversations into Jackalope by project, in the
   background with progress, cancel and idempotent updates. Imported conversations open
   read-only in an Imported group under their project and continue by resuming the CLI
   session. Checked with fixtures and a read-only local trial; installed acceptance is open.
@@ -684,8 +684,10 @@ separate acceptance; smaller responses do not establish general cost or speed ga
   before drafting fixes and asks before replying or closing. Earlier routines remain
   ordinary schedules.
   See [bots](BOTS.md).
-- Short requests phrased as questions skip workspace preparation, and focused attempts
-  that change no files skip automatic checks; planned assignments always verify.
+- A conversation's short question-only turns run in the project folder with no worktree,
+  setup, planning check or automatic checks. Its first turn that asks for changes moves
+  it into a prepared worktree with the earlier exchange carried over as text. Focused
+  attempts that change no files skip automatic checks; planned assignments always verify.
 - The composer's agent picker lists every discovered agent in a rail, dims unusable
   ones with their reason, and offers each agent's discovered models within its saved
   restrictions; a chosen model applies to single-agent starts.
@@ -977,7 +979,7 @@ unavailable. The portal client compiles only in Linux CI and has no real-portal
 fixture. XWayland alone is insufficient. A person can attach a window to a conversation, or
 to new work before Send, by dragging its agent onto it (Windows and macOS) or picking it
 from a list, choosing see-only or see-and-control; the agent's window requests use it without asking
-for the rest of the conversation, until it is detached. On Windows and macOS the window wears a badge and edge while it waits, and a
+for the rest of the conversation, until it is detached. On Windows and macOS the window wears a badge and edge while it waits (on Windows they hide while another window covers it), and a
 turn that ends while its grant is paused leaves a Resume button there that continues the
 conversation. Pointer and keyboard input reach a granted window in the background on
 Windows and macOS, except Safari, Firefox-family and UWP/WinUI windows and, on Windows,

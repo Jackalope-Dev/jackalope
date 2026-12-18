@@ -14,6 +14,7 @@ import { ConnectedDesktops, DesktopConnection } from './DesktopConnection';
 import './access.css';
 import './waitlist.css';
 import { AccessPasses } from './AccessPasses';
+import { Signup } from './Signup';
 
 const invitationMessage =
   'I have an Instant Access Pass to Jackalope: one cross-platform workspace for coding agents, Git worktrees, and review. Skip the waitlist after verifying your email, while a pass is available.';
@@ -190,7 +191,15 @@ export function AccessPage() {
   return (
     <main id="main" className={`access-page page-width${member ? ' access-page-member' : ''}`}>
       <header className="access-heading">
-        <h1>{member ? 'Your account' : invite ? 'You’re invited' : 'Sign in'}</h1>
+        <h1>
+          {member
+            ? 'Your account'
+            : invite
+              ? 'You’re invited'
+              : open
+                ? 'Sign in or create an account'
+                : 'Sign in'}
+        </h1>
         {member && (
           <p>
             {member.openSignup
@@ -551,6 +560,7 @@ export function AccessPage() {
               <p>
                 If this address has a Jackalope account, you’ll receive a sign-in link. Check your
                 inbox and spam folder.
+                {open && !invite && ' No account yet? Create one below.'}
               </p>
               <Button
                 variant="ghost"
@@ -642,9 +652,11 @@ export function AccessPage() {
                 <a href="/terms/">Terms</a>. Signing in does not subscribe you to newsletters.{' '}
                 <a href="/privacy/">Privacy</a>.
               </p>
-              <a className="text-link" href="/#newsletter">
-                New here? Sign up free <ArrowRight size={14} />
-              </a>
+              {!(open && !invite) && (
+                <a className="text-link" href="/#newsletter">
+                  New here? Sign up free <ArrowRight size={14} />
+                </a>
+              )}
               {open && (
                 <a className="text-link" href="/download/">
                   Download Jackalope <ArrowDownToLine size={14} />
@@ -652,6 +664,18 @@ export function AccessPage() {
               )}
             </>
           )}
+        </Panel>
+      )}
+      {/* Signing in only reaches existing accounts, so a new person creates one right
+          here, in the tab that holds a desktop connection request. */}
+      {!loading && accessOrigin && !member && !token && open && !invite && (
+        <Panel variant="plain" className="access-card access-entry" aria-labelledby="access-new">
+          <h2 id="access-new">New to Jackalope?</h2>
+          <p>
+            Create a free account with your email. Confirm it from the message we send, then return
+            to this tab.
+          </p>
+          <Signup />
         </Panel>
       )}
     </main>

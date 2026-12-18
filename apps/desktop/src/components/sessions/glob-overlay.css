@@ -5,11 +5,12 @@
   pointer-events: none;
   user-select: none;
 }
-/* The agent's centre sits 44px into the overlay (attach/overlay.rs BLOB). */
+/* The agent's centre sits 84px into the overlay (attach/overlay.rs BLOB), leaving 40px
+   of clear room (PAD) on every side for its glow, ripple and splat to fade out in. */
 .glob-anchor {
   position: absolute;
-  top: 22px;
-  left: 22px;
+  top: 62px;
+  left: 62px;
   width: 44px;
   height: 44px;
 }
@@ -57,8 +58,8 @@
 }
 .glob-label {
   position: absolute;
-  top: 26px;
-  left: 82px;
+  top: 66px;
+  left: 122px;
   display: grid;
   gap: 1px;
   max-width: 144px;

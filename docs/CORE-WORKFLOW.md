@@ -426,7 +426,7 @@ continue in the conversation.
 ### Importing Claude Code and Codex history
 
 **Import Claude and Codex history** (command search, Settings → Data & reset, and offered
-once after first setup when this computer has any) copies those conversations into
+once, after the first work finishes, when this computer has any) copies those conversations into
 Jackalope. The scan reads each CLI's default directory (`~/.claude`, `~/.codex`, or
 `CLAUDE_CONFIG_DIR` and `CODEX_HOME` when set) and the stores of Jackalope's accounts for
 each CLI, and lists every conversation with its first prompt, last activity and message

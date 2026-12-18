@@ -753,6 +753,7 @@ export function TaskDetail({
           <TaskFailure
             message={run.error}
             kind={run.failureKind}
+            agent={run.agent}
             preparation={run.preparation}
             retrying={retrying}
             onRetry={retryable ? (focus) => void retry(focus) : undefined}

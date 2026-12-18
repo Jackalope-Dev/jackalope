@@ -200,7 +200,7 @@ export function DesktopConnection({
           <p>
             {waiting
               ? 'Sign in below with the email you signed up with.'
-              : 'Sign in below with your account email.'}{' '}
+              : 'Sign in below with your account email, or create a free account if you’re new.'}{' '}
             If the email opens another tab, return here to confirm the connection.
           </p>
         </div>

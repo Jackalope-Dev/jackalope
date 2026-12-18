@@ -6,6 +6,10 @@
 //! `show()`, which on macOS makes a window key and would take focus from the app the
 //! person is dragging onto; it only moves on and off the screen.
 //!
+//! Parking offscreen is not hiding: the desktop can pull an offscreen window back onto a
+//! display when monitors change. So the page draws nothing between drags, and the overlay
+//! and frame windows close once they have been idle for a while.
+//!
 //! Once the pointer leaves Jackalope the webview no longer sees it reliably, so the drag
 //! is driven natively: the cursor is polled for position and the left button for the
 //! release, which ends the drag as a drop wherever it happens.
@@ -29,8 +33,9 @@ pub const OVERLAY: &str = "desktop-glob";
 pub const FRAME: &str = "desktop-glob-frame";
 /// Tells the frame page how to draw: `target`, `attached` or `off`.
 pub const FRAME_EVENT: &str = "desktop-glob-frame";
-/// Room around the framed window for the outline's outer glow, in logical pixels.
-const FRAME_MARGIN: f64 = 14.0;
+/// Room around the framed window for the outline's outer glow, in logical pixels. More
+/// than the glow reaches, so it fades out before the frame window's edge.
+const FRAME_MARGIN: f64 = 24.0;
 /// How long the frame stays around a window that was just attached.
 const ATTACHED_GLOW: Duration = Duration::from_millis(4200);
 /// Sent when a drag starts, with the agent to draw.
@@ -41,12 +46,16 @@ pub const TARGET_EVENT: &str = "desktop-glob-target";
 pub const FINISH_EVENT: &str = "desktop-glob-finish";
 /// Sent to the app when the drag ends, with the window dropped on (if any).
 pub const DROPPED_EVENT: &str = "desktop-glob-dropped";
-/// Logical size of the overlay: the blob plus its label, nothing more.
-const SIZE: (f64, f64) = (232.0, 96.0);
+/// Clear room on every side of the blob and its label, in logical pixels, so the glow,
+/// ripple and splat fade out inside the overlay instead of being cut off at its edges.
+pub const PAD: f64 = 40.0;
+/// Logical size of the overlay: the blob plus its label, with room around them.
+const SIZE: (f64, f64) = (232.0 + PAD * 2.0, 96.0 + PAD * 2.0);
 /// Where the blob's centre sits inside the overlay, in logical pixels.
-pub const BLOB: (f64, f64) = (44.0, 44.0);
-/// The overlay's corner sits this far below and right of the pointer, so the pointer is
-/// never over it and the window under the pointer is the one being targeted.
+pub const BLOB: (f64, f64) = (44.0 + PAD, 44.0 + PAD);
+/// The blob's own corner sits this far below and right of the pointer, so the agent
+/// never hides what is being pointed at. The overlay is click-through, so its clear room
+/// may lie under the pointer without changing which window is targeted.
 pub const LEAD: f64 = 8.0;
 /// Far outside every screen; the overlay waits here between drags.
 const OFFSCREEN: (f64, f64) = (-32000.0, -32000.0);
@@ -61,12 +70,22 @@ const SPRING_HOME: Duration = Duration::from_millis(420);
 const READY_FALLBACK: Duration = Duration::from_millis(800);
 /// The button must read as released for this many frames in a row to end the drag.
 const RELEASE_FRAMES: u32 = 2;
+/// A drag whose button was never seen held by now was released before polling began, so
+/// no release would ever end it; it is canceled instead.
+const HOLD_GRACE: Duration = Duration::from_millis(300);
+/// No drag lasts longer than this, whatever the button reads.
+const MAX_DRAG: Duration = Duration::from_secs(180);
+/// The overlay and frame windows close after this long without a drag or highlight.
+const IDLE_CLOSE: Duration = Duration::from_secs(45);
 
 static READY: AtomicBool = AtomicBool::new(false);
 static GENERATION: AtomicU64 = AtomicU64::new(0);
 static FRAME_READY: AtomicBool = AtomicBool::new(false);
 /// Bumped whenever the frame moves, so a delayed hide never hides a newer frame.
 static FRAME_GENERATION: AtomicU64 = AtomicU64::new(0);
+/// Bumped whenever the overlay or frame is used, so an idle close never closes a window
+/// that was used again while it waited.
+static USED: AtomicU64 = AtomicU64::new(0);
 
 /// A drag trace in the dev app's terminal; silent in release builds.
 pub(crate) fn trace(message: std::fmt::Arguments) {
@@ -77,6 +96,7 @@ pub(crate) fn trace(message: std::fmt::Arguments) {
 
 struct Drag {
     conversation: String,
+    provider: String,
     home: String,
     stop: Arc<AtomicBool>,
     target: Arc<Mutex<Option<Window>>>,
@@ -104,9 +124,16 @@ fn left_button_down() -> Option<bool> {
     #[link(name = "user32")]
     extern "system" {
         fn GetAsyncKeyState(key: i32) -> i16;
+        fn GetSystemMetrics(index: i32) -> i32;
     }
-    // VK_LBUTTON; the high bit means held now.
-    Some(unsafe { GetAsyncKeyState(1) } as u16 & 0x8000 != 0)
+    // GetAsyncKeyState reads physical buttons: with the buttons swapped (SM_SWAPBUTTON)
+    // the primary button is VK_RBUTTON, otherwise VK_LBUTTON. The high bit means held now.
+    let primary = if unsafe { GetSystemMetrics(23) } != 0 {
+        2
+    } else {
+        1
+    };
+    Some(unsafe { GetAsyncKeyState(primary) } as u16 & 0x8000 != 0)
 }
 
 #[cfg(not(any(windows, target_os = "macos")))]
@@ -149,7 +176,8 @@ fn unit(window: &WebviewWindow) -> f64 {
 
 /// The overlay's top-left corner for a pointer position.
 pub fn origin(pointer: (f64, f64), unit: f64) -> (f64, f64) {
-    (pointer.0 + LEAD * unit, pointer.1 + LEAD * unit)
+    let lead = (LEAD - PAD) * unit;
+    (pointer.0 + lead, pointer.1 + lead)
 }
 
 /// Where the overlay moves on a drop, so the splat lands exactly on the pointer.
@@ -175,6 +203,32 @@ pub fn home_direction(pointer: (f64, f64), home: Option<(f64, f64)>) -> (f64, f6
 /// frames in a row, after having been seen held.
 pub fn released(held_seen: bool, released_frames: u32) -> bool {
     held_seen && released_frames >= RELEASE_FRAMES
+}
+
+/// Whether the drag is given up on this frame: its button was never seen held, so it was
+/// released before polling began, or it has run longer than any real drag.
+pub fn abandoned(held_seen: bool, elapsed: Duration) -> bool {
+    (!held_seen && elapsed >= HOLD_GRACE) || elapsed >= MAX_DRAG
+}
+
+/// Closes the overlay and frame windows once neither has been used for a while. They
+/// are rebuilt on the next drag, so an idle app keeps no always-on-top windows around.
+fn retire_later(app: &AppHandle) {
+    let used = USED.fetch_add(1, Ordering::SeqCst) + 1;
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(IDLE_CLOSE);
+        let dragging = !drag_slot().lock().is_ok_and(|slot| slot.is_none());
+        if dragging || USED.load(Ordering::SeqCst) != used {
+            return;
+        }
+        for label in [OVERLAY, FRAME] {
+            if let Some(window) = app.get_webview_window(label) {
+                trace(format_args!("{label} idle; closing it"));
+                let _ = window.close();
+            }
+        }
+    });
 }
 
 fn place(window: &WebviewWindow, at: (f64, f64)) {
@@ -255,6 +309,7 @@ pub fn frame_rect(bounds: super::badge::Rect, unit: f64) -> (f64, f64, f64, f64)
 
 /// Frames a window: `target` while dragging over it, `attached` just after attaching.
 fn show_frame(app: &AppHandle, bounds: super::badge::Rect, mode: &str) -> u64 {
+    USED.fetch_add(1, Ordering::SeqCst);
     let generation = FRAME_GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
     let Some(frame) = app.get_webview_window(FRAME) else {
         return generation;
@@ -303,13 +358,20 @@ pub fn flash_attached(app: &AppHandle, window: Window) {
         .and_then(|value| super::badge::parse_bounds(&value));
         let Some(bounds) = bounds else {
             trace(format_args!("attached window has no bounds; no highlight"));
+            retire_later(&app);
             return;
         };
+        // A frame built just now may still be painting its first transparent frame.
+        let painted = Instant::now() + READY_FALLBACK * 2;
+        while !FRAME_READY.load(Ordering::SeqCst) && Instant::now() < painted {
+            std::thread::sleep(TICK);
+        }
         let generation = show_frame(&app, bounds, "attached");
         std::thread::sleep(ATTACHED_GLOW);
         if FRAME_GENERATION.load(Ordering::SeqCst) == generation {
             hide_frame(&app);
         }
+        retire_later(&app);
     });
 }
 
@@ -395,6 +457,7 @@ fn finish(app: &AppHandle, drop: bool, why: &str) -> Option<AttachTarget> {
         if GENERATION.load(Ordering::SeqCst) == generation {
             park(&overlay);
         }
+        retire_later(&app);
     });
     shown
 }
@@ -406,21 +469,30 @@ pub async fn desktop_glob_prepare(app: AppHandle) -> Result<(), String> {
     if drag_supported() {
         ensure(&app)?;
         ensure_frame(&app)?;
+        // Pointing at the agent without dragging it leaves nothing behind either.
+        retire_later(&app);
     }
     Ok(())
 }
 
-/// The overlay's or a badge's page painted its first transparent frame.
+/// The overlay's or a badge's page painted its first transparent frame. The overlay
+/// hears which agent a drag already under way is carrying, since a page built during the
+/// drag missed its begin event.
 #[tauri::command]
-pub fn desktop_overlay_ready(window: WebviewWindow) {
+pub fn desktop_overlay_ready(window: WebviewWindow) -> Option<String> {
     trace(format_args!("{} painted its first frame", window.label()));
     if window.label() == OVERLAY {
         READY.store(true, Ordering::SeqCst);
+        return drag_slot()
+            .lock()
+            .ok()
+            .and_then(|slot| slot.as_ref().map(|drag| drag.provider.clone()));
     } else if window.label() == FRAME {
         FRAME_READY.store(true, Ordering::SeqCst);
     } else {
         super::badge::ready(window.label());
     }
+    None
 }
 
 /// A line for the drag trace from the app or overlay pages; dev builds only.
@@ -453,6 +525,7 @@ pub async fn desktop_glob_start(
     }
     let overlay = ensure(&app)?;
     let _ = ensure_frame(&app);
+    USED.fetch_add(1, Ordering::SeqCst);
     let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
     let provider: String = provider
         .chars()
@@ -470,7 +543,7 @@ pub async fn desktop_glob_start(
         overlay.scale_factor().ok(),
         READY.load(Ordering::SeqCst),
     ));
-    let _ = app.emit(BEGIN_EVENT, json!({ "provider": provider }));
+    let _ = app.emit(BEGIN_EVENT, json!({ "provider": &provider }));
     let stop = Arc::new(AtomicBool::new(false));
     let target = Arc::new(Mutex::new(None));
     let (poll_stop, poll_target, poll_app) = (stop.clone(), target.clone(), app.clone());
@@ -482,7 +555,8 @@ pub async fn desktop_glob_start(
         let mut frame = 0u32;
         let mut shown = false;
         let (mut held_seen, mut released_frames) = (false, 0u32);
-        let mut ended_by_release = false;
+        // Whether the drag ended here, as a drop, and why.
+        let mut ended: Option<(bool, &str)> = None;
         while !poll_stop.load(Ordering::SeqCst) && GENERATION.load(Ordering::SeqCst) == generation {
             match left_button_down() {
                 Some(true) => {
@@ -493,7 +567,18 @@ pub async fn desktop_glob_start(
                 None => {}
             }
             if released(held_seen, released_frames) {
-                ended_by_release = true;
+                ended = Some((true, "mouse release"));
+                break;
+            }
+            if abandoned(held_seen, started.elapsed()) {
+                ended = Some((
+                    false,
+                    if held_seen {
+                        "the drag time limit"
+                    } else {
+                        "a release before the drag began"
+                    },
+                ));
                 break;
             }
             let painted = READY.load(Ordering::SeqCst);
@@ -555,12 +640,24 @@ pub async fn desktop_glob_start(
             std::thread::sleep(TICK);
         }
         helper.shutdown();
-        if ended_by_release {
-            finish(&poll_app, true, "mouse release");
+        if let Some((drop, why)) = ended {
+            // The drag is registered just after this thread starts; wait for it so an
+            // early end is never lost.
+            let registered = Instant::now() + Duration::from_secs(1);
+            while Instant::now() < registered
+                && !poll_stop.load(Ordering::SeqCst)
+                && drag_slot().lock().is_ok_and(|slot| slot.is_none())
+            {
+                std::thread::sleep(TICK);
+            }
+            if !poll_stop.load(Ordering::SeqCst) {
+                finish(&poll_app, drop, why);
+            }
         }
     });
     *drag_slot().lock().map_err(|e| e.to_string())? = Some(Drag {
         conversation,
+        provider,
         home: window.label().to_owned(),
         stop,
         target,
@@ -582,8 +679,13 @@ mod tests {
 
     #[test]
     fn the_overlay_trails_the_pointer_and_a_drop_centres_the_splat_on_it() {
-        assert_eq!(origin((100.0, 200.0), 2.0), (116.0, 216.0));
-        assert_eq!(splat_origin((100.0, 200.0), 1.0), (56.0, 156.0));
+        // The blob's centre stays 52 logical pixels from the pointer on both axes.
+        let (x, y) = origin((100.0, 200.0), 2.0);
+        assert_eq!((x + BLOB.0 * 2.0, y + BLOB.1 * 2.0), (204.0, 304.0));
+        assert_eq!(
+            splat_origin((100.0, 200.0), 1.0),
+            (100.0 - BLOB.0, 200.0 - BLOB.1)
+        );
         let (x, y) = splat_origin((100.0, 200.0), 2.0);
         assert_eq!((x + BLOB.0 * 2.0, y + BLOB.1 * 2.0), (100.0, 200.0));
     }
@@ -604,8 +706,8 @@ mod tests {
             width: 800.0,
             height: 600.0,
         };
-        assert_eq!(frame_rect(bounds, 1.0), (86.0, 36.0, 828.0, 628.0));
-        assert_eq!(frame_rect(bounds, 2.0), (72.0, 22.0, 856.0, 656.0));
+        assert_eq!(frame_rect(bounds, 1.0), (76.0, 26.0, 848.0, 648.0));
+        assert_eq!(frame_rect(bounds, 2.0), (52.0, 2.0, 896.0, 696.0));
     }
 
     #[test]
@@ -616,6 +718,17 @@ mod tests {
         );
         assert!(!released(true, 1), "one released frame may be a glitch");
         assert!(released(true, RELEASE_FRAMES));
+    }
+
+    #[test]
+    fn a_drag_released_before_polling_began_is_canceled_and_none_runs_forever() {
+        assert!(
+            !abandoned(false, HOLD_GRACE / 2),
+            "the button gets a moment"
+        );
+        assert!(abandoned(false, HOLD_GRACE));
+        assert!(!abandoned(true, HOLD_GRACE * 10), "a held drag carries on");
+        assert!(abandoned(true, MAX_DRAG));
     }
 
     #[test]
