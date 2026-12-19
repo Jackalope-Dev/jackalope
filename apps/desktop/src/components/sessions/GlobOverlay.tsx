@@ -16,6 +16,9 @@ import './glob-overlay.css';
 
 type Finish = { kind: 'drop' } | { kind: 'return'; dx: number; dy: number };
 
+/** How long the splat or spring home plays before the page stops drawing the agent. */
+const FINISH_MS = 700;
+
 /** The target window sits under the pointer, up and left of the agent. */
 const TOWARD_POINTER = { x: -0.75, y: -0.65 };
 
@@ -24,7 +27,9 @@ const TOWARD_POINTER = { x: -0.75, y: -0.65 };
  * the window with the pointer; this page turns that movement into the agent's swing,
  * names the window under the pointer, and plays the splat on a drop or the spring home on
  * a cancel. It is reused for every drag and reports its first painted frame, so the
- * window never shows before it is transparent.
+ * window never shows before it is transparent. Between drags it draws nothing: the
+ * window only waits offscreen, and the desktop can move an offscreen window back into
+ * view when displays change.
  */
 export function GlobOverlay() {
   useWindowTheme(undefined);
@@ -32,6 +37,9 @@ export function GlobOverlay() {
   const [provider, setProvider] = useState('auto');
   const [target, setTarget] = useState<AttachTarget | null>(null);
   const [finish, setFinish] = useState<Finish | null>(null);
+  /** Whether a drag is under way or its ending is still playing. */
+  const [dragging, setDragging] = useState(false);
+  const ending = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   /** Bumped when a target is lost, to replay the shiver. */
   const [missed, setMissed] = useState(0);
   const targetRef = useRef(target);
@@ -47,7 +55,17 @@ export function GlobOverlay() {
     window.addEventListener('unhandledrejection', failed);
     // Two frames: the transparent page has been composited, not just laid out.
     let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(() => void overlayReady().catch(() => undefined));
+      frame = requestAnimationFrame(
+        () =>
+          void overlayReady()
+            .then((carrying) => {
+              // Built during a drag: its begin event came before this page could listen.
+              if (!carrying) return;
+              setProvider(carrying);
+              setDragging(true);
+            })
+            .catch(() => undefined),
+      );
     });
     return () => {
       cancelAnimationFrame(frame);
@@ -64,6 +82,8 @@ export function GlobOverlay() {
         setProvider(event.payload.provider || 'auto');
         setTarget(null);
         setFinish(null);
+        clearTimeout(ending.current);
+        setDragging(true);
       }),
       listen<AttachTarget | null>(GLOB_TARGET_EVENT, (event) => {
         if (!event.payload && targetRef.current) setMissed((value) => value + 1);
@@ -72,6 +92,8 @@ export function GlobOverlay() {
       listen<Finish>(GLOB_FINISH_EVENT, (event) => {
         globLog(`overlay finishing: ${event.payload.kind}`);
         setFinish(event.payload);
+        clearTimeout(ending.current);
+        ending.current = setTimeout(() => setDragging(false), FINISH_MS);
       }),
     ];
     const window = getCurrentWindow();
@@ -80,6 +102,7 @@ export function GlobOverlay() {
       window.onMoved(({ payload }) => motion.push(payload.x / scale(), payload.y / scale())),
     );
     return () => {
+      clearTimeout(ending.current);
       for (const stop of stops) void stop.then((unlisten) => unlisten());
     };
   }, [motion]);
@@ -88,6 +111,7 @@ export function GlobOverlay() {
     finish?.kind === 'return'
       ? ({ '--home-x': finish.dx, '--home-y': finish.dy } as CSSProperties)
       : undefined;
+  if (!dragging) return null;
   return (
     <div className="glob-overlay" data-finish={finish?.kind} style={style}>
       <span className="glob-anchor">

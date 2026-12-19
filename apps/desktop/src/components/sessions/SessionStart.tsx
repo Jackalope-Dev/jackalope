@@ -497,11 +497,10 @@ ${incoming}`
         ...workspaceRequest(project),
         targetBranch: project.preferences?.baseBranch || project.gitBranch,
         verifyCommand: origin.readOnly || nonCode ? undefined : project.preferences?.verifyCommand,
-        // A question needs no installed dependencies; the agent can prepare if it must.
+        // A question is answered in the project folder, so preparation waits for the
+        // conversation's first turn that asks for work.
         prepareCommand:
-          origin.readOnly || nonCode || isQuestionOnly(value)
-            ? undefined
-            : project.preferences?.prepareCommand,
+          origin.readOnly || nonCode ? undefined : project.preferences?.prepareCommand,
         setupFiles: nonCode ? undefined : project.preferences?.setupFiles,
         autoVerify: !origin.readOnly && !nonCode && checksAutomatically(project.preferences),
         ...(nonCode ? { nonCode } : {}),
@@ -527,11 +526,12 @@ ${incoming}`
       }
       let autoStart = false;
       // An attached window belongs to one conversation, so skip the planning check and start
-      // that conversation; planning stays available from Options. Non-code work goes
-      // straight to the agent too.
+      // that conversation; planning stays available from Options. Non-code work and
+      // questions go straight to the agent too.
       if (
         choice === 'assess' &&
         !nonCode &&
+        !isQuestionOnly(value) &&
         !attachedRef.current &&
         !limits.maxBatches &&
         !limits.pauseAtEstimatedUsd

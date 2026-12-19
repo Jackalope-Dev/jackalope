@@ -176,3 +176,44 @@ test('artwork is shown above the post body with its size and alt text', () => {
   assert.equal(attribute(cover, 'decoding'), 'async');
   assert.ok(html.indexOf('artwork-cover.png') < html.indexOf('Body.'));
 });
+
+test('body images load lazily, keep their alt text, and hosted ones carry a size', () => {
+  const html = page('body-media');
+  const image = (file) =>
+    [...html.matchAll(/<img\b[^>]*>/g)].map((match) => match[0]).find((tag) => tag.includes(file));
+  const hosted = image('0-diagram.png');
+  assert.equal(attribute(hosted, 'alt'), 'A hosted diagram');
+  assert.equal(attribute(hosted, 'loading'), 'lazy');
+  assert.equal(attribute(hosted, 'width'), '1536');
+  assert.equal(attribute(hosted, 'height'), '1024');
+  const other = image('photo.png');
+  assert.equal(attribute(other, 'loading'), 'lazy');
+  assert.equal(attribute(other, 'width'), undefined);
+});
+
+test('a paragraph that is only a YouTube link is a click-to-load video; other links stay links', () => {
+  const html = page('body-media');
+  // Nothing loads from the player until the reader clicks.
+  assert.ok(!html.includes('<iframe'));
+  const links = [...html.matchAll(/<a\b[^>]*>/g)].map((match) => match[0]);
+  const video = (id) => links.filter((tag) => tag.includes(`watch?v=${id}`));
+  for (const id of ['bbbbbbbbbbb', 'ccccccccccc']) {
+    assert.equal(video(id).length, 1);
+    assert.ok(attribute(video(id)[0], 'aria-label'));
+    const thumbnail = html.match(new RegExp(`<img\\b[^>]*i\\.ytimg\\.com/vi/${id}/[^>]*>`))?.[0];
+    assert.ok(Number(attribute(thumbnail, 'width')) > 0);
+    assert.ok(Number(attribute(thumbnail, 'height')) > 0);
+    assert.equal(attribute(thumbnail, 'loading'), 'lazy');
+  }
+  assert.equal(attribute(video('ccccccccccc')[0], 'title'), 'A titled video');
+  // In a sentence, and a link that is not one video: ordinary links, no thumbnail.
+  assert.equal(attribute(video('aaaaaaaaaaa')[0], 'aria-label'), undefined);
+  assert.ok(!html.includes('i.ytimg.com/vi/aaaaaaaaaaa'));
+  assert.ok(html.includes('href="https://www.youtube.com/@example"'));
+});
+
+test('the byline photo of a signed post has alt text', () => {
+  const html = page('body-media');
+  const photo = html.match(/<a class="article-author"[^>]*><img\b[^>]*>/)?.[0];
+  assert.ok(attribute(photo, 'alt'));
+});

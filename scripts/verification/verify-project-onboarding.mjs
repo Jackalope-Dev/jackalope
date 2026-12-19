@@ -41,6 +41,7 @@ window.__TAURI_INTERNALS__={metadata:{currentWindow:{label:'main'},currentWebvie
  if(command==='project_git_policy')return args.policy||{attribution:'agent',name:'Fixture',email:'fixture@example.invalid',cleanupAfterMerge:true,autoCheckpoint:true};
  if(command==='routing_settings')return {mode:'agent',defaultMode:'agent',projectMode:null,jevFallback:'local',connected:false,hasKey:false,checkedAt:null,storageError:null,revision:0};
  if(command==='system_detect_env_keys')return [];
+ if(command==='project_discovery_scan')return {candidates:[],truncated:false};
  if(command==='queue_snapshot')return {items:[],mergedRunIds:[],enabledProjects:[]};
  return null;
 }};
@@ -68,9 +69,7 @@ try {
   );
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
-  await page
-    .getByRole('heading', { name: 'Choose agents for this project', exact: true })
-    .waitFor();
+  await page.getByRole('heading', { name: 'Choose an agent for Atlas', exact: true }).waitFor();
   assert.equal(
     await page.getByRole('button', { name: /Customize decisions|Use essential setup/ }).count(),
     0,
@@ -99,9 +98,7 @@ try {
   const prompt = page.getByLabel('Your first task (optional)', { exact: true });
   await prompt.fill('Fix the empty search state and verify keyboard access.');
   await page.getByRole('button', { name: 'Back', exact: true }).click();
-  await page
-    .getByRole('heading', { name: 'Choose agents for this project', exact: true })
-    .waitFor();
+  await page.getByRole('heading', { name: 'Choose an agent for Atlas', exact: true }).waitFor();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   assert.equal(await prompt.inputValue(), 'Fix the empty search state and verify keyboard access.');
   await page.reload({ waitUntil: 'domcontentloaded' });
@@ -147,9 +144,7 @@ try {
         path: `${output}/setup-${width}-${dark ? 'dark' : 'light'}.png`,
       });
       await page.getByRole('button', { name: 'Back', exact: true }).click();
-      await page
-        .getByRole('heading', { name: 'Choose agents for this project', exact: true })
-        .waitFor();
+      await page.getByRole('heading', { name: 'Choose an agent for Atlas', exact: true }).waitFor();
       assert.equal(await page.locator('.onboarding-steps li').count(), 3);
       await page.screenshot({
         path: `${output}/step-2-${width}-${dark ? 'dark' : 'light'}.png`,

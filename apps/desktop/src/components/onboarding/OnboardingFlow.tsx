@@ -1,5 +1,5 @@
 import { applyThemeTokens } from '@jackalope/brand/theme';
-import { Button, InlineNotice, RefreshIcon, Switch, Textarea } from '@jackalope/ui';
+import { Button, InlineNotice, RefreshIcon, Textarea } from '@jackalope/ui';
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
@@ -14,7 +14,7 @@ import { useExecutionStore } from '../../stores/executionStore';
 import { useMascotStore } from '../../stores/mascotStore';
 import { type OnboardingStep, useOnboardingStore } from '../../stores/onboardingStore';
 import { useProjectDiscoveryStore } from '../../stores/projectDiscoveryStore';
-import { type Project, useProjectStore } from '../../stores/projectStore';
+import { type Project, type ProjectPreferences, useProjectStore } from '../../stores/projectStore';
 import { useThemeStore } from '../../stores/themeStore';
 import { LocalAiSetup } from '../agents/LocalAiSetup';
 import { ProviderConnections } from '../agents/ProviderConnections';
@@ -40,8 +40,8 @@ const steps: { id: OnboardingStep; label: string; hint: string }[] = [
 const setupTips: Record<OnboardingStep, string[]> = {
   project: ['Choose the Git repository your agent will work in, or create a new project.'],
   agent: [
-    'This preference belongs to this project. Other projects keep their own agent choices.',
-    'Add agents, accounts and models later on the Agents page.',
+    'Every installed agent stays available. This one starts new work unless you pick another.',
+    'Each project can change its agent and accounts later in Project settings.',
     'Routing, commits and colors start with defaults. Change them any time in Project settings.',
   ],
   task: [
@@ -96,6 +96,7 @@ export function OnboardingFlow({
   const busy = working || nodding;
   const [error, setError] = useState('');
   const heading = useRef<HTMLHeadingElement>(null);
+  const card = useRef<HTMLElement>(null);
   const errorMessage = useRef<HTMLDivElement>(null);
   const tipIndex = useRef(0);
   const desktop = isTauriEnvironment();
@@ -175,7 +176,7 @@ export function OnboardingFlow({
       !execution.runners.some((runner) => runner.id === item.id && runner.available),
   );
   const invalidAccounts = detectedAgents.some((item) => {
-    if (!projectEnabled(item.id)) return false;
+    if (item.id !== agent || !projectEnabled(item.id)) return false;
     const adapter = agentAdapter(item.id, config.customAgents);
     const entry = accounts[adapter];
     if (!entry?.view) return false;
@@ -187,22 +188,6 @@ export function OnboardingFlow({
     const selected = project?.preferences?.agentAccounts?.[adapter];
     return !enabled.length || (!!selected && !enabled.some((account) => account.id === selected));
   });
-  const toggleAgent = (id: string, enabled: boolean) => {
-    const current =
-      allowedAgents ??
-      execution.runners
-        .filter((item) => item.available && available(item.id))
-        .map((item) => item.id);
-    const next = enabled ? [...new Set([...current, id])] : current.filter((item) => item !== id);
-    setAllowedAgents(next);
-    if (!enabled && agent === id)
-      setAgent(
-        execution.runners.find(
-          (item) => item.available && available(item.id) && next.includes(item.id),
-        )?.id ?? '',
-      );
-    else if (enabled && !agent) setAgent(id);
-  };
   useEffect(() => {
     heading.current?.closest('.onboarding-content')?.scrollTo({ top: 0 });
     if (heading.current?.dataset.step === step) heading.current.focus({ preventScroll: true });
@@ -214,6 +199,34 @@ export function OnboardingFlow({
   useEffect(() => {
     if (error) errorMessage.current?.focus();
   }, [error]);
+  // The card's glass tint and scrollbar column stop where the footer starts, so they follow
+  // its real height when its buttons wrap or a step swaps it.
+  useEffect(() => {
+    const section = card.current;
+    if (!section || typeof ResizeObserver === 'undefined') return;
+    let observed: Element | null = null;
+    const sizes = new ResizeObserver(() => {
+      const height = observed?.getBoundingClientRect().height;
+      if (height)
+        section.style.setProperty('--onboarding-footer-height', `${Math.round(height)}px`);
+      else section.style.removeProperty('--onboarding-footer-height');
+    });
+    const track = () => {
+      const footer = section.querySelector('.onboarding-actions');
+      if (footer === observed) return;
+      if (observed) sizes.unobserve(observed);
+      observed = footer;
+      if (footer) sizes.observe(footer);
+      else section.style.removeProperty('--onboarding-footer-height');
+    };
+    const changes = new MutationObserver(track);
+    changes.observe(section, { childList: true, subtree: true });
+    track();
+    return () => {
+      changes.disconnect();
+      sizes.disconnect();
+    };
+  }, []);
   // Rendered above each step's sticky actions; after them it would slide under the footer.
   const errorNotice = error ? (
     <InlineNotice tone="error" className="mt-4" ref={errorMessage} tabIndex={-1}>
@@ -285,6 +298,25 @@ export function OnboardingFlow({
     await execution.discover();
     advance(() => onboarding.go('agent'));
   };
+  /**
+   * Projects this setup added beside the staged one take its agent and account. They are new,
+   * so setup owns that choice until it finishes; going back and choosing again replaces it.
+   */
+  const applyToCompanions = () => {
+    const adapter = agentAdapter(agent, config.customAgents);
+    const account = project?.preferences?.agentAccounts?.[adapter];
+    const store = useProjectStore.getState();
+    for (const id of onboarding.companionIds) {
+      const companion = store.projects.find((item) => item.id === id);
+      if (!companion || !useAgentConfigStore.getState().isAgentEnabled(agent, id)) continue;
+      const { [adapter]: _, ...agentAccounts } = companion.preferences?.agentAccounts ?? {};
+      if (account) agentAccounts[adapter] = account;
+      store.updateProjectPreferences(id, {
+        preferredRunner: agent,
+        agentAccounts,
+      } satisfies Partial<ProjectPreferences>);
+    }
+  };
   const completeSetup = (action: () => void) => advance(action);
   const finish = () => {
     if (!project || !runner?.available || !available(agent) || !projectEnabled(agent)) {
@@ -343,7 +375,7 @@ export function OnboardingFlow({
             </Button>
           )}
         </aside>
-        <section className="onboarding-content" aria-labelledby="onboarding-heading">
+        <section className="onboarding-content" aria-labelledby="onboarding-heading" ref={card}>
           <div className="onboarding-heading-row">
             <h2 id="onboarding-heading" ref={heading} data-step={step} tabIndex={-1}>
               {step === 'project'
@@ -353,7 +385,9 @@ export function OnboardingFlow({
                     ? 'We found these repositories'
                     : 'Choose a project'
                 : step === 'agent'
-                  ? 'Choose agents for this project'
+                  ? onboarding.companionIds.length
+                    ? 'Choose a default agent'
+                    : `Choose an agent for ${project?.name ?? 'this project'}`
                   : 'Describe your first task'}
             </h2>
             {step === 'agent' && (
@@ -393,7 +427,11 @@ export function OnboardingFlow({
           {step === 'agent' && (
             <>
               <p className="onboarding-description">
-                Pick an agent to start with. You can add more later.
+                {onboarding.companionIds.length
+                  ? `New work in the ${onboarding.companionIds.length + 1} projects you added starts with this agent.`
+                  : 'New work in this project starts with this agent.'}{' '}
+                Every installed agent stays available, and each project can change it later in
+                Project settings.
               </p>
               {(() => {
                 const renderAgentCard = (item: (typeof detectedAgents)[number]) => {
@@ -430,14 +468,8 @@ export function OnboardingFlow({
                             <small>{item.detail || 'Installed'}</small>
                           </div>
                         </button>
-                        <Switch
-                          label={`Use ${item.name} in this project`}
-                          checked={projectEnabled(item.id)}
-                          disabled={busy}
-                          onCheckedChange={(checked) => toggleAgent(item.id, checked)}
-                        />
                       </div>
-                      {projectEnabled(item.id) && (
+                      {agent === item.id && projectEnabled(item.id) && (
                         <OnboardingAgentAccount
                           agentId={adapter}
                           agentName={item.name}
@@ -503,10 +535,7 @@ export function OnboardingFlow({
 
                 return (
                   <>
-                    <fieldset
-                      className="onboarding-runner-list"
-                      aria-label="Choose your project agent"
-                    >
+                    <fieldset className="onboarding-runner-list" aria-label="Default agent">
                       {detectedAgents.map(renderAgentCard)}
                       {!detectedAgents.length && (
                         <p className="task-muted" role="status">
@@ -564,7 +593,7 @@ export function OnboardingFlow({
                 (item) => item.available && available(item.id) && projectEnabled(item.id),
               ) && (
                 <p className="onboarding-note" role="status">
-                  Enable at least one available agent to continue.
+                  Install or connect an agent to continue.
                 </p>
               )}
               <ActionError error={execution.error} />
@@ -609,6 +638,7 @@ export function OnboardingFlow({
                         },
                         draft,
                       );
+                      applyToCompanions();
                       advance(() => onboarding.go('task'));
                     })
                   }

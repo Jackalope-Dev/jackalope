@@ -8,11 +8,12 @@ import {
 } from '@jackalope/ui';
 import { RotateCw } from 'lucide-react';
 import { useState } from 'react';
+import { openAgentConfiguration } from '../../lib/app-events';
 import type { FailureKind, PreparationRecord } from '../../lib/run-types';
+import { agentName } from '../../stores/agentConfigStore';
 
 /** What to do next for failures whose kind has one clear remedy. */
 const NEXT_STEP: Partial<Record<FailureKind, string>> = {
-  authentication: 'Sign in to this agent’s account in Agents, then retry.',
   model_unavailable: 'Choose another model for this agent, then retry.',
   context_too_long:
     'Start a new task with a narrower request; continuing resends the full context.',
@@ -39,6 +40,7 @@ function SetupOutput({ preparation }: { preparation: PreparationRecord }) {
 export function TaskFailure({
   message,
   kind,
+  agent,
   preparation,
   onInspect,
   onRetry,
@@ -47,6 +49,8 @@ export function TaskFailure({
 }: {
   message: string;
   kind?: FailureKind | null;
+  /** The attempt's agent, so a signed-out failure can open its sign-in. */
+  agent?: string;
   /** Shown when the attempt died in project setup rather than in the agent. */
   preparation?: PreparationRecord | null;
   onInspect: () => void;
@@ -65,12 +69,18 @@ export function TaskFailure({
     kind && !/\b(sign in|choose another|start a new|rephras\w*)\b/i.test(message)
       ? NEXT_STEP[kind]
       : undefined;
+  const signIn = kind === 'authentication' && agent ? agent : null;
   return (
     <InlineNotice
       tone="error"
       className="task-failure"
       action={
         <>
+          {signIn && (
+            <Button onClick={() => openAgentConfiguration(signIn)}>
+              Sign in to {agentName(signIn)}
+            </Button>
+          )}
           {onRetry && (
             <Button
               variant="outline"
@@ -88,6 +98,11 @@ export function TaskFailure({
       }
     >
       <p>{summary || 'The task ended with an error.'}</p>
+      {signIn && (
+        <p className="task-muted">
+          {agentName(signIn)} isn’t signed in on this computer. Sign in, then retry.
+        </p>
+      )}
       {nextStep && <p className="task-muted">{nextStep}</p>}
       {onRetry && !continuesProgress && (
         <p className="task-muted">

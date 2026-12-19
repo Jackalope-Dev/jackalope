@@ -1,7 +1,8 @@
 //! The badge an attached window wears while it waits for the agent: the agent "globbed"
 //! onto the window's top edge, saying whether it may see or control it, with a small
 //! box for asking about the window. The badge grants nothing. It follows the window
-//! while it waits, using the helper's window bounds, and closes when the person
+//! while it waits, using the helper's window bounds, steps offscreen while another window
+//! covers its place or the window is on another desktop, and closes when the person
 //! detaches, the wait expires or the agent takes the window, so the grant's own bar and
 //! frame are then the only indicator. Like the drag overlay, it is built offscreen and
 //! moves onscreen only after its first transparent frame has painted, and it is kept out
@@ -46,8 +47,9 @@ struct Badge {
     expanded: Arc<AtomicBool>,
 }
 
-/// Room around the attached window for its edge and soft glow, in logical pixels.
-const EDGE_MARGIN: f64 = 6.0;
+/// Room around the attached window for its edge and soft glow, in logical pixels. More
+/// than the glow reaches, so it fades out before the edge window's own edge.
+const EDGE_MARGIN: f64 = 12.0;
 
 fn badges() -> &'static Mutex<HashMap<String, Badge>> {
     static BADGES: OnceLock<Mutex<HashMap<String, Badge>>> = OnceLock::new();
@@ -91,6 +93,12 @@ pub fn parse_bounds(value: &Value) -> Option<Rect> {
         }
     };
     (rect.width > 0.0 && rect.height > 0.0).then_some(rect)
+}
+
+/// Whether the helper saw another window over the badge's place on its window. Helpers
+/// that do not report it leave the badge showing.
+pub fn parse_covered(value: &Value) -> bool {
+    value.get("covered").and_then(Value::as_bool) == Some(true)
 }
 
 /// Where the badge sits: centred on the window's top edge, just inside it. Returns the
@@ -254,6 +262,7 @@ fn follow(
     launcher: helper::Launcher,
 ) {
     let mut helper = helper::Helper::new(launcher);
+    let denied = vec![std::process::id()];
     let mut last: Option<(i64, i64)> = None;
     let mut last_edge: Option<(i64, i64, i64, i64)> = None;
     while !stop.load(Ordering::SeqCst) {
@@ -265,13 +274,16 @@ fn follow(
         };
         let outline = app.get_webview_window(&edge);
         if ready.load(Ordering::SeqCst) || edge_ready.load(Ordering::SeqCst) {
+            // A badge is always on top, so it leaves while its window is covered instead
+            // of floating over whatever is in front.
             let bounds = helper
                 .call(
-                    &json!({"action":"bounds","window":staged.window}),
+                    &json!({"action":"bounds","window":staged.window,"deny":denied}),
                     Duration::from_secs(2),
                     &stop,
                 )
                 .ok()
+                .filter(|value| !parse_covered(value))
                 .and_then(|value| parse_bounds(&value));
             let size = if expanded.load(Ordering::SeqCst) {
                 EXPANDED
@@ -287,7 +299,9 @@ fn follow(
                 )
             });
             let key = at.map(|(x, y)| (x.round() as i64, y.round() as i64));
-            if ready.load(Ordering::SeqCst) && key != last {
+            // Parked again on every poll: the desktop can pull an offscreen window back
+            // into view when displays change.
+            if ready.load(Ordering::SeqCst) && (key != last || at.is_none()) {
                 last = key;
                 match at {
                     Some(at) => place(&window, at),
@@ -310,7 +324,7 @@ fn follow(
                         h.round() as i64,
                     )
                 });
-                if key != last_edge {
+                if key != last_edge || rect.is_none() {
                     if last_edge.is_none() {
                         if let Some((x, y, w, h)) = rect {
                             super::overlay::trace(format_args!(
@@ -574,6 +588,17 @@ mod tests {
     }
 
     #[test]
+    fn only_a_helper_that_reports_a_covered_window_hides_its_badge() {
+        assert!(parse_covered(
+            &json!({"bounds": [0, 0, 10, 10], "covered": true})
+        ));
+        assert!(!parse_covered(
+            &json!({"bounds": [0, 0, 10, 10], "covered": false})
+        ));
+        assert!(!parse_covered(&json!({"bounds": [0, 0, 10, 10]})));
+    }
+
+    #[test]
     fn the_badge_centres_on_the_top_edge_in_the_helpers_units() {
         let bounds = Rect {
             x: 100.0,
@@ -593,8 +618,8 @@ mod tests {
             width: 800.0,
             height: 600.0,
         };
-        assert_eq!(edge_rect(bounds, 2.0, true), (94.0, 44.0, 812.0, 612.0));
-        assert_eq!(edge_rect(bounds, 2.0, false), (88.0, 38.0, 824.0, 624.0));
+        assert_eq!(edge_rect(bounds, 2.0, true), (88.0, 38.0, 824.0, 624.0));
+        assert_eq!(edge_rect(bounds, 2.0, false), (76.0, 26.0, 848.0, 648.0));
     }
 
     #[test]

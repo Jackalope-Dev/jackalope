@@ -1,47 +1,65 @@
 ---
-title: "Open Source Coding Agents: A Comparison Table"
-description: "Compare open source coding agents by model choice, billing, and credential control, then test one against a real task before switching."
+title: "Open Source vs Proprietary Coding Models for Your Repo"
+description: "Compare open source and proprietary coding models using matched leaderboard results and a repository trial before choosing a default."
 author: "caden-sumner"
 date: 2026-11-05
+updated: 2026-12-16
 slug: "open-source-coding-agents-cost-control"
 tags: ["open source coding agents", "coding agent costs", "model selection", "credential management"]
-faq: [{"q":"Are open source coding agents free to use?","a":"Their code licenses may allow use without a client fee, but model inference can still cost money. Check the client license, provider billing, and any hardware costs separately."},{"q":"Does an open source agent keep code on my machine?","a":"Not automatically. A local client can send repository content to a hosted model. Inspect the configured provider and connected tools before giving it sensitive code."},{"q":"Can I use my coding subscription instead of an API key?","a":"Only when the client and provider support that authentication route. A subscription doesn't automatically cover API requests. Follow the agent's official authentication documentation."},{"q":"Should I choose the cheapest model?","a":"Choose the lowest-cost configuration that consistently produces acceptable work for that task class. Include your repair and review effort, not just the inference charge."}]
+image: "https://app.lopebase.com/api/content/images/793c5e85-ae51-429a-8dcc-c66c49dd4c82/cover-7bd150ac2522ba3a.png"
+image_alt: "Open Source vs Proprietary Coding Models for Your Repo"
+image_kind: "title_card"
+faq: [{"q":"Does downloading model weights make a model open source?","a":"No. The OSI definition linked above also specifies code and training-data information. Check the release materials and license rather than relying on the label."},{"q":"Is the highest leaderboard score the best choice?","a":"Use it as shortlist evidence. Confirm comparable evaluation conditions, then require a successful repository trial before switching. A higher score alone doesn't establish that the configuration fits your tasks or deployment requirements."},{"q":"Can I compare models tested in different agents?","a":"Use those results to compare complete configurations. To isolate the model difference, test both models in the same supported agent with equivalent context, tool access, and acceptance criteria."}]
 ---
 
-Choose an open source coding agent by what you need to control: the agent code, the model connection, or the account paying for each run. Those are separate decisions. An open source client can still send your code to a proprietary model and generate a metered bill.
+Use leaderboards to shortlist models, then choose between the finalists with a controlled repository trial. Pick an open-weight model when its license, deployment options, and trial results fit your requirements. Pick a proprietary model when better completion or lower repair effort justifies the tradeoff.
 
-The comparison below covers OpenCode, Codex CLI, and Aider, followed by a practical way to compare costs and keep credentials separate. There's no universal winner here. You're looking for a setup you can afford, explain, and review.
+Compare reported benchmark cost only after checking that the results use comparable evaluation conditions. Keep the agent, task set, and attempt budget consistent before attributing a difference to the model.
 
 ## Compare the control each agent gives you
 
-These are open source agent clients, not promises of free inference or open model weights. Check each project's repository and your chosen provider's terms separately.
+Keep the agent client, model, and hosting separate. Downloadable weights alone don't meet the [Open Source Initiative's Open Source AI Definition](https://opensource.org/ai/open-source-ai-definition), which also specifies code and training-data information. Check the candidate's license and release materials before calling it open source.
 
-| Agent | Useful starting point | Model and billing decision | First test |
-|---|---|---|---|
-| OpenCode | You want to compare model providers within one agent | Select a supported provider, then confirm its authentication and billing route | Run the same bounded fix with two supported model configurations |
-| Codex CLI | You want the Codex workflow in a local terminal | Choose a supported account sign-in or API authentication route | Complete one repository task and inspect both the patch and account usage |
-| Aider | You want an explicit file-oriented terminal workflow | Configure a supported model and its credentials | Give it an implementation file and its test file, then review the diff |
+Start with the decision you need to test:
 
-Before installing another client, write down the account, model, repository, and spending boundary you intend to use. If you can't identify which account will be charged, resolve that before the first task.
+| Your decision | What to compare | What should decide it |
+|---|---|---|
+| Open-weight or proprietary model | Both inside the same supported agent | Accepted work, comparable benchmark evidence, deployment requirements, and license |
+| Hosted or self-hosted inference | The actual endpoint and deployment configuration | Repository results and deployment requirements |
+| OpenCode, Codex CLI, or Aider | Complete agent configurations | Repository results and review effort |
 
-Open source gives you a way to inspect and modify the client. It doesn't, by itself, establish where inference runs, what a provider retains, or which shell commands the agent may execute.
+These are separate experiments. First compare models within one agent where supported. Compare complete agent configurations afterward if you also need to change your workflow.
+
+If you change the client and model together, record the result as a configuration comparison. Don't attribute the whole difference to the model.
+
+## Read leaderboard results before choosing finalists
+
+Record the benchmark split, result date, exact model, agent scaffold, inference settings, attempt budget, and reported cost. The scaffold is the surrounding software that supplies tools, prompts, and the execution loop. Reject a direct comparison when those conditions differ materially.
+
+The [SWE-bench leaderboard](https://www.swebench.com/) includes a Bash Only view that uses mini-SWE-agent. Use it to shortlist models under a shared agent setup. Check the release and configuration details in the [SWE-bench Verified documentation](https://www.swebench.com/verified.html) before treating two rows as a controlled model comparison.
+
+For narrower editing work, consult the [Aider leaderboard](https://aider.chat/docs/leaderboards/). Its [benchmark notes](https://aider.chat/docs/leaderboards/notes.html) explain the completion and edit-format metrics, including how whole-file and diff-like edit formats differ in token use. Record the edit format alongside the model.
+
+For cost-performance screening, favor a candidate that matches or exceeds another candidate's completion score at lower reported spend under comparable conditions. Keep a more expensive candidate when its completion advantage is relevant to your work. Don't calculate a value ranking across different benchmarks or incompatible evaluation setups.
+
+Shortlist an open-weight and a proprietary candidate with comparable evidence. Missing cost data means unknown cost. Don't compare percentages across different benchmarks as though they share a scale, and don't assume a score earned with another agent will transfer to yours.
 
 ## Match an agent to the decision you need to make
 
-### OpenCode: compare provider configurations
+### OpenCode for comparing provider configurations
 
-[OpenCode](https://opencode.ai/docs/) is an open source coding agent with support for multiple model providers. It fits when provider choice is part of your workflow rather than a one-time setup decision. Its [provider documentation](https://opencode.ai/docs/providers/) describes the available connections and authentication requirements.
+[OpenCode](https://opencode.ai/docs/) supports multiple model providers. It fits when you want to change models without changing the agent interface. Follow its [provider documentation](https://opencode.ai/docs/providers/) for supported connections.
 
-It's a good pick for testing model choices without changing the agent interface for every experiment.
+**Best for:** Comparing supported model configurations within one agent.
 
-For a concrete trial, launch it inside a clean checkout:
+After installation and provider setup, launch it inside your trial checkout:
 
 ```sh
 cd your-project
 opencode
 ```
 
-Use the same brief for each configuration:
+Give each configuration the same brief:
 
 ```text
 Fix the parser so an empty input returns the existing empty-result value.
@@ -49,130 +67,74 @@ Add a regression test. Don't change the public API or add dependencies.
 Run the relevant tests and report the commands and results.
 ```
 
-Start each trial from the same Git commit. Changing both the agent and the model at once makes it harder to explain a different result.
+Use this route first if isolating the model difference is your main goal. Its tradeoff is that you measure each model through OpenCode's workflow.
 
-### Codex CLI: evaluate the local Codex workflow
+### Codex CLI for evaluating the Codex workflow
 
-[Codex CLI](https://github.com/openai/codex) is OpenAI's open source terminal coding agent. It fits when you want to work with Codex locally and inspect the client implementation. The official repository documents installation and authentication, including account sign-in and API-key alternatives.
+[Codex CLI](https://github.com/openai/codex) is OpenAI's open source terminal coding agent. It fits when you're evaluating the complete Codex workflow rather than changing only the model in an existing agent.
 
-It's a good pick for evaluating Codex against your repository's actual build and review requirements.
+**Best for:** Testing Codex against your repository's build and review requirements.
 
-Launch it from the repository:
+After installation and setup, launch it from the trial checkout:
 
 ```sh
 cd your-project
 codex
 ```
 
-Give it the same parser task, then check whether it found the relevant tests, kept the public API intact, and stopped after producing a reviewable change.
+Use the parser brief above. Check whether it finds the relevant tests, preserves the public API, and produces a reviewable patch. Record the selected model. Treat a comparison against another client as a workflow comparison.
 
-Treat authentication as part of the experiment. A supported account sign-in and an API key are different billing routes. Don't assume an existing subscription pays for requests made using an API key.
+### Aider for an explicit starting file set
 
-### Aider: make the file scope explicit
+[Aider](https://github.com/Aider-AI/aider) is an open source terminal coding tool that works with your local Git repository. It fits bounded editing tasks where you already know the relevant files.
 
-[Aider](https://github.com/Aider-AI/aider) is an open source terminal coding tool that works with your local Git repository. It fits when you want to start with named files and a narrow editing task. Its official repository links installation, model configuration, and usage documentation.
+**Best for:** Comparing edits with an explicit starting file set.
 
-It's a good pick for bounded changes where you already know the implementation and test files.
-
-For example, if these files exist in your project:
+After configuring a supported model, use existing project paths:
 
 ```sh
 cd your-project
 aider src/parser.py tests/test_parser.py
 ```
 
-Configure a supported model first, then use the same task brief as the other trials. Providing file paths makes your starting scope explicit. It isn't a security boundary, and it doesn't guarantee the task needs no other context.
-
-If the agent needs another file, record why. That helps you distinguish a weak initial brief from a model that struggles with the change.
-
-## Compare subscription and API costs fairly
-
-A coding agent subscription and API access aren't interchangeable purchases. A subscription may provide access through a supported account login. API access usually meters requests against a provider account. The supported routes depend on the client and provider, so confirm them in the official authentication documentation before comparing costs.
-
-Use this worksheet for each candidate:
-
-| Record | What to enter |
-|---|---|
-| Authentication | Account login, provider API key, or local endpoint |
-| Billing owner | The work or personal account responsible |
-| Model | The exact identifier used during the trial |
-| Task outcome | Accepted, rejected, or accepted after repair |
-| Direct spend | Usage charges attributable to the trial, where available |
-| Human effort | Setup, intervention, review, and repair time |
-| Rework | Extra attempts needed to reach an acceptable patch |
-
-Don't compare an API bill against a subscription fee alone. Consider how much of the subscription you'll use and whether its supported authentication fits your workflow. For API trials, compare provider-reported usage over the same task boundary. Local inference avoids a hosted API bill, but still needs hardware and maintenance.
-
-To reduce coding agent costs, remove avoidable work first. Give the agent a specific acceptance condition, a known test command, and a stopping point. Keep unrelated failures out of the task unless you explicitly expand its scope.
-
-Reusable repository guidance helps here. Put stable build and test instructions in project guidance rather than rediscovering them every session. [AGENTS.md and CLAUDE.md: writing project instructions agents follow](https://jackalope.dev/blog/agents-md-claude-md-project-instructions/) covers how to keep those instructions useful.
+Use the same parser brief. Record any extra files or instructions you supply during the run. This setup lets you compare editing with known context, but it doesn't test how well the configuration discovers those files unaided.
 
 ## Choose models by accepted work, not first impressions
 
-A model that produces a plausible patch quickly may still leave you with expensive review. A more capable model may be unnecessary for a mechanical change with precise tests.
+Test tasks you actually delegate. Include a narrow fix, a cross-module change, and a task with incomplete requirements. Keep the starting commit, acceptance criteria, tool access, and intervention budget consistent for each candidate. Start each trial with a fresh conversation.
 
-Test configurations against tasks you actually assign. Include a narrow fix, a change that crosses module boundaries, and a task with incomplete requirements. Keep the starting commit and acceptance criteria consistent across configurations.
+Keep repository guidance constant too. The guide to [AGENTS.md and CLAUDE.md project instructions](https://jackalope.dev/blog/agents-md-claude-md-project-instructions/) covers reusable build and test context. Give each configuration equivalent instructions through its supported mechanism.
 
-Record the first point where you had to intervene. Did you supply a missing file path, correct a false assumption, or repair code yourself? Those are different failure modes and suggest different fixes.
+Set the acceptance gate before the run. Require the intended behavior, relevant tests, and a patch you'd merge. Apply the same [AI-generated code review checklist](https://jackalope.dev/blog/review-ai-generated-code-checklist/) across models. Record the first intervention. Supplying a missing path, correcting a false assumption, and repairing code yourself are different failures.
 
-Use a lower-cost configuration for bounded work only after it passes your checks. Escalate when the task needs architectural judgment or repeatedly stalls. Don't route around a failed safety check by choosing a different model.
+Choose the open-weight configuration when it passes that gate and its deployment control or comparable performance is preferable. Choose the proprietary configuration when more reliable completion or lower repair effort matters more for the task. Repeat promising configurations before treating a close result as meaningful. If neither passes, keep your current workflow.
 
-Keep the review standard fixed. The [AI-generated code review checklist](https://jackalope.dev/blog/review-ai-generated-code-checklist/) provides concrete checks you can reuse across clients and models.
+## Keep candidate patches separate during parallel trials
 
-## Keep credentials separate before adding parallel agents
+Run each candidate against an independent copy of the same starting state. Don't let one candidate inherit another candidate's edits, generated tests, or conversation. Preserve each patch and its test output so you can review the results against the original acceptance criteria.
 
-Create a small account map before running work and personal projects together:
-
-```text
-Project: work-service
-Agent: chosen client
-Authentication: approved work account
-Billing owner: employer
-Allowed providers: approved provider list
-
-Project: personal-tool
-Agent: chosen client
-Authentication: personal account
-Billing owner: personal
-Allowed providers: personal choice
-```
-
-Use each client's documented authentication mechanism. Avoid putting credentials in task prompts, repository instructions, or tracked configuration. Environment variables can also be inherited by child processes, so a separate terminal tab isn't proof of account isolation.
-
-Check for accidentally tracked environment files:
-
-```sh
-git ls-files -- .env .env.local
-```
-
-No output only means those two paths aren't tracked. It doesn't prove the repository contains no secrets. If a credential was committed, removing the file isn't enough; revoke or rotate it through the provider.
-
-Git worktrees separate working directories, not credentials or process permissions. A shell command run by an agent still has the access granted to that process.
-
-This is where Jackalope can help. You choose which agent and which work or personal account each project uses, while each task gets its own Git worktree. Routine permission requests go through a risk check, and risky requests still ask you. See the [multi-account and agents guide](https://jackalope.dev/knowledge/multi-account-and-agents/) when setting up that separation.
+Jackalope helps when you run these trials side by side. Each task gets its own Git worktree, and finished work comes back with its checks and evidence for review. Use that separation to keep candidate patches and review evidence distinct. Keep the same acceptance gate for every candidate.
 
 ## Run a small trial before switching your workflow
 
-Choose one agent and one model configuration first. Run a bounded task from a clean commit, inspect the resulting diff, and verify the tests yourself. Record the authentication route and usage before trying another configuration.
+Choose one agent with support for your finalists. Save the starting commit, task briefs, acceptance gates, and configuration details before running anything. Use the [coding agent model evaluation scorecard](https://jackalope.dev/blog/coding-agent-model-evaluation-bug-fix-scorecard/) for a fuller repository evaluation procedure.
 
-Keep the configuration only if you can answer four questions: Which account paid? What context left your machine? What commands ran? What evidence makes the patch acceptable?
+Run each candidate independently. Inspect the diff and rerun the relevant checks yourself. Preserve rejected attempts in your worksheet, including the point where you had to intervene.
 
-Then expand to another task type. Parallel execution should come after you understand one run, not before.
+Choose a default by task class. Record which configuration passed and when you'd escalate to another one. For example, you might approve a configuration for bounded parser fixes while withholding approval for cross-module changes until it passes those trials.
+
+Repeat the trial when you change the model, endpoint, quantization, or agent settings. Your recorded result applies to the configuration you tested.
 
 ## FAQ
 
-### Are open source coding agents free to use?
+### Does downloading model weights make a model open source?
 
-Their code licenses may allow use without a client fee, but model inference can still cost money. Check the client license, provider billing, and any hardware costs separately.
+No. The OSI definition linked above also specifies code and training-data information. Check the release materials and license rather than relying on the label.
 
-### Does an open source agent keep code on my machine?
+### Is the highest leaderboard score the best choice?
 
-Not automatically. A local client can send repository content to a hosted model. Inspect the configured provider and connected tools before giving it sensitive code.
+Use it as shortlist evidence. Confirm comparable evaluation conditions, then require a successful repository trial before switching. A higher score alone doesn't establish that the configuration fits your tasks or deployment requirements.
 
-### Can I use my coding subscription instead of an API key?
+### Can I compare models tested in different agents?
 
-Only when the client and provider support that authentication route. A subscription doesn't automatically cover API requests. Follow the agent's official authentication documentation.
-
-### Should I choose the cheapest model?
-
-Choose the lowest-cost configuration that consistently produces acceptable work for that task class. Include your repair and review effort, not just the inference charge.
+Use those results to compare complete configurations. To isolate the model difference, test both models in the same supported agent with equivalent context, tool access, and acceptance criteria.

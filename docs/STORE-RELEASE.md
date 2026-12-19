@@ -66,6 +66,10 @@ One-time setup:
    instructions, and publish the first submission to the intended private audience.
    Create a beta package flight and assign the intended tester group. Store flight
    membership uses Microsoft accounts; Jackalope approval is a separate decision.
+   The listing's Store logos (the 1:1 app tile icon the installer shows, box art and
+   poster art) come from
+   `node apps/desktop/scripts/generate-store-assets.mjs <folder> --listing`: the
+   brand mark on a full-bleed plate with no wordmark, at Partner Center's sizes.
 2. Link an Entra tenant/application to Partner Center with access to this product,
    using Microsoft's submission API prerequisites. Store its client secret only in
    the `store-beta` and `store-stable` GitHub environment secrets as

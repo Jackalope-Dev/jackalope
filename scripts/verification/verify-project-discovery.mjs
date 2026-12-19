@@ -113,6 +113,18 @@ try {
         return content.scrollWidth - content.clientWidth;
       });
       assert.ok(overflow <= 1, `Horizontal overflow at ${width}px: ${overflow}`);
+      // The card's tint and scrollbar column stop where the footer starts, whatever its height.
+      const footer = await page.evaluate(() => {
+        const content = document.querySelector('.onboarding-content');
+        return {
+          height: Math.round(
+            content.querySelector('.onboarding-actions').getBoundingClientRect().height,
+          ),
+          variable: getComputedStyle(content).getPropertyValue('--onboarding-footer-height').trim(),
+        };
+      });
+      assert.equal(footer.variable, `${footer.height}px`, `Footer height at ${width}px`);
+      if (width >= 960) assert.ok(footer.height < 80, `Footer wraps at ${width}px`);
       await page.screenshot({ path: `${output}/step-${width}-${dark ? 'dark' : 'light'}.png` });
     }
   }
@@ -121,9 +133,8 @@ try {
 
   // Adding stages the first for the rest of setup and adds the others with their commands.
   await page.getByRole('button', { name: 'Add 3 projects' }).click();
-  await page
-    .getByRole('heading', { name: 'Choose agents for this project', exact: true })
-    .waitFor();
+  await page.getByRole('heading', { name: 'Choose a default agent', exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => window.discoveryFixture.state().companionIds.length), 2);
   const staged = await page.evaluate(() => window.discoveryFixture.state().pendingProject);
   assert.equal(staged.path, '/Fixture/Code/atlas');
   const added = await page.evaluate(() =>

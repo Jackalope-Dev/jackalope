@@ -1,15 +1,17 @@
 const ASKING =
   /^(how|what|why|where|when|which|who|whose|does|do|did|is|are|was|were|can|could|should|would|will|explain|describe|summarize|summarise|tell me|show me|walk me through|list)\b/i;
 const CHANGING =
-  /\b(fix|add|implement|change|update|refactor|remove|delete|create|build|write|make|rename|migrate|bump|upgrade|install|replace|move|convert|generate|commit|merge|deploy|edit|modify|rewrite|set up|setup)\b/i;
+  /\b(fix|add|implement|change|update|refactor|remove|delete|create|build|write|make|rename|migrate|bump|upgrade|install|replace|move|convert|generate|commit|merge|deploy|edit|modify|rewrite|set up|setup|clean up|cleanup|tidy|improve|optimi[sz]e|simplify|revert|undo|enable|disable|turn on|turn off|tweak|adjust|polish|restyle|redesign|scaffold|wire up|hook up)\b/i;
 
 /** Short enough to judge from its words; longer requests are usually detailed code work. */
 const brief = (value: string) => value.length <= 400 && value.split('\n').length <= 4;
 
 /**
- * A short request that only asks for information. Such requests skip workspace
- * preparation; automatic checks already skip attempts that change nothing. Anything
- * ambiguous counts as work, so a mistake costs speed, never a missing setup step.
+ * A short request that only asks for information. Such a turn skips the planning check
+ * here and is answered in the project folder, with no worktree, preparation or checks,
+ * until the conversation asks for work (the native rules in `live_sessions/in_place.rs`
+ * use the same words). Anything ambiguous counts as work, so a mistake costs speed,
+ * never a missing setup step.
  */
 export function isQuestionOnly(text: string): boolean {
   const value = text.trim();

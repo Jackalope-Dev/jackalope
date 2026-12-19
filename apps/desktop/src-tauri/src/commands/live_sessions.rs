@@ -1,6 +1,7 @@
 mod windows;
 pub use windows::*;
 mod changes;
+mod in_place;
 mod topics;
 pub use topics::*;
 mod learning;
@@ -1294,6 +1295,13 @@ impl LiveSessions {
                 {
                     continue;
                 }
+                let previous = snapshot.batches.iter().rev().find_map(|b| {
+                    runs.iter()
+                        .find(|r| r.id == b.run_id && !r.workspace.is_empty())
+                });
+                // Questions were answered in the project folder; work starts a fresh
+                // attempt in its own worktree instead of continuing there.
+                let moves = in_place::moves_to_worktree(&snapshot, &pending, previous);
                 let batch = SessionBatch {
                     run_id: Uuid::new_v4().to_string(),
                     message_ids: pending.iter().map(|m| m.id.clone()).collect(),
@@ -1302,15 +1310,7 @@ impl LiveSessions {
                         &pending,
                         &self.bot_memory(&snapshot, &runs),
                     ),
-                    previous_run_id: snapshot
-                        .batches
-                        .iter()
-                        .rev()
-                        .find(|b| {
-                            runs.iter()
-                                .any(|r| r.id == b.run_id && !r.workspace.is_empty())
-                        })
-                        .map(|b| b.run_id.clone()),
+                    previous_run_id: previous.filter(|_| !moves).map(|run| run.id.clone()),
                     error: None,
                     settled: false,
                     reasoning_effort: effort,
@@ -1377,10 +1377,38 @@ impl LiveSessions {
             if request.previous_run_id.is_none() {
                 request.continues = latest.continues.clone();
             }
-            if let Some(previous) = runs
+            let previous = runs
                 .iter()
-                .find(|r| Some(&r.id) == batch.previous_run_id.as_ref())
-            {
+                .find(|r| Some(&r.id) == batch.previous_run_id.as_ref());
+            let asked: Vec<&SessionMessage> = latest
+                .messages
+                .iter()
+                .filter(|message| batch.message_ids.contains(&message.id))
+                .collect();
+            if in_place::turn_in_place(&latest, &asked, previous) {
+                // A question is answered in the project folder: no worktree, setup or checks.
+                request.non_code = true;
+                request.prompt = format!("{}{}", in_place::NOTE, request.prompt);
+            } else if let Some(answered) = in_place::moved_from(&latest, &batch, &runs) {
+                // The conversation's first work turn: same agent and account, a prepared
+                // worktree, and the earlier exchange as text.
+                request.agent = answered.agent.clone();
+                request.model = answered.model.clone();
+                request.agent_profile_id = answered
+                    .account_binding
+                    .as_ref()
+                    .and_then(|b| b.profile_id.clone());
+                let answered = self
+                    .runtime
+                    .run_snapshot(&answered.id)
+                    .unwrap_or_else(|| answered.clone());
+                request.prompt = format!(
+                    "{}\n{}",
+                    in_place::carried(&latest, &batch, &answered),
+                    request.prompt
+                );
+            }
+            if let Some(previous) = previous {
                 request.agent = previous.agent.clone();
                 request.model = previous.model.clone();
                 request.agent_profile_id = previous
@@ -1966,11 +1994,16 @@ pub async fn live_session_action(
     message_id: Option<String>,
 ) -> Result<(), String> {
     let service = service.inner().clone();
+    let finished = (action == "finish").then(|| id.clone());
     tauri::async_runtime::spawn_blocking(move || {
         service.action(&id, &action, message_id.as_deref())
     })
     .await
     .map_err(|e| e.to_string())??;
+    // A finished conversation lets go of its attached window, so no badge outlives it.
+    if let Some(id) = finished {
+        super::desktop_control::attach::detach(&app, &id);
+    }
     let _ = app.emit("live-sessions-changed", ());
     Ok(())
 }

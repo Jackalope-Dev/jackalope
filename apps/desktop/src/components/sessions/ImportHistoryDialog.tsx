@@ -1,4 +1,5 @@
 import { describeError } from '@jackalope/contracts/errors';
+import { isActive } from '@jackalope/contracts/runs';
 import {
   Badge,
   Button,
@@ -40,6 +41,7 @@ import {
 } from '../../lib/imported-conversations';
 import { isTauriEnvironment } from '../../lib/native/env';
 import { openProject } from '../../lib/project-setup';
+import { useExecutionStore } from '../../stores/executionStore';
 import { useImportedConversationStore } from '../../stores/importedConversationStore';
 import { useOnboardingStore } from '../../stores/onboardingStore';
 import { projectMirrorSaved, useProjectStore } from '../../stores/projectStore';
@@ -415,6 +417,9 @@ function ImportHistoryDialog({
   );
 }
 
+/** How long the first work must have been finished before the offer opens. */
+const OFFER_DELAY = 20_000;
+
 /**
  * Holds the import dialog for the window: opened from Settings and command search, and
  * offered once after setup when this computer has Claude Code or Codex conversations.
@@ -422,22 +427,28 @@ function ImportHistoryDialog({
 export function HistoryImportHost({ ready }: { ready: boolean }) {
   const [open, setOpen] = useState<{ offer: boolean; scan?: ImportScan } | null>(null);
   const due = useOnboardingStore((state) => state.historyOffer === 'due');
+  // The offer waits for the person's first work to finish, so it never opens over the
+  // first request they are writing or watching.
+  const settled = useExecutionStore((state) => state.runs.length > 0 && !state.runs.some(isActive));
   useAppEvent('open-history-import', () => setOpen({ offer: false }));
   useEffect(() => {
-    if (!ready || !due || !isTauriEnvironment()) return;
+    if (!ready || !due || !settled || !isTauriEnvironment()) return;
     let canceled = false;
-    // A failed scan leaves the offer for the next launch.
-    void scanSessionsToImport()
-      .then((scan) => {
-        if (canceled) return;
-        useOnboardingStore.getState().settleHistoryOffer();
-        if (worthOffering(scan)) setOpen((current) => current ?? { offer: true, scan });
-      })
-      .catch(() => {});
+    const timer = setTimeout(() => {
+      // A failed scan leaves the offer for the next launch.
+      void scanSessionsToImport()
+        .then((scan) => {
+          if (canceled) return;
+          useOnboardingStore.getState().settleHistoryOffer();
+          if (worthOffering(scan)) setOpen((current) => current ?? { offer: true, scan });
+        })
+        .catch(() => {});
+    }, OFFER_DELAY);
     return () => {
       canceled = true;
+      clearTimeout(timer);
     };
-  }, [ready, due]);
+  }, [ready, due, settled]);
   if (!open) return null;
   return (
     <ImportHistoryDialog offer={open.offer} initialScan={open.scan} onClose={() => setOpen(null)} />
