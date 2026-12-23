@@ -644,12 +644,19 @@ impl TaskRuntime {
             });
             (root.clone(), branch, base)
         };
+        // A follow-up continues in the same workspace, where earlier preparation still counts.
+        let carried = previous
+            .as_ref()
+            .map(|old| old.prepared_files.clone())
+            .unwrap_or_default();
         self.update_checked(id, |r| {
             r.workspace = workspace.clone();
             r.branch = branch;
             r.base_head = base_head;
+            r.prepared_files = carried;
         })?;
         if previous.is_none() {
+            let _prepared = self.record_prepared_files(id, req);
             let copied =
                 crate::commands::workspace_setup::copy_files(&root, &workspace, &req.setup_files)?;
             if copied > 0 {
@@ -708,6 +715,32 @@ impl TaskRuntime {
             }
         }
         Ok(())
+    }
+
+    /// Starts recording which files preparation leaves in the attempt's workspace. The record
+    /// is saved when the returned value is dropped, however preparation ends, so a failed
+    /// setup command's files are known to the retry that reuses the workspace.
+    fn record_prepared_files(&self, id: &str, req: &RunRequest) -> Option<PreparedFilesRecorder> {
+        let run = self.run_snapshot(id)?;
+        let carried = req
+            .retry_of
+            .as_deref()
+            .and_then(|retried| self.run_snapshot(retried))
+            .filter(|old| Path::new(&old.workspace) == Path::new(&run.workspace))
+            .map(|old| old.prepared_files)
+            .unwrap_or_default();
+        if !carried.is_empty() {
+            self.update(id, |run| run.prepared_files = carried.clone());
+        }
+        let before =
+            super::prepared_files::tree(Path::new(&run.workspace), &self.integration_directory())
+                .ok()?;
+        Some(PreparedFilesRecorder {
+            runtime: self.clone(),
+            id: id.to_string(),
+            before,
+            carried,
+        })
     }
 
     /// Copies the Git-ignored files the project's `.worktreeinclude` names into a new worktree
@@ -1278,6 +1311,10 @@ impl TaskRuntime {
         })?;
         if let Some(settings) = &claude {
             super::claude_session::configure(&mut cmd, settings, selected_model.as_deref());
+            // Installed plugins load from this computer through `--plugin-dir`.
+            if remote.is_none() {
+                cmd.args(crate::commands::plugins::claude_args(self, &req.project_id));
+            }
         }
         let (mut project_mcp, mut discovered_mcp) = crate::commands::mcp::project_delivery(
             &req.project_id,
@@ -1627,7 +1664,7 @@ impl TaskRuntime {
                 input.push_str(crate::commands::decisions::agent_questions::instructions());
             }
             if final_check {
-                input.push_str(&format!("\nJackalope automatically runs the saved check {} against the final workspace after your successful completion and records snapshot-bound evidence. Do not invoke it solely to create that receipt. If explicit user/repository instructions require this same check before completion, use computer_verify (HTTP: POST /v1/computer/verify with {{}}); an unchanged successful snapshot is reused by the final check. Other required checks and necessary diagnostics still apply. Do not duplicate a saved check in a shell or record_validation_step. Report automatic checks as pending until they actually pass. Failed checks remain visible for repair.\n", serde_json::to_string(&req.verify_command).unwrap()));
+                input.push_str(&format!("\nJackalope runs the saved check {} on the final workspace after you finish and records the result, so do not run it only to create that record, and never repeat it in a shell or record_validation_step. If user or repository instructions require this check before you finish, use computer_verify (HTTP: POST /v1/computer/verify with {{}}); an unchanged passing result is reused. Other required checks and diagnostics still apply. Report the automatic check as pending until it has passed.\n", serde_json::to_string(&req.verify_command).unwrap()));
             } else {
                 input.push_str(&super::efficiency::verification_instructions(
                     req.verify_command.as_deref(),
@@ -2727,6 +2764,7 @@ impl TaskRuntime {
                 stages: vec![],
                 progress: None,
                 preparation: None,
+                prepared_files: Vec::new(),
                 retry_of: request.retry_of.clone(),
                 continues: previous
                     .as_ref()
@@ -2918,7 +2956,35 @@ pub(super) fn workspace_name(id: &str, prompt: &str) -> String {
     }
 }
 
-/// Whether an isolated attempt left uncommitted or committed changes. Unknown counts as changed.
+/// See [`TaskRuntime::record_prepared_files`].
+struct PreparedFilesRecorder {
+    runtime: TaskRuntime,
+    id: String,
+    /// The workspace's tree before preparation.
+    before: String,
+    carried: Vec<super::prepared_files::PreparedFile>,
+}
+
+impl Drop for PreparedFilesRecorder {
+    fn drop(&mut self) {
+        let Some(run) = self.runtime.run_snapshot(&self.id) else {
+            return;
+        };
+        if let Ok(files) = super::prepared_files::capture(
+            Path::new(&run.workspace),
+            &run.base_head,
+            &self.before,
+            &self.carried,
+            &self.runtime.integration_directory(),
+        ) {
+            self.runtime
+                .update(&self.id, |run| run.prepared_files = files);
+        }
+    }
+}
+
+/// Whether an isolated attempt left uncommitted or committed changes. Files that workspace
+/// preparation left untouched are not changes. Unknown counts as changed.
 pub(super) fn attempt_changed(run: &TaskRun) -> bool {
     if run.base_head.is_empty() || run.workspace.is_empty() {
         return true;
@@ -2939,7 +3005,11 @@ pub(super) fn attempt_changed(run: &TaskRun) -> bool {
         read(&["status", "--porcelain"]),
         read(&["rev-parse", "HEAD"]),
     ) {
-        (Some(status), Some(head)) => !status.is_empty() || head != run.base_head,
+        (Some(status), Some(head)) => {
+            head != run.base_head
+                || (!status.is_empty()
+                    && !super::prepared_files::accounts_for_changes(workspace, &run.prepared_files))
+        }
         _ => true,
     }
 }

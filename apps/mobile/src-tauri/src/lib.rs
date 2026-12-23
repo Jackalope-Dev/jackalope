@@ -240,10 +240,16 @@ async fn companion_request(
     state: State<'_, Companion>,
 ) -> Result<Value, String> {
     let host = state.host(&host)?;
+    // A photo is larger than the host accepts on its request route.
+    let route = if action["action"] == "attach" {
+        pairing::ATTACH_ROUTE
+    } else {
+        pairing::REQUEST_ROUTE
+    };
     post(
         &host.origin,
         &host.label,
-        pairing::REQUEST_ROUTE,
+        route,
         Some(&host.token),
         &action,
     )

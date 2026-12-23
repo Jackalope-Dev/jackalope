@@ -111,6 +111,9 @@ pub struct RemoteAccess {
     coordinator: Coordinator,
     sessions: LiveSessions,
     assets: Arc<dyn Fn(&str) -> Option<CompanionAsset> + Send + Sync>,
+    /// The running app, for companion actions that go through its managed services
+    /// (merging, pull requests, models and usage). Tests have none.
+    app: Option<AppHandle>,
 }
 struct CompanionAsset {
     bytes: Vec<u8>,
@@ -194,6 +197,7 @@ impl RemoteAccess {
             runtime,
             coordinator,
             sessions,
+            app: Some(app.clone()),
             assets: Arc::new(move |path| {
                 app.asset_resolver()
                     .get(path.into())

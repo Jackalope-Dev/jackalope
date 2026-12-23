@@ -70,12 +70,15 @@ tool-only measurements; these omit worker execution and cannot establish task sa
   `record_validation_step` call; Jackalope lowers levels whose evidence is missing locally.
   These claims appear beside the review controls and never accept requirements for the user.
   See [evidence levels](TASK-OUTCOMES.md#evidence-levels).
-- Bridged tasks carry a one-line reporting contract: the first message restates the goal,
-  problem and smallest expected change through `restate_goal`, then work continues without
-  waiting. It is reporting, not working-style advice; review shows it as "Understood as".
-  Small, fully specified tasks skip it (`goal-restatement=scoped`, the default): a request
-  of up to 800 characters with no requirements, workflow inputs or thorough approach. Its
-  extra turn made those tasks measurably slower without changing their outcomes.
+- Bridged tasks carry a one-line reporting contract: the agent records the goal, problem
+  and smallest expected change through `restate_goal` in the same turn as its first file
+  reads, then work continues without waiting. It is reporting, not working-style advice;
+  review shows it as "Understood as". Small, fully specified tasks skip it
+  (`goal-restatement=scoped`, the default): a request of up to 800 characters with no
+  requirements, workflow inputs or thorough approach. A conversation's request is measured
+  by the person's messages, not the batch wrapper Jackalope adds. A restatement in a turn
+  of its own rereads the whole context and made small tasks measurably slower without
+  changing their outcomes.
 - Shared launch context recommends serial ad hoc checks when the native host's
   available-parallelism estimate is one. Unknown or larger estimates add no
   guidance. Saved commands and explicit user/repository instructions take
@@ -357,9 +360,9 @@ The quality runner accepts per-variant `--after-task-approach=scoped`,
 captured MCP responses; `--after-result-preview=on` also bounds large
 unselected responses while keeping the complete source recoverable. Preview
 requires result queries. `--after-initial-tools=small` measures eager delivery of
-a complete bounded catalog. `--after-goal-restatement=separate` restates every task;
+a complete bounded catalog. `--after-goal-restatement=separate` restates every task in its first message;
 `batched` asks for the restatement in the same turn as the first file reads instead of a
-turn of its own; `scoped`, the default, skips it for small, fully specified tasks.
+turn of its own; `scoped`, the default, does the same and skips small, fully specified tasks.
 Keep these controls explicit in saved comparisons.
 Authored multi-source join cases can be generated with
 `node scripts/evaluation/pipeline-cases.mjs <suite.json>`. The name identifies the
@@ -678,6 +681,7 @@ user setting or proof of a faster workflow.
 | `JACKALOPE_CLAUDE_CONTEXT_HOOK=off` | Turns off the default context hook, which with a persistent session delivers selected project context through `UserPromptSubmit` instead of the first message and records lesson delivery only when the hook fires. |
 | `JACKALOPE_CLAUDE_PERMISSION_HOOK=off` | Turns off the default permission hook, which with a persistent session answers `PreToolUse` for Bash, PowerShell, WebFetch and WebSearch with the auto-approval risk check. Routine requests are allowed directly; risky ones use the existing permission prompt, or are denied with the reason when the task has no bridge. Deny rules in Claude Code settings still apply. |
 | `JACKALOPE_CLAUDE_TOOL_TIMING=off` | Turns off the default tool timing, which with a persistent session records each reported tool duration under `efficiency.timings["tool:<name>"]` (at most 40 tool names, then `tool:other`). |
+| `JACKALOPE_CLAUDE_CORE_TOOLS=loaded` | Marks `ask_user`, `computer_verify` and `restate_goal` so Claude Code loads them with the conversation instead of deferring them behind its tool search. It saves the model round trip that loads a deferred tool, adds their definitions to every call, and makes the first conversation with a given tool list rewrite the provider's cached prompt prefix. The default, `deferred`, relies on the launch text asking for one search alongside the first file reads. |
 
 ### Claude Code sessions and hooks
 

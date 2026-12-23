@@ -30,7 +30,7 @@ const ago=h=>new Date(Date.now()-h*3600000).toISOString();
 const bot=(id,name,role,style,color,agent)=>({id,name,role,instructions:role,agent,model:null,projectId:'atlas',connectionIds:null,routineIds:[],wakes:[],collaborate:true,pinned:false,createdAt:ago(90),updatedAt:ago(90),appearance:{style,color}});
 useBotStore.setState({bots:[bot('scout','Scout','Keeps dependencies healthy','cat','teal','codex'),bot('reviewer','Reviewer','Reads every change before you do','ghost','violet','codex'),bot('scribe','Scribe','Writes release notes from merged work','gem','amber','codex')],selectedId:'scout',seen:{},seenFloor:ago(1000)});
 const more=(id,prompt,extra={})=>({...base,id,taskId:id,prompt,...extra});
-useExecutionStore.setState(state=>({runs:[...state.runs,more('pr-failing','Speed up the dashboard query'),more('pr-checking','Tidy the settings page'),more('pr-ready','Fix the cart total'),more('running','Migrate the price table',{status:'running',endedAt:null}),more('question','Rename the billing module',{status:'running',endedAt:null,prompts:[{id:'q1',question:'Keep the old import path as an alias?',status:'pending'}]})]}));
+useExecutionStore.setState(state=>({runs:[...state.runs,more('pr-failing','Speed up the dashboard query'),more('pr-checking','Tidy the settings page'),more('pr-ready','Fix the cart total'),more('running','Migrate the price table',{status:'running',endedAt:null}),more('question','Rename the billing module',{status:'running',endedAt:null,prompts:[{id:'q1',runId:'question',question:'Keep the old import path as an alias?',inputType:'text',options:[],status:'pending'}]})]}));
 const pr=(taskId,phase,number,extra={})=>({taskId,runId:taskId,url:'https://github.com/example/atlas/pull/'+number,number,phase,failing:[],pending:0,checks:4,checkedAt:new Date(Date.now()+3600000).toISOString(),...extra});
 usePullRequestStore.setState({tracked:{'pr-failing':pr('pr-failing','failing',11,{failing:['build']}),'pr-checking':pr('pr-checking','checking',12,{pending:2}),'pr-ready':pr('pr-ready','ready',13)}});
 `;
@@ -191,6 +191,21 @@ try {
   await step('agents-add', () => button('Add agent').click());
   await dismiss();
   await tabs('agents');
+  // Plugins: the preview shows sample plugins, so every view has content.
+  await step('plugins-installed', () =>
+    main.getByRole('button', { name: 'Plugins' }).first().click(),
+  );
+  const pluginView = (name) =>
+    page.locator('.plugins-tabs').getByRole('button', { name, exact: false }).first();
+  await step('plugins-browse', () => pluginView('Browse').click());
+  await step('plugins-consent', () =>
+    page
+      .locator('.plugin-card', { hasText: 'format-on-save' })
+      .getByRole('button', { name: 'Review update' })
+      .click(),
+  );
+  await dismiss();
+  await step('plugins-marketplaces', () => pluginView('Marketplaces').click());
 
   // Settings: every section in its list.
   await step('settings', () => button('Settings').click());

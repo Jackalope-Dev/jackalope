@@ -9,6 +9,7 @@ pub(super) fn sample(agent: &str) -> TaskRun {
     TaskRun {
         progress: None,
         preparation: None,
+        prepared_files: Vec::new(),
         retry_of: None,
         continues: None,
         archived_at: None,

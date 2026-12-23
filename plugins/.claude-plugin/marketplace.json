@@ -1,0 +1,36 @@
+{
+  "name": "jackalope",
+  "owner": { "name": "Jackalope" },
+  "metadata": {
+    "description": "Plugins the Jackalope team maintains and reviews."
+  },
+  "plugins": [
+    {
+      "name": "review-checklist",
+      "source": "./review-checklist",
+      "description": "A review pass that checks a change against its request, its tests and its risk before it is called done.",
+      "version": "1.0.0",
+      "author": { "name": "Jackalope" },
+      "category": "Quality",
+      "keywords": ["review", "checklist", "quality"]
+    },
+    {
+      "name": "browser-verify",
+      "source": "./browser-verify",
+      "description": "Checks a web change in the browser: open the page, exercise the change and capture what it looks like.",
+      "version": "1.0.0",
+      "author": { "name": "Jackalope" },
+      "category": "Quality",
+      "keywords": ["browser", "screenshots", "accessibility"]
+    },
+    {
+      "name": "release-notes",
+      "source": "./release-notes",
+      "description": "Writes release notes from merged work, grouped for the people who read them.",
+      "version": "1.0.0",
+      "author": { "name": "Jackalope" },
+      "category": "Writing",
+      "keywords": ["release", "changelog", "notes"]
+    }
+  ]
+}

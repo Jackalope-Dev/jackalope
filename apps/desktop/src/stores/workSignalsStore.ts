@@ -5,6 +5,7 @@ import { persist } from 'zustand/middleware';
 import { isTauriEnvironment } from '../lib/native/env';
 import type { ChangeStats, TaskRun } from '../lib/run-types';
 import { taskChangeStats } from '../lib/task-client';
+import { visibleInterval } from '../lib/visible-interval';
 
 export { compactElapsed, isUnread, openSignalKey, signalKey } from '../lib/work-signals';
 
@@ -131,8 +132,7 @@ export function useChangeStats(runs: (TaskRun | undefined)[]) {
         });
     };
     refresh();
-    const timer = setInterval(refresh, 15_000);
-    return () => clearInterval(timer);
+    return visibleInterval(refresh, 15_000);
   }, [signature]);
   return stats;
 }
@@ -143,8 +143,7 @@ export function useNow(active: boolean, interval = 10_000) {
   useEffect(() => {
     if (!active) return;
     setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), interval);
-    return () => clearInterval(timer);
+    return visibleInterval(() => setNow(Date.now()), interval);
   }, [active, interval]);
   return now;
 }

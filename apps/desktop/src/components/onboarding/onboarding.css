@@ -168,6 +168,15 @@
 .onboarding-heading-row > h2 {
   min-width: 0;
 }
+/* A project name moves to the next line whole and shortens there, never mid-word. */
+.onboarding-project-name {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
 /* The heading wraps before its action does. */
 .onboarding-heading-row > button {
   flex-shrink: 0;

@@ -15,8 +15,10 @@ import { invokeNative } from '../../lib/native/transport';
 import type { IntegrationPlan, QueueItem } from '../../lib/queue';
 import { applyIntegration, integrationPlans, prepareIntegration } from '../../lib/queue';
 import type { TaskRun, Verification } from '../../lib/run-types';
+import { markReviewed } from '../../lib/task-client';
 import { runTitle } from '../../lib/task-title';
 import { mergeDestination } from '../../lib/task-workflow';
+import { agentName } from '../../stores/agentConfigStore';
 import { useExecutionStore } from '../../stores/executionStore';
 import type { Project } from '../../stores/projectStore';
 import { WorkspaceSectionHeading } from '../ui/WorkspaceSectionHeading';
@@ -38,6 +40,11 @@ function needsChecks(run: TaskRun) {
   const check = run.verification;
   if (!command && !check) return false;
   return !check?.result.success || (!!command && command !== check.command);
+}
+
+/** Whether an outcome the task promised still waits for the person to confirm it. */
+function needsOutcomes(run: TaskRun) {
+  return (run.contract?.requirements ?? []).some((item) => !item.receipt?.accepted);
 }
 
 export function MergeReview({
@@ -99,10 +106,14 @@ export function MergeReview({
     managedTitle && onlyRunIds ? candidateIds : selected.filter((id) => candidateIds.includes(id));
   const completeSelection = !managedTitle || !onlyRunIds || chosen.length === onlyRunIds.length;
   const unchecked = candidates.filter((run) => chosen.includes(run.id) && needsChecks(run));
+  const unconfirmed = candidates.filter((run) => chosen.includes(run.id) && needsOutcomes(run));
   const checkCommand = (run: TaskRun) => run.verifyCommand?.trim() || run.verification?.command;
   const destination = mergeDestination(candidates[0] ?? { targetBranch: null }, project);
   const candidateKey = candidateIds.join();
-  const reviewedSelection = candidates.map((run) => `${run.id}:${run.status}`).join();
+  // Approving a result changes no files, so it does not call for a fresh preparation.
+  const reviewedSelection = candidates
+    .map((run) => `${run.id}:${run.status === 'reviewed' ? 'review' : run.status}`)
+    .join();
   const onlyRunIdsKey = onlyRunIds?.join(',');
   useEffect(() => {
     if (!onlyRunId || !candidateKey.split(',').includes(onlyRunId)) return;
@@ -117,7 +128,7 @@ export function MergeReview({
     plan &&
     (plan.status === 'applied' ||
       plan.status === 'applying' ||
-      ((!managedTitle || message === preparedMessage) &&
+      ((!(managedTitle || onlyRunId) || message === preparedMessage) &&
         plan.runIds.every((id) => candidateIds.includes(id))));
   const load = useCallback(async () => {
     if (isTauriEnvironment()) {
@@ -174,10 +185,23 @@ export function MergeReview({
     setApplying(true);
     setError('');
     try {
+      // Merging accepts the work. Native integration has already checked outcomes and
+      // project checks for these files, so a failed status update does not hold it back.
+      const unapproved =
+        plan.status === 'ready'
+          ? runs.filter((run) => plan.runIds.includes(run.id) && run.status === 'review')
+          : [];
+      let approvalError = '';
+      for (const run of unapproved)
+        await markReviewed(run.id).catch((cause) => {
+          approvalError = describeError(cause);
+        });
       setPlan(await applyIntegration(plan.id, cleanup));
       setSelected([]);
+      if (unapproved.length) await useExecutionStore.getState().refresh();
       await onChanged();
       await load();
+      if (approvalError) setError(`Merged, but approval was not recorded: ${approvalError}`);
     } catch (error) {
       setError(describeError(error));
     } finally {
@@ -188,10 +212,12 @@ export function MergeReview({
 
   useEffect(() => {
     if (
-      !managedTitle ||
+      !(managedTitle || onlyRunId) ||
+      busy ||
       !completeSelection ||
-      !candidateKey ||
+      !chosen.length ||
       unchecked.length > 0 ||
+      unconfirmed.length > 0 ||
       preparedSelection.current === reviewedSelection
     )
       return;
@@ -271,7 +297,7 @@ export function MergeReview({
                   <span>
                     <strong>{titleFor(run.id)}</strong>
                     <small>
-                      {run.agent} · {run.branch} → {mergeDestination(run, project)}
+                      {agentName(run.agent)} · {run.branch} → {mergeDestination(run, project)}
                     </small>
                   </span>
                   <Button
@@ -286,40 +312,50 @@ export function MergeReview({
               ))}
             </>
           )}
-          {!managedTitle && !(onlyRunId && plan) && (
-            <>
-              <label htmlFor={messageId} className="task-label block mt-4">
-                Commit message
-                <Input
-                  id={messageId}
-                  value={message}
-                  maxLength={4000}
-                  disabled={busy}
-                  placeholder={
-                    chosen.length === 1 ? titleFor(chosen[0]) : 'Complete selected tasks'
-                  }
-                  onChange={(event) => {
-                    setMessage(event.target.value);
-                    setPlan(null);
-                  }}
-                />
-              </label>
+          {!managedTitle && !(onlyRunId && plan && plan.status !== 'ready') && (
+            <label htmlFor={messageId} className="task-label block mt-4">
+              Commit message
+              <Input
+                id={messageId}
+                value={message}
+                maxLength={4000}
+                disabled={busy}
+                placeholder={chosen.length === 1 ? titleFor(chosen[0]) : 'Complete selected tasks'}
+                onChange={(event) => {
+                  setMessage(event.target.value);
+                  // A single result keeps its preview and asks for an update before merging.
+                  if (!onlyRunId) setPlan(null);
+                }}
+              />
+            </label>
+          )}
+          {/* A single result prepares on its own; the button stays to retry or update it. */}
+          {!managedTitle &&
+            !(onlyRunId && plan && planEligible && plan.status !== 'conflicted') && (
               <Button
                 className="mt-5"
                 disabled={
-                  busy || checking || !chosen.length || !completeSelection || unchecked.length > 0
+                  busy ||
+                  checking ||
+                  !chosen.length ||
+                  !completeSelection ||
+                  unchecked.length > 0 ||
+                  unconfirmed.length > 0
                 }
                 onClick={() => void prepare()}
                 loading={busy}
-                loadingLabel="Preparing…"
+                loadingLabel="Preparing merge…"
               >
                 {onlyRunId
-                  ? 'Preview merge'
+                  ? plan
+                    ? 'Update preview'
+                    : error
+                      ? 'Try again'
+                      : 'Preview merge'
                   : `Preview ${chosen.length || ''} ${chosen.length === 1 ? 'task' : 'tasks'} together`}
                 <GitMerge size={15} />
               </Button>
-            </>
-          )}
+            )}
         </>
       ) : !plan ? (
         <p className="task-muted py-5">
@@ -355,6 +391,13 @@ export function MergeReview({
               : unchecked[0].verification && !unchecked[0].verification.result.success
                 ? 'Project checks failed for this result. Fix them before merging.'
                 : 'Run project checks before merging.'}
+        </InlineNotice>
+      )}
+      {!plan && !error && unchecked.length === 0 && unconfirmed.length > 0 && (
+        <InlineNotice tone="warning">
+          {unconfirmed.length > 1
+            ? 'Some selected tasks have outcomes to confirm. Open each one and confirm them before merging.'
+            : 'Confirm this result’s outcomes before merging: open Checks, or choose Approve work under Changes.'}
         </InlineNotice>
       )}
       <ActionError error={error} />
@@ -453,17 +496,19 @@ export function MergeReview({
             <InlineNotice>
               {managedTitle && message !== preparedMessage
                 ? 'Commit details changed. Refresh changes to update this review.'
-                : 'A selected task changed or was integrated elsewhere. Prepare a fresh review before merging.'}
+                : onlyRunId && message !== preparedMessage
+                  ? 'Commit message changed. Update the preview before merging.'
+                  : 'A selected task changed or was integrated elsewhere. Prepare a fresh review before merging.'}
             </InlineNotice>
           )}
 
-          {/* A single reviewed task already showed these files under Changes. */}
-          {!(onlyRunId && changesReviewed) && (
-            <Disclosure open={!changesReviewed || applied || undefined} className="my-4">
-              <DisclosureSummary>Merge preview · {plan.files.length} files</DisclosureSummary>
-              <ChangedFiles files={plan.files} patch={plan.patch} />
-            </Disclosure>
-          )}
+          {/* Collapsed when Changes already shows these files; the merge can open first. */}
+          <Disclosure open={!changesReviewed || applied || undefined} className="my-4">
+            <DisclosureSummary>
+              Merge preview · {plan.files.length} {plan.files.length === 1 ? 'file' : 'files'}
+            </DisclosureSummary>
+            <ChangedFiles files={plan.files} patch={plan.patch} />
+          </Disclosure>
           {managedTitle && (
             <Disclosure className="managed-commit-details">
               <DisclosureSummary>Commit details</DisclosureSummary>

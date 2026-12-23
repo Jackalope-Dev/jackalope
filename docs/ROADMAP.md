@@ -58,6 +58,12 @@ representative benefit and installed-platform acceptance remain open.
   and provider delegation with sequential fallback.
 - Recurring schedules, local change monitors, project lessons, codebase maps, MCP
   connections with curated discovery and guided setup, browser tools and Ask Jackalope.
+  Browser and desktop control tools return what each action changed, batch steps, target
+  controls by role and name and ask for confirmation before paying, sending or deleting.
+- Plugins: Claude Code plugins and marketplaces install unchanged after a consent sheet
+  that lists every command a plugin can run. Claude Code receives them per session, and
+  other agents get their skills and MCP servers. The repository's `plugins/` folder is
+  Jackalope's own marketplace. Real-marketplace and installed acceptance remain open.
 - Skill Sync: a Skills page lists personal and project agent skills, and the ones a
   person chooses sync through their account to the same folders on their other
   computers without being committed. Changes on two computers become a conflict to
@@ -82,9 +88,16 @@ recovery and cross-platform behavior still require validation.
 
 Trusted-host pairing and a responsive web companion support scoped task check-ins,
 questions, follow-ups, dispatch and change review. Android and iOS companion apps
-reuse those screens and add notifications when work needs you. SSH forwarding and HTTPS retain
+reuse those screens and add full conversations, per-file review, merging and pull
+requests behind a confirmation, agent and model choice, photo attachments and usage
+limits; notifications when work needs you are not built. SSH forwarding and HTTPS retain
 the host's execution ownership. Native multi-device, transport and provider acceptance
 remain in progress; implementation does not establish release availability.
+
+Jackalope Relay, an end-to-end-encrypted relay Worker with a push gateway, is the first
+piece of Jackalope Cloud: it is meant to let a phone pair with a computer without HTTPS
+or Tailscale setup. It is built and tested locally only. It is not deployed and the
+desktop and phone do not use it yet. See [the relay guide](../apps/relay/README.md).
 
 Focused task guidance and retrievable compact verification output are implemented.
 OpenCode tasks also retain complete recovery files when compacting recognized
@@ -104,8 +117,10 @@ conversation to the system terminal. When the directory is not a repository yet,
 the command can create one after confirmation so the conversation has a worktree,
 or edit the folder directly. Conversations run inline shell commands, mention
 files and queue follow-ups, and `jackalope -p` runs one message for scripts and CI.
-Agent questions can be answered in the terminal. Installed PATH setup and hand-off
-on each platform remain in progress.
+Agent questions can be answered in the terminal. A board of every open conversation
+with peek and answer, rewind and undo, find, attachments, an external editor, a setup
+check (`jackalope doctor`), `logs`, `rm` and desktop notifications are implemented.
+Installed PATH setup and hand-off on each platform remain in progress.
 
 Codex speed controls, fresh context for changed workspaces, dependency-priority
 dispatch and CPU-based check capacity are implemented. Execution timings and offline
@@ -143,7 +158,9 @@ questions with native evidence reads and shadow Jev assistance retain separate
 evaluation controls.
 
 Durable incremental history saves, concurrent loading, changed-record UI updates
-and background rich rendering are implemented. Local [performance fixtures](PERFORMANCE.md)
+and background rich rendering are implemented. A streaming reply renders only its own
+row, startup loads only what the first view needs under a checked script budget, and
+on-screen polling rests while the window is hidden. Local [performance fixtures](PERFORMANCE.md)
 exercise these contracts; installed startup, memory and responsiveness acceptance remains open.
 
 Validate first-run setup, agent sign-in and switching, recovery, accessibility and
@@ -208,7 +225,8 @@ unfinished work. See [usage and routing](USAGE-AND-ROUTING.md).
 ## Further out: work across machines
 
 Jackalope Cloud, an always-on host that keeps coordinating work while the laptop is away so
-phones and other computers stay useful, comes first in this direction. Managed hosting
+phones and other computers stay useful, comes first in this direction; its relay is in
+progress above, and the always-on host itself remains exploratory. Managed hosting
 (including hosted Artifacts repositories), agent-native repository workflows, shared
 workspaces and team collaboration depend on validated individual remote workflows. A
 skills directory for browsing and submitting shared skills is also under consideration;

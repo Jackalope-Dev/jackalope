@@ -1,4 +1,5 @@
 use super::{
+    browser::view::{self as shown, Expect},
     harness::PendingUserPrompt,
     site_gate::{self, Check, Loopback, Refused, SiteGate},
     tasks::{TaskRun, TaskRuntime},
@@ -6,6 +7,7 @@ use super::{
 use rmcp::schemars;
 mod actions;
 pub mod attach;
+mod compact;
 pub(crate) mod computer;
 mod elements;
 pub mod grant;
@@ -31,63 +33,133 @@ use std::{
 #[serde(deny_unknown_fields)]
 pub struct DesktopRequest {
     #[schemars(
-        description = "request_access (scope window, app or desktop), snapshot, screenshot, wait_for, focus, list_windows, switch_window, open_app, click, double_click, right_click, drag, type, set_value, press, scroll, invoke, select, clipboard_read, clipboard_write, or release. Ask for the narrowest scope that fits. Escape/Stop/release revokes access. While control is paused (a new grant, or the person clicked or typed in the window), calls wait for the person to click Resume on the bar and return status paused if it takes longer: call again instead of asking in the conversation. The person may keep working in other apps while you work. A granted window in the background still answers every action without coming forward: element actions go through Accessibility on macOS and UI Automation on Windows, and clicks, drags, scrolling, typing and keys go to the window where it is, so the person's pointer and keyboard stay theirs. Click a field before typing into it. An app grant's switch_window selects a background window without raising it. Safari and Firefox-family windows (and key chords on Windows) take only element actions in the background; other input waits for the window to come forward and returns status background. focus always waits for the window to be in front. Take a snapshot after input to confirm it landed. Prefer element refs."
+        description = "request_access, snapshot, screenshot, wait_for, focus, list_windows, switch_window, open_app, click, double_click, right_click, drag, type, set_value, press, scroll, invoke, select, batch, clipboard_read, clipboard_write or release. Input returns what changed and the next snapshot_id. Status paused or background: call again."
     )]
     pub action: String,
     #[schemars(
-        description = "request_access only: window (one window, default), app (every window of one app, e.g. the user's logged-in browser) or desktop (all apps and screens; asked every task, never remembered)."
+        description = "request_access: window (default), app or desktop; ask for the narrowest"
     )]
     pub scope: Option<String>,
-    #[schemars(
-        description = "request_access: the app you need (e.g. chrome, firefox, excel), which lists it first and lets a remembered 'Always allow' answer without asking. open_app: program name to launch (desktop grants) or omit to open another window of the granted app."
-    )]
+    #[schemars(description = "request_access: the app you need. open_app: the program to open")]
     pub app: Option<String>,
-    #[schemars(
-        description = "request_access: one sentence the user sees explaining why access is needed."
-    )]
+    #[schemars(description = "request_access: one sentence the person sees")]
     pub reason: Option<String>,
-    #[schemars(
-        description = "Snapshot ID from the latest snapshot, screenshot or wait_for. Required for input and consumed by each input call."
-    )]
+    #[schemars(description = "The latest snapshot ID; required for input")]
     pub snapshot_id: Option<String>,
-    #[schemars(
-        description = "Element ref from the latest snapshot, such as e12. Preferred over coordinates: click/invoke/select/set_value/scroll use accessibility actions that do not move the mouse or steal focus where the app supports them, and fall back to mouse input when needed. Also focus or type into an element."
-    )]
+    #[schemars(description = "Element ref such as e12; preferred over coordinates")]
     pub element: Option<String>,
-    #[schemars(description = "drag: destination element ref.")]
+    #[schemars(description = "Target by accessible name instead of element")]
+    pub name: Option<String>,
+    #[schemars(description = "Narrows name to a role such as Button")]
+    pub role: Option<String>,
+    #[schemars(description = "drag: destination element ref")]
     pub to_element: Option<String>,
-    #[schemars(description = "switch_window: window ID from list_windows.")]
+    #[schemars(description = "switch_window: window ID from list_windows")]
     pub window: Option<String>,
-    #[schemars(
-        description = "X coordinate in pixels relative to the captured window (or monitor for desktop screen captures), when no element ref fits."
-    )]
+    #[schemars(description = "Pixels within the captured window, when no element fits")]
     pub x: Option<i32>,
     pub y: Option<i32>,
-    #[schemars(description = "drag: destination coordinates when no destination element fits.")]
+    #[schemars(description = "drag: destination coordinates")]
     pub to_x: Option<i32>,
     pub to_y: Option<i32>,
     #[schemars(
-        description = "type: literal text (≤1000 printable characters). set_value/clipboard_write: new text (≤10000, newlines allowed). select: option name. wait_for: text to wait for in an element name or value. Never supply secrets."
+        description = "Text to type, set, select, put on the clipboard or wait for. Never secrets."
     )]
     pub text: Option<String>,
     #[schemars(
-        description = "press: a key or chord such as Enter, Tab, Shift+Tab, ArrowDown, F5, Control+Shift+t or Primary+s (Command on macOS, Control elsewhere). Single characters need a modifier; use type for text. System-wide shortcuts and paste are blocked."
+        description = "press: a key or chord such as Enter, Shift+Tab or Primary+s (Command on macOS, Control elsewhere)"
     )]
     pub key: Option<String>,
-    #[schemars(description = "Scroll wheel notches, -10 to 10. Positive scrolls up.")]
+    #[schemars(description = "Scroll notches, -10 to 10; positive scrolls up")]
     pub wheel: Option<i32>,
     #[schemars(
-        description = "snapshot/screenshot with a desktop grant and no current window: monitor index from list_windows (default primary)."
+        description = "Monitor index from list_windows, for a desktop grant with no window"
     )]
     pub monitor: Option<u32>,
-    #[schemars(
-        description = "snapshot: true reads only the web page document of a browser window, deeper and with more elements."
-    )]
+    #[schemars(description = "snapshot: only the web page of a browser window, in more depth")]
     pub page: Option<bool>,
-    #[schemars(
-        description = "wait_for: maximum wait in milliseconds, up to 15000 (default 5000)."
-    )]
+    #[schemars(description = "wait_for: longest wait in milliseconds, up to 15000")]
     pub timeout_ms: Option<u64>,
+    #[schemars(description = "snapshot: every element as JSON with bounds")]
+    pub full: Option<bool>,
+    #[schemars(description = "snapshot: add each element's bounds")]
+    pub bounds: Option<bool>,
+    #[schemars(description = "snapshot: size limit in characters")]
+    pub max_chars: Option<usize>,
+    #[schemars(
+        description = "batch: input actions run in order; the first failure stops the rest"
+    )]
+    #[serde(default)]
+    pub steps: Vec<DesktopStep>,
+    #[schemars(description = "Input: what the window must show afterwards")]
+    pub expect: Option<Expect>,
+    #[schemars(description = "Set after the person approved a payment, send or delete")]
+    pub confirm: Option<bool>,
+}
+
+/// One input action of a batch.
+#[derive(Clone, Debug, Default, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DesktopStep {
+    pub action: String,
+    pub element: Option<String>,
+    pub name: Option<String>,
+    pub role: Option<String>,
+    pub to_element: Option<String>,
+    pub x: Option<i32>,
+    pub y: Option<i32>,
+    pub to_x: Option<i32>,
+    pub to_y: Option<i32>,
+    pub text: Option<String>,
+    pub key: Option<String>,
+    pub wheel: Option<i32>,
+    pub confirm: Option<bool>,
+}
+
+impl DesktopStep {
+    /// The step as a request of its own against the snapshot `snapshot_id`.
+    pub(crate) fn request(&self, snapshot_id: Option<String>) -> DesktopRequest {
+        let step = self.clone();
+        DesktopRequest {
+            action: step.action,
+            snapshot_id,
+            element: step.element,
+            name: step.name,
+            role: step.role,
+            to_element: step.to_element,
+            x: step.x,
+            y: step.y,
+            to_x: step.to_x,
+            to_y: step.to_y,
+            text: step.text,
+            key: step.key,
+            wheel: step.wheel,
+            confirm: step.confirm,
+            ..Default::default()
+        }
+    }
+}
+
+impl DesktopRequest {
+    /// Whether the target is an element, by ref or by description.
+    pub(crate) fn targets_element(&self) -> bool {
+        self.element.is_some() || self.described()
+    }
+
+    /// Whether the target is given by name or role instead of a ref.
+    pub(crate) fn described(&self) -> bool {
+        self.name.is_some() || self.role.is_some()
+    }
+
+    /// Whether the request uses fields a bot computer's desktop does not read.
+    fn device_only(&self) -> bool {
+        self.action == "batch"
+            || self.described()
+            || self.expect.is_some()
+            || self.full.is_some()
+            || self.bounds.is_some()
+            || self.max_chars.is_some()
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -144,6 +216,9 @@ const SNAPSHOT_TTL: Duration = Duration::from_secs(60);
 /// The pause between a `wait_for`'s snapshots.
 const WAIT_INTERVAL: Duration = Duration::from_millis(250);
 
+/// Steps one batch may run.
+pub(crate) const STEP_LIMIT: usize = 12;
+
 /// Lets the screen settle after input, before the "After …" capture.
 fn settle() {
     std::thread::sleep(Duration::from_millis(120));
@@ -173,6 +248,10 @@ struct Snapshot {
     site: Option<String>,
     taken: Instant,
     epoch: u64,
+    /// The view an agent is shown, which the next action's result is compared with.
+    lines: Vec<String>,
+    /// Whether it read only a browser window's page.
+    page: bool,
 }
 
 #[derive(Default)]
@@ -1060,7 +1139,8 @@ impl Call<'_> {
                 self.session.call(payload, TIMEOUT)?
             }
         };
-        self.finish_observation(&mut value, epoch, surface)?
+        let page = request.page.unwrap_or(false);
+        self.finish_observation(&mut value, epoch, surface, page)?
             .map_or(Ok(value), Ok)
     }
 
@@ -1071,6 +1151,7 @@ impl Call<'_> {
         value: &mut Value,
         epoch: u64,
         surface: &'static str,
+        page: bool,
     ) -> Result<Option<Value>, String> {
         let url = value["site"]["url"].as_str().map(str::to_owned);
         if let Some(pending) = self.site_gate(url.as_deref())? {
@@ -1094,6 +1175,8 @@ impl Call<'_> {
             site: url.as_deref().and_then(grant::site_host),
             taken: Instant::now(),
             epoch,
+            lines: compact::lines(value, false, false),
+            page,
         });
         value["snapshotId"] = json!(id);
         value["untrustedContent"] = json!(true);
@@ -1110,7 +1193,8 @@ impl Call<'_> {
             let mut payload = self.base(epoch, "snapshot");
             payload["page"] = json!(request.page.unwrap_or(false));
             let mut value = self.session.call(payload, TIMEOUT)?;
-            if let Some(pending) = self.finish_observation(&mut value, epoch, "window")? {
+            let page = request.page.unwrap_or(false);
+            if let Some(pending) = self.finish_observation(&mut value, epoch, "window", page)? {
                 return Ok(Some(pending));
             }
             if let Some(found) = elements::RefTable::find_text(&value, &text) {
@@ -1135,6 +1219,43 @@ impl Call<'_> {
             return Err(
                 "The current window changed since the snapshot. Take a new snapshot.".into(),
             );
+        }
+        // Nothing has happened yet when a description or a consequence refuses
+        // the action, so the snapshot stays usable for the corrected call.
+        let resolved;
+        let request = if request.element.is_none() && request.described() {
+            match snapshot
+                .refs
+                .find(request.role.as_deref(), request.name.as_deref())
+            {
+                Ok(reference) => {
+                    resolved = DesktopRequest {
+                        element: Some(reference),
+                        ..request.clone()
+                    };
+                    &resolved
+                }
+                Err(error) => {
+                    self.access.snapshot = Some(snapshot);
+                    return Err(error);
+                }
+            }
+        } else {
+            request
+        };
+        if matches!(request.action.as_str(), "click" | "double_click" | "invoke")
+            && request.confirm != Some(true)
+        {
+            let label = request
+                .element
+                .as_deref()
+                .and_then(|reference| snapshot.refs.identity(reference))
+                .map(|(_, name)| name.to_owned())
+                .unwrap_or_default();
+            if let Some(kind) = shown::consequence(&label) {
+                self.access.snapshot = Some(snapshot);
+                return Err(shown::unconfirmed(&label, kind));
+            }
         }
         let capabilities = platform::capabilities();
         let mut action = request.action.clone();
@@ -1227,7 +1348,155 @@ impl Call<'_> {
             site,
             capture: after.map(|(_, artifact)| artifact),
         })?;
+        self.after_input(&mut value, &snapshot, request.expect.as_ref(), epoch);
         Ok(value)
+    }
+
+    /// Takes the snapshot the next input needs and reports what the action
+    /// changed, waiting for `expect` when given. The action has already
+    /// happened, so nothing here fails the call: a snapshot that cannot be
+    /// taken is reported in the result and the agent takes one itself.
+    fn after_input(
+        &mut self,
+        value: &mut Value,
+        before: &Snapshot,
+        expect: Option<&Expect>,
+        epoch: u64,
+    ) {
+        // A screen capture has no elements to compare.
+        if before.surface != "window" {
+            return;
+        }
+        let deadline = Instant::now() + expect.map_or(Duration::ZERO, Expect::timeout);
+        let mut met = None;
+        let observed = loop {
+            let mut payload = self.base(epoch, "snapshot");
+            payload["page"] = json!(before.page);
+            let taken = self.session.call(payload, TIMEOUT).and_then(|mut fresh| {
+                let pending =
+                    self.finish_observation(&mut fresh, epoch, before.surface, before.page)?;
+                Ok(pending.map_or(Ok(fresh), Err))
+            });
+            if !matches!(taken, Ok(Ok(_))) {
+                break taken;
+            }
+            let Some(expect) = expect else { break taken };
+            let reached = self.access.snapshot.as_ref().is_some_and(|snapshot| {
+                expect.met(
+                    &snapshot.lines.join("\n"),
+                    snapshot.site.as_deref().unwrap_or_default(),
+                )
+            });
+            if reached || Instant::now() >= deadline {
+                met = Some(reached);
+                break taken;
+            }
+            self.access.snapshot = None;
+            std::thread::sleep(WAIT_INTERVAL);
+        };
+        match observed {
+            Ok(Ok(fresh)) => {
+                let after = self
+                    .access
+                    .snapshot
+                    .as_ref()
+                    .map(|snapshot| snapshot.lines.clone())
+                    .unwrap_or_default();
+                report_changes(value, &before.lines, &after);
+                value["snapshotId"] = fresh["snapshotId"].clone();
+                if !fresh["site"].is_null() {
+                    value["site"] = fresh["site"].clone();
+                }
+            }
+            Ok(Err(pending)) => value["observation"] = pending,
+            Err(error) => {
+                value["observation"] =
+                    json!(format!("No snapshot was taken after the action: {error}"));
+            }
+        }
+        match (expect, met) {
+            (Some(_), Some(true)) => value["expect"] = json!("met"),
+            (Some(expect), _) => {
+                value["ok"] = json!(false);
+                value["expect"] = json!(format!("not met: {}", expect.describe()));
+            }
+            _ => {}
+        }
+    }
+
+    /// Runs a batch's steps in order against the snapshots each leaves behind,
+    /// stopping at the first that fails. Every step is a guarded input of its
+    /// own, so a pause or a refused action ends the batch where it stands.
+    fn batch(&mut self, request: &DesktopRequest, epoch: u64) -> Result<Value, String> {
+        let (before, origin) = self
+            .access
+            .snapshot
+            .as_ref()
+            .map(|snapshot| (snapshot.lines.clone(), snapshot.refs.clone()))
+            .ok_or("Take a fresh snapshot or screenshot before input.")?;
+        let total = request.steps.len();
+        let mut id = request.snapshot_id.clone();
+        let mut done = 0;
+        let mut failure = None;
+        let mut last = json!({});
+        for (index, step) in request.steps.iter().enumerate() {
+            let mut input = step.request(id.clone());
+            if index + 1 == total {
+                input.expect = request.expect.clone();
+            }
+            // A later step's ref must still name the element the agent saw.
+            let moved = [&step.element, &step.to_element]
+                .into_iter()
+                .flatten()
+                .find(|reference| {
+                    index > 0
+                        && self.access.snapshot.as_ref().is_none_or(|snapshot| {
+                            snapshot.refs.identity(reference) != origin.identity(reference)
+                        })
+                });
+            let ran = match moved {
+                Some(reference) => Err(format!(
+                    "{reference} is no longer the element in your snapshot."
+                )),
+                None => self.input(&input, epoch),
+            };
+            match ran {
+                Ok(value) => {
+                    done += 1;
+                    id = value["snapshotId"].as_str().map(str::to_owned);
+                    last = value;
+                    if id.is_none() && index + 1 < total {
+                        failure = Some(format!(
+                            "Step {} ran, but the window could not be read afterwards.",
+                            index + 1
+                        ));
+                        break;
+                    }
+                }
+                Err(error) if done == 0 => return Err(error),
+                Err(error) => {
+                    failure = Some(format!("Step {}: {error}", index + 1));
+                    break;
+                }
+            }
+        }
+        match self.access.snapshot.as_ref() {
+            Some(snapshot) => {
+                last["snapshotId"] = json!(snapshot.id);
+                report_changes(&mut last, &before, &snapshot.lines);
+            }
+            None => {
+                if let Some(fields) = last.as_object_mut() {
+                    fields.remove("snapshotId");
+                }
+            }
+        }
+        last["done"] = json!(done);
+        if let Some(error) = failure {
+            last["ok"] = json!(false);
+            last["error"] = json!(error);
+        }
+        Ok(last)
     }
 
     fn dispatch(&mut self, request: &DesktopRequest, epoch: u64) -> Result<Value, String> {
@@ -1236,12 +1505,16 @@ impl Call<'_> {
         if grant.read_only && !actions::OBSERVE.contains(&action) && action != "list_windows" {
             return Err(READ_ONLY.into());
         }
+        if action == "batch" {
+            return self.batch(request, epoch);
+        }
         if actions::is_input(request) {
             return self.input(request, epoch);
         }
         if actions::OBSERVE.contains(&action) {
-            let value = self.observe(request, epoch)?;
+            let mut value = self.observe(request, epoch)?;
             if value["status"] != "pending" {
+                present(&mut value, request);
                 self.record(DesktopActionRecord {
                     at: chrono::Utc::now().to_rfc3339(),
                     action: action.into(),
@@ -1374,6 +1647,59 @@ impl Call<'_> {
     }
 }
 
+/// Replaces a snapshot's element JSON with one bounded line per listed
+/// element, between markers that set window text apart from tool output.
+/// `full` keeps the JSON.
+fn present(value: &mut Value, request: &DesktopRequest) {
+    if request.full == Some(true) {
+        return;
+    }
+    let Some(total) = value["elements"].as_array().map(Vec::len) else {
+        return;
+    };
+    let lines = compact::lines(value, false, request.bounds.unwrap_or(false));
+    let default = if request.page == Some(true) {
+        2 * shown::VIEW_BUDGET
+    } else {
+        shown::VIEW_BUDGET
+    };
+    let limit = shown::requested_budget(request.max_chars, default, 40_000);
+    let (text, truncated) = shown::budget(&lines.join("\n"), limit);
+    if let Some(fields) = value.as_object_mut() {
+        fields.remove("elements");
+        fields.remove("untrustedContent");
+    }
+    if total == 0 {
+        return;
+    }
+    value["view"] = json!(shown::fence(&text));
+    value["notice"] = json!(shown::NOTICE);
+    if total > lines.len() {
+        value["unlisted"] = json!(total - lines.len());
+    }
+    if truncated {
+        value["truncated"] = json!(true);
+    }
+}
+
+/// Adds `changed` and, when the view changed, the lines that did.
+fn report_changes(value: &mut Value, before: &[String], after: &[String]) {
+    let changes = shown::diff_lines(&before.join("\n"), &after.join("\n"));
+    value["changed"] = json!(!changes.is_empty());
+    if changes.is_empty() {
+        if let Some(fields) = value.as_object_mut() {
+            fields.remove("delta");
+        }
+        return;
+    }
+    let (text, truncated) = shown::render_changes(&changes, shown::DELTA_BUDGET);
+    value["delta"] = json!(shown::fence(&text));
+    value["notice"] = json!(shown::NOTICE);
+    if truncated {
+        value["truncated"] = json!(true);
+    }
+}
+
 fn summarize(request: &DesktopRequest, target: Option<&str>) -> String {
     let at = || {
         target.map(str::to_owned).unwrap_or_else(|| {
@@ -1464,8 +1790,12 @@ pub(crate) enum Gate {
 /// there is none.
 pub(crate) fn needs_focus(request: &DesktopRequest, background: bool) -> bool {
     match request.action.as_str() {
-        "focus" => request.element.is_none(),
-        "click" | "type" | "scroll" => request.element.is_none() && !background,
+        "batch" => request
+            .steps
+            .iter()
+            .any(|step| needs_focus(&step.request(None), background)),
+        "focus" => !request.targets_element(),
+        "click" | "type" | "scroll" => !request.targets_element() && !background,
         "double_click" | "right_click" | "drag" | "switch_window" => !background,
         "press" => {
             !background
@@ -1550,6 +1880,9 @@ pub async fn execute(
 ) -> Result<Value, String> {
     actions::validate(&request)?;
     if let Some(target) = super::computers::for_run(&runtime, &run) {
+        if request.device_only() {
+            return Err("Batches, name and role targets, expect and snapshot options work only on this device's desktop. On a computer, act by element ref or coordinates.".into());
+        }
         return computer::execute(runtime, run, request, target).await;
     }
     if request.action == "release" {

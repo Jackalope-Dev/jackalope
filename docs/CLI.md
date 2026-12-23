@@ -34,10 +34,11 @@ they do not know, so adding an optional field is compatible.
 
 In the command's source, `main.rs` dispatches what `args.rs` parses; `host.rs`
 finds or starts the host and `connection.rs` keeps a reconnecting connection to
-it. `subcommands.rs` and `once.rs` hold the commands that print and exit. The
+it. `subcommands.rs`, `once.rs` and `doctor.rs` hold the commands that print and exit,
+and `notify.rs` picks the terminal's notification sequence. The
 interactive view lives in `ui/`: `mod.rs` holds its state, and `events`,
-`refresh`, `keys`, `commands`, `pickers`, `conversation`, `feed`, `selection`
-and `editor` each add one concern, with drawing under `ui/render/`.
+`refresh`, `keys`, `commands`, `pickers`, `conversation`, `feed`, `selection`,
+`find`, `peek`, `tools` and `editor` each add one concern, with drawing under `ui/render/`.
 `ui/harness.rs` tests the view without a terminal or the app: a fake host on a
 private socket serves fixture conversations and records requests, tests press keys,
 type commands and click, and frames render to text. Run
@@ -85,7 +86,10 @@ terminal and the app together. Leaving a terminal does not stop work.
 | `jackalope --continue`, `-c` | Rejoins this directory's latest conversation |
 | `jackalope --resume [id]`, `-r` | Opens the conversation picker, or rejoins by id |
 | `jackalope attach <id>` | Rejoins a conversation; any unambiguous id prefix works |
+| `jackalope board` | Opens the conversation view on the board of every open conversation; `agents` is an alias |
 | `jackalope ls` | Lists open conversations with their project, state and age |
+| `jackalope logs <id>` | Prints a conversation's transcript: each message under who wrote it, then what the agent is writing or asking |
+| `jackalope rm <id>` | Archives a conversation after you confirm, as Finish does: it leaves the open list and keeps its history. Running work is refused until stopped; `--yes` skips the question |
 | `jackalope stop <id>` | Stops the work a conversation is running |
 | `jackalope answer <id> [reply]` | Shows the question a conversation is waiting on, or answers it by text or option number |
 | `jackalope diff <id>` | Prints a conversation's changes since its worktree left the project's commit, uncommitted edits included; `--stat` summarizes them. New untracked files are listed on stderr |
@@ -97,23 +101,58 @@ terminal and the app together. Leaving a terminal does not stop work.
 | `jackalope plan approve <id> [single\|subtasks\|swarm]` | Shows the assumptions, asks, and approves the latest revision; `--yes` skips the question |
 | `jackalope plan rounds <id> [pause\|resume\|stop\|approve]` | Prints a swarm's (beta) round line and any proposed next round, or acts on its rounds. `approve` lists the proposal and asks before starting it; `--yes` skips the question. Editing a proposal happens in the app |
 | `jackalope status` | Shows the host, its endpoint and profile, and this project's running swarms with their round line and whether one needs you; `--json` adds `swarms` |
+| `jackalope doctor` | Checks the app, protocol version, profile folder, each agent's install and sign-in state, Git, the command on `PATH`, colour, modified keys, notifications and the editor, with a fix under each problem. Exit status 1 when a check fails |
 
 `ls`, `status`, `plans` and `plan` accept `--json`. Options take a value as `--agent codex` or
 `--agent=codex`; `--` ends options, and an argument containing a space is
 always message text. Unknown or misplaced options are refused with exit status 64.
+`-p --name <title>` titles the conversation the message starts.
 
 Inside a conversation, typing `/` opens an interactive command menu, and `/help`
 lists commands: `/new`, `/bg`, `/sharpen`, `/init`, `/sessions`, `/close`, `/tabs`, `/projects`, `/agents`, `/settings`,
 `/status`, `/board`, `/agent`, `/model`, `/usage`, `/theme`, `/learn`, `/learnings`, `/files`, `/review` (or `/diff`), `/merge`, `/pr`, `/stop`, `/retry`, `/answer`, `/finish`, `/resume`, `/pause`,
 `/unpause`, `/unqueue`, `/copy`, `/history`, `/kill`, `/clear`, `/plan`, `/plans`, `/revise`,
-`/approve`, `/replan`, `/export`, `/deviation`, `/rounds`, `/browser`, `/computer`, `/open` and `/quit`. Pickers
+`/approve`, `/replan`, `/export`, `/deviation`, `/rounds`, `/browser`, `/computer`, `/context`, `/rename`,
+`/find`, `/expand`, `/attach`, `/rewind`, `/undo`, `/next`, `/mcp`, `/skills`, `/permissions`, `/login`,
+`/doctor`, `/upgrade`, `/feedback`, `/open` and `/quit`. Pickers
 filter as you type. `/new <message>` starts
 and shows a conversation; `/bg <message>` starts one and stays on the current one.
 `/board` replaces the conversation with one row per open conversation, those that
 need you first, then working ones, each with its state, agent and current step;
-typing filters it, Enter opens the chosen one and Esc returns.
-`/status` prints the project and branch, the open work's state, agent and model, the
-conversations that need you and each agent's state, without leaving the conversation.
+typing filters it, Enter opens the chosen one and Esc returns. A row ends with the
+conversation's branch. Space peeks at the highlighted conversation under the rows: the
+question it asks with numbered options, or the end of its latest reply, and an input.
+A digit answers with that option, typed text and Enter answer the question or send the
+conversation its next message, Enter on an empty input opens it, Up and Down peek at
+another row and Esc returns to the board. Alt+0 or `/next` shows the next conversation
+that needs you from anywhere, the board included.
+`/status` prints the project and branch, the open work's state, agent and model, its
+context use and tokens, the conversations that need you and each agent's state, without
+leaving the conversation. `/context` (or `/tokens`) prints how full the context is,
+tokens in, out, cached and written to the cache across the conversation's turns, and
+the estimated cost when every turn reported one. `/rename <title>` retitles the
+conversation in every terminal and the app.
+`/find <text>` (or Ctrl+F on an empty input) scrolls to the newest message containing
+the text, ignoring case; `n` and `N` step to newer and older matches while the input is
+empty, the status line counts them, and Esc ends the search. `/expand [n]` prints a step
+of the current turn in full, the newest by default.
+`/attach <path>` adds a file or image to the message being written as the line the
+app's composer writes (`Attached image: <path>`); pasting or dropping an image file's
+path does the same, and Alt+V attaches the image on the clipboard (PowerShell on
+Windows, `pngpaste` or AppleScript on macOS, `wl-paste` or `xclip` on Linux), which the
+app copies into the project's `.jackalope/attachments`.
+`/rewind` lists the conversation's earlier turns, newest first, with how many turns
+each choice undoes. Choosing one asks first, then rewinds as **Edit from here** does in
+the app: later turns and their file changes are undone and the turn's message returns
+to the input. `/undo`, or the list's last row, reverses the latest rewind while the app
+still keeps it. Running work must be stopped first.
+`/mcp`, `/skills` and `/permissions` list the project's tool connections with scope and
+transport, the skills agents can use in it, and whether routine requests are
+auto-approved along with the commands always allowed here. The lists are read-only;
+their last row opens the app, and the auto-approve row opens `/settings`.
+`/login` prints each agent's account or sign-in state and how to connect one,
+`/doctor` runs the checks of `jackalope doctor` for this terminal, `/upgrade` prints
+the version and where updates come from, and `/feedback` opens the app for feedback.
 `/merge [message]` prepares a merge of the latest attempt as `jackalope merge` does,
 lists its files and asks. It pauses the conversation first, since the host prepares
 merges only for paused conversations; declining, or a merge that fails, resumes it. `/pr [title]` asks whether to open a draft or ready pull
@@ -171,7 +210,8 @@ skipping dependency and build folders; it is read in the background and again af
 Naming an agent (`@codex fix the flaky test`) starts the message with that agent,
 without the name in the text; naming several starts one conversation per agent and
 shows the first. An agent named while a conversation is open starts a new one, since
-a conversation keeps its agent.
+a conversation keeps its agent. A line range after a file (`@src/main.rs#L10-40`) is
+sent as written; completion stops at the `#`.
 
 ### Plan mode
 
@@ -197,7 +237,8 @@ the plan's test criteria, or "No automatic check: results are reviewed but not
 test-verified" with a hint to add a check command in the app), sections changed since
 the previous revision, pending deviations and progress once the plan runs. `/revise <comments>` asks the planner for a
 new revision, Ctrl+G opens the plan in `$VISUAL` or `$EDITOR` (Notepad or `vi` when
-neither is set) and saves a changed file as a new revision, `/approve [single|subtasks|swarm]`
+neither is set) and saves a changed file as a new revision (with text in the input, or
+no plan open, Ctrl+G edits the draft instead), `/approve [single|subtasks|swarm]`
 approves the revision shown (default: the recommendation), `/export [path]` saves it into
 the repository without committing, `/replan [why]` revises a running plan from what is
 done, and `/deviation` opens a picker to accept and amend, redo or re-plan a pending
@@ -226,8 +267,16 @@ deviations carry `amendment`; projects carry `verifyCommand`, `autoVerify`,
 `questionCap` and `plannerAgent`; and `set-project-settings` accepts `question_cap` and
 `planner_agent` (empty plans with the task's agent). Session views carry `run` (stages,
 duration, step counts, the check and the newest typed steps) and session summaries carry
-`agent` and `step`. Older hosts omit them and the
+`agent`, `step` and `branch`. Older hosts omit them and the
 protocol version is unchanged. See [plan mode](PLAN-MODE.md) for the document format.
+
+The host also answers `context` (`context`: `used`, `window`, token totals, `costUsd`,
+`turns`, `unreported`), `rename`, `rewind-turns` (`turns` and the attempt whose rewind
+can be undone), `rewind` (`rewound` with the turn's prompt), `undo-rewind`,
+`capabilities` (`connections`, `skills`, `rules`), `attach` (`attached` with the saved
+path) and `open-page`. A host that predates one answers with an error, and the terminal
+says the app needs updating or falls back: `/feedback` opens the window and a clipboard
+image is attached from its temporary file.
 
 A leading `/`, `!` or `@` is the input's mode: the prompt at the left of the input
 shows it (violet for commands, or teal when the project's accent is violet; amber for
@@ -317,10 +366,17 @@ draft (Ctrl+Y restores it), returns to the latest output when scrolled back, and
 pressed twice stops running work. Readline keys work: Ctrl+A/E, Ctrl+W, Alt or Ctrl
 with Backspace, Left and Right, Ctrl+U/K and Ctrl+Y. A line starting with a space
 is not saved to history. Page Up and Page Down scroll a screen at a time; while
-scrolled back the view stays put as output arrives. Ctrl+L clears notes and finished
+scrolled back the view stays put as output arrives, the status line counts new
+messages below, and End on an empty input (or Esc) returns to the latest. Alt+Up and
+Alt+Down scroll to your previous and next message while the changes panel is closed.
+Ctrl+G opens the draft in `$VISUAL` or `$EDITOR` and puts the saved text back in the
+input. Ctrl+L clears notes and finished
 `!` output. Ctrl+Z suspends to the shell on macOS and Linux. The window title shows
 the conversation's state, and the bell rings when work finishes or needs you
-(`JACKALOPE_BELL=0` silences it). Switches such as these read `1`, `true`, `yes` or
+(`JACKALOPE_BELL=0` silences it). While the terminal is unfocused, the same moments
+also send a desktop notification where the terminal has one: OSC 99 in kitty, OSC 9 in
+iTerm, Ghostty and WezTerm, OSC 777 in foot and rxvt. Other terminals, tmux and screen
+get the bell only, and `JACKALOPE_NOTIFY=0` turns notifications off. Switches such as these read `1`, `true`, `yes` or
 `on` as on and `0`, `false`, `no` or `off` as off. Dragging selects and copies text
 through the platform clipboard tool, or OSC 52 over SSH; Shift or Option while
 dragging uses the terminal's own selection. Ctrl+C clears the input, then stops

@@ -18,6 +18,8 @@ pub struct Options {
     pub stream: bool,
     pub timeout: Option<Duration>,
     pub cold_start: Option<ColdStart>,
+    /// `--name`: the conversation's title, in place of one taken from the message.
+    pub name: Option<String>,
 }
 
 /// Runs `message` and returns the process exit status.
@@ -34,6 +36,15 @@ pub fn run(message: String, options: Options) -> Result<i32, String> {
         return compare(connection, &project.path, message, options);
     }
     let session_id = connection.start(&project.path, message, options.agent, options.model)?;
+    if let Some(title) = options.name {
+        // The work has started either way, so an app too old to rename only warns.
+        if let Err(error) = connection.call(&protocol::Request::Rename {
+            session_id: session_id.clone(),
+            title,
+        }) {
+            eprintln!("Could not name the conversation: {error}");
+        }
+    }
     let progress = std::io::stderr().is_terminal() && !options.json;
     // The watch blocks, so it gets a connection of its own.
     let mut watcher = Connection::lazy(connection.handshake().clone());

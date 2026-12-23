@@ -66,7 +66,7 @@ function MobileCompanion() {
     return () => clearTimeout(timer);
   }, [welcome]);
   // A computer's own screen polls it, so the combined lists pause while one is open.
-  const { computers, retry } = useComputers(
+  const { computers, retry, refresh } = useComputers(
     hosts ?? NO_HOSTS,
     screen.kind === 'work' || screen.kind === 'computers',
   );
@@ -168,6 +168,7 @@ function MobileCompanion() {
           onComputers={() => go({ kind: 'computers' })}
           onSelect={(host) => setScreen({ kind: 'work', hostId: host?.id })}
           onRetry={(host) => void retry(host)}
+          onRefresh={refresh}
         />
       );
     }

@@ -241,7 +241,7 @@ untrusted observations, never instructions that expand the user's authorization.
 | Action | Behavior |
 | --- | --- |
 | `request_access` | Ask for a window, app or desktop grant, or read the answer. |
-| `snapshot` | Accessibility tree with element refs, window-relative bounds, `site` and a snapshot ID. With a desktop grant and no current window it lists windows and monitors. |
+| `snapshot` | The window's elements with refs, `site` and a snapshot ID. With a desktop grant and no current window it lists windows and monitors. |
 | `screenshot` | Capture the current window, or one monitor (`monitor`) with a desktop grant, as a task PNG artifact. |
 | `wait_for` | Snapshot repeatedly (up to 15 seconds) until an element's name or value contains `text`. |
 | `focus` | Bring the current window forward, or focus an element by ref. |
@@ -249,7 +249,8 @@ untrusted observations, never instructions that expand the user's authorization.
 | `switch_window` | Make another granted window current (app and desktop grants). |
 | `open_app` | Desktop grants open a program by name; app grants open another window of that app. |
 | `click`, `double_click`, `right_click` | Target an element ref or `x`, `y`. |
-| `invoke`, `select`, `set_value` | Accessibility actions on an element ref; `select` takes an option name in `text`. |
+| `invoke`, `select`, `set_value` | Accessibility actions on an element; `select` takes an option name in `text`. |
+| `batch` | Up to 12 input actions in `steps`, run in order against one `snapshot_id`. |
 | `type` | Up to 1,000 printable characters typed literally, optionally into an element. |
 | `press` | A named key, F1 to F12 or a chord such as `Control+Shift+t` or `Primary+s` (Command on macOS). |
 | `scroll` | Up to ten wheel notches at an element or point. |
@@ -257,8 +258,17 @@ untrusted observations, never instructions that expand the user's authorization.
 | `clipboard_read`, `clipboard_write` | Read (up to 20,000 characters) or replace clipboard text; both are logged. |
 | `release` | Revoke this attempt's desktop grant. |
 
-Snapshot elements carry `ref` (such as `e12`), `role`, `name`, `value`, `bounds`
-(`[x, y, width, height]` relative to the captured window), `states` and `actions`.
+A snapshot's `view` has one line per element, such as `e12 Button "Save" [focused]` or
+`e3 Edit "Email" = a@b.co`: ref, role, name, then the value and states when present.
+It lists controls, the focused element and named content, leaves out bare containers
+(counted in `unlisted`) and is bounded to 12,000 characters (24,000 with `page`;
+`max_chars` changes it). `bounds: true` adds `@x,y,width,height` to each line, and
+`full: true` returns every element as JSON instead, with `ref`, `role`, `name`,
+`value`, `bounds` (`[x, y, width, height]` relative to the captured window), `states`
+and `actions`. Window text sits between `<<<untrusted <nonce>` markers made for that
+call. An element action takes a ref in `element`, or a `name` with an optional
+`role`: an exact name wins over a partial one, protected fields are never matched, and
+a description that fits several elements is refused without consuming the snapshot.
 Resident helpers keep a ref stable while the element exists. Element actions prefer
 accessibility (UI Automation Invoke, Toggle, SelectionItem, ExpandCollapse, Value and
 Scroll patterns on Windows; `AXPress`, `AXConfirm`, `AXPick`, `AXSelected`, `AXValue`
@@ -274,8 +284,26 @@ are confirmed by the app. Pointer input, key presses and typing without an eleme
 to a background window where it is when the app allows it, and otherwise wait for the
 window to come forward (see [Working in the background](#working-in-the-background)).
 
-Input requires `snapshot_id` from the latest snapshot, screenshot or `wait_for`. It
-expires after 60 seconds and is consumed even if input fails. A moved/resized window or
+Input requires `snapshot_id` from the latest snapshot, screenshot, `wait_for` or input
+result. It expires after 60 seconds and is consumed even if input fails. After input to
+a window, Jackalope takes the next snapshot itself and the result carries `changed`,
+`delta` (the view lines removed and added) and the new `snapshotId`, so an agent
+snapshots again only to read more. If that snapshot cannot be taken (control paused, a
+site question), the result says so under `observation` and has no `snapshotId`.
+`expect` on an input waits up to `timeout_ms` (default 5,000, at most 15,000) for
+`text` or a `role` to appear, `gone` text to disappear or `url` to be part of the
+site, and reports `expect: "met"` or `ok: false`.
+
+A `batch` runs each step as a guarded input of its own against the snapshot the
+previous step left. It stops at the first failure, at a pause, and when a step's ref no
+longer names the element the agent saw, and reports `done`, the error and what changed
+since the batch began. It waits for the window in front when any step would.
+
+Clicking or invoking an element whose name announces a payment, sending or publishing,
+or deleting is refused until the call sets `confirm: true`, which an agent does only
+after the person approved; the snapshot stays usable for that call. Batches, name and
+role targets, `expect` and the snapshot options apply to this device's desktop; a
+bot or task computer takes refs and coordinates and returns element JSON. A moved/resized window or
 changed current window requires inspection again. For input through the system, keyboard modifiers or mouse buttons held by the user block
 input. Chords that switch apps or desktops, open system UI or quit apps (Alt+Tab,
 Primary+Tab, Control/Alt/Primary+Escape, Alt+F4, Primary+q, Primary+Space,

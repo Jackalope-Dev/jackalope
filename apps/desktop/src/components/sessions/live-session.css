@@ -232,6 +232,13 @@
 .live-reply > div {
   min-width: 0;
   max-width: min(88%, 52rem);
+}
+/* Copy and the time sit under the bubble, as they do under a sent message, so the row
+   they are revealed in never reads as empty space inside the reply. */
+.live-reply .live-receipt {
+  margin-top: 4px;
+}
+.live-bubble {
   padding: 10px 14px 12px;
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-xs) var(--radius-2xl) var(--radius-2xl) var(--radius-2xl);

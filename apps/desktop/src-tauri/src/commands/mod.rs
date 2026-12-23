@@ -80,6 +80,7 @@ pub mod outcomes;
 pub mod permission_risk;
 pub mod permission_rules;
 pub mod planning;
+pub mod plugins;
 pub mod previews;
 pub mod question_risk;
 pub mod readiness;

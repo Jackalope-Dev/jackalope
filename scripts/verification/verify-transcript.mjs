@@ -300,7 +300,8 @@ async function checkBehavior(page) {
   let copied = '';
   for (let attempt = 0; attempt < 100 && !copied; attempt++) {
     await page.waitForTimeout(100);
-    copied = await page.evaluate(() => navigator.clipboard.readText());
+    // The Windows clipboard returns CRLF line endings.
+    copied = (await page.evaluate(() => navigator.clipboard.readText())).replaceAll('\r\n', '\n');
   }
   assert.ok(copied.includes('## Reply 0\n') && copied.includes('## Reply 1999\n'));
   assert.equal(

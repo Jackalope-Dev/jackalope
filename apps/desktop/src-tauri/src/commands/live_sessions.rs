@@ -7,6 +7,7 @@ pub use topics::*;
 mod learning;
 pub use learning::*;
 mod rewind;
+mod title;
 
 use super::integration::IntegrationError;
 use super::{
@@ -1531,7 +1532,7 @@ fn next_batch(messages: &[SessionMessage]) -> Vec<&SessionMessage> {
 }
 
 fn batch_prompt_with(session: &LiveSession, messages: &[&SessionMessage], memory: &str) -> String {
-    let mut prompt = format!("Live session: {}\nHandle the following user messages in order as one coherent batch. Group related changes; later corrections override earlier requests. Answer questions without assuming they authorize unrelated edits. Implement requested changes fully, preserving prior session work. Do not commit, push, reset, change branches, or create another worktree. Leave cumulative changes for review. Use the existing harness for tools, checks and user questions. Report a concise result, changed behavior and actual checks; do not call a change tested merely because it was implemented.\n", session.title);
+    let mut prompt = format!("Live session: {}\nHandle these messages in order as one batch; later ones override earlier ones. A question does not authorize unrelated edits. Keep earlier work from this conversation. Do not commit, reset, change branches or create another worktree.\n", session.title);
     if let Some(persona) = &session.persona {
         prompt.push_str(&format!(
             "You are {}, a saved Jackalope bot. Follow the user's standing instructions for this bot in every batch unless a message overrides them:

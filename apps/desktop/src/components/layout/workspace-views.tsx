@@ -90,6 +90,9 @@ const McpWorkspace = lazy(() =>
 const SkillsPage = lazy(() =>
   import('../skills/SkillsPage').then((m) => ({ default: m.SkillsPage })),
 );
+const PluginsPage = lazy(() =>
+  import('../plugins/PluginsPage').then((m) => ({ default: m.PluginsPage })),
+);
 const ProjectContext = lazy(() =>
   import('../projects/ProjectContext').then((m) => ({ default: m.ProjectContext })),
 );
@@ -172,6 +175,7 @@ export const VIEW_PAGES: Record<PageTab, (ctx: ViewContext) => ReactNode> = {
   'mcp-marketplace': (ctx) => mcpWorkspace(ctx, 'marketplace'),
   'connected-apps': () => <ConnectedApps />,
   skills: () => <SkillsPage />,
+  plugins: () => <PluginsPage />,
   usage: (ctx) => <UsageDashboard onTask={() => ctx.open('kanban')} />,
   browser: (ctx) => (
     <BrowserHarness onOpenProject={ctx.openProjectSetup} onTask={(id) => openTask(ctx, id)} />

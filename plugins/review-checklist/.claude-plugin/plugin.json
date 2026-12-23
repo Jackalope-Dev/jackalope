@@ -1,0 +1,7 @@
+{
+  "name": "review-checklist",
+  "version": "1.0.0",
+  "description": "A review pass that checks a change against its request, its tests and its risk before it is called done.",
+  "author": { "name": "Jackalope" },
+  "license": "Apache-2.0"
+}

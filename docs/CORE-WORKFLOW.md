@@ -147,7 +147,13 @@ deliberately named tasks retain their titles. Existing work takes priority in th
 New work opens the composer, and secondary actions live in the work actions menu.
 Result contains earlier exchanges, agent response and the latest screenshot. Review
 opens directly to changed files, with project checks, requirements and agent evidence
-alongside. Optional review tools are disclosed, and merge preparation opens explicitly.
+alongside. Optional review tools are disclosed. Finished work in its own worktree leads
+with one action that opens Review's Merge view, which prepares the merge as it opens: a
+single result prepares once per attempt, shows its commit message and keeps a button to
+retry or to update the preview after the message changes. Preparation waits while
+project checks or promised outcomes are unconfirmed. Merging accepts the work, so it
+records the approval before applying; Approve work stays for accepting without merging
+and asks what was verified only when the task promised outcomes.
 Activity keeps
 searchable agent messages. Details contains account, model, workspace, instructions,
 usage, the original request and connection choices. Attempt history stays beside the page navigation.
@@ -291,6 +297,16 @@ skipped and reported as skipped rather than run again. A preparation command tha
 was stopped mid-progress is retried once automatically; a command that ran and
 reported a failing status is not repeated.
 
+What preparation writes into paths Git does not ignore, such as a lockfile the setup
+command creates or rewrites, a copied setup file or a file it removes, is recorded on the
+attempt (`TaskRun.preparedFiles`, up to 2,000 paths) and carried by its follow-ups and by
+a retry in the same workspace. While such a file still holds exactly what preparation
+left, it is not the attempt's change: it is absent from the changed files, line counts,
+review patch, automatic commits and the merge, and it does not keep a merged worktree
+from being cleaned up. Once the agent or the person edits it, it is a change like any
+other. A file that already differed from the base before preparation is never recorded.
+Rewind checkpoints still save every file.
+
 Before preparing a new isolated worktree, Jackalope clones the installed folders the
 project checkout has beside their manifests into the same place, but only when both
 checkouts' dependency manifests fingerprint the same for the preparation command:
@@ -410,7 +426,10 @@ under Desktop, Documents, Downloads, `~/Library` (including iCloud Drive), Pictu
 Music, Public or a mounted volume is matched to a project by its path text alone and marked
 **Folder not checked (protected location)**, because looking there would make macOS ask for
 permission; the folder is checked only when the person continues the conversation or adds it as a
-project. The history import and project discovery follow the same rule. Opening one shows its
+project. The history import and project discovery follow the same rule. Windows and Linux do
+not ask, so there project discovery suggests a repository under Desktop or Documents that a
+session or an editor names; it does not walk those folders, and on every system it leaves out
+repositories under Downloads. Opening one shows its
 transcript with tool names; subagent work is not shown. Reading is local and nothing is
 uploaded; Settings → Privacy turns it off and deletes the index.
 
@@ -467,8 +486,11 @@ The primary action opens that path: inspect the change, merge into the task targ
 branch, then remove the workspace. The explicit merge still retains source/target
 snapshots, check requirements, conflict handling and receipt recovery. Mark reviewed
 still only records a review. Merging does not push. Source cleanup follows the merge
-choice and defaults on. Integrated work continues through a new task based on the
-updated target, with the earlier result attached.
+choice and defaults on. Before a worktree is removed, the warm agent processes Jackalope
+keeps in it between turns are stopped, because Windows cannot delete a folder a process
+runs in; a conversation that had one resumes from its saved session. A folder another
+process still holds is left registered and reported. Integrated work continues through a
+new task based on the updated target, with the earlier result attached.
 
 A pull request opened from Delivery, or found on the task branch by its GitHub check, is
 followed per task in renderer storage (`stores/pullRequestStore.ts`) and re-read through

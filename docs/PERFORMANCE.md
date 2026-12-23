@@ -42,12 +42,62 @@ checks following, Jump to latest, sending, find across unrendered rows, selectio
 retention, rewound-turn groups, Edit from here on virtualized rows, reduced motion and light/dark at three widths. Metrics go under
 `output/playwright/transcript/`; they are diagnostic, not installed-app acceptance.
 
+Run `node scripts/verification/performance.mjs --streaming` against the desktop development
+server (`JACKALOPE_PREVIEW_URL`) to measure how much of the shell renders while a reply
+streams. It mounts the shell with a 300-message conversation open and sixty others in the
+sidebar, appends text 50 times a second and reports React commits, render time, frame
+intervals, long tasks and renders per component (`rendersPerUpdate` should stay near one
+or two for `WorkRow`, `SessionMessageRow` and `Block`). `--through-refresh` sends the
+updates through the refresh observer, as native change events arrive; `--messages`,
+`--updates-per-second` and `--seconds` set the load. It needs development React, so its
+timings compare runs on one machine and are not installed-app figures.
+
+After a desktop build, `node scripts/check-startup-budget.mjs [dist]` walks the static
+imports of the page's entry script and fails when they exceed the byte or file budget or
+include a chunk that must load lazily (the graph views, terminal, diff, Markdown,
+onboarding and settings). `--json` lists every startup script with its size. Raise the
+budget in that script only with a measured reason; its unit test is
+`node --test scripts/check-startup-budget.test.mjs`.
+
 Run `node scripts/verification/verify-workbench.mjs` for isolated browser checks of
 the workspace sidebar, terminal focus and reconnect, topic selection in large conversations,
 detached-window drafts and feedback recovery. It starts its own Vite server and uses
 mock native commands; it does not prove installed shell or window behavior.
 
+## Startup contracts
+
+- The entry imports only what the first paint of Work needs. Pages, the conversation
+  view, Markdown, diff, terminal, graph views, onboarding and settings load on demand.
+  The build keeps React and the store library in their own chunk (`vite.config.ts`), so
+  the graph library's chunk is not pulled into the first paint by the code it shares.
+- Dialog hosts that open from a command (`DeferredHost`) load when first asked for, and
+  an event that arrives while one loads is repeated for it. Hosts that also act on their
+  own, such as the history import offer and release notes, mount once the page is idle.
+- Observers the first paint does not need (sync, feedback activity, bots, pull requests,
+  conversations from other CLIs) start through `useIdleEffect`, one per idle period,
+  with a one-second bound on each wait.
+
 ## Runtime contracts
+
+- Native change notifications are coalesced to one event per 100 ms, and the renderer
+  reads at most one snapshot per event burst, so a streaming reply commits well under
+  once per frame however fast output arrives.
+- The work list every surface reads (`useWorkspaceWork`) is computed once per change of
+  its inputs and shared by its readers. Items whose fields are unchanged keep their
+  objects, and merged runs keep theirs, so memoized rows such as the sidebar's render
+  only for the work that changed. The shell selects counts and ids from the session
+  store, never its whole lists.
+- A transcript row (`SessionMessageRow`) renders again only when its message, reply or
+  state changes. Handlers reach rows through a ref. Markdown components keep their
+  identity, so a growing reply parses only its last block, and finished replies keep
+  their parsed and highlighted output. Message times are formatted once per timestamp
+  and day.
+- Polling that only refreshes what is on screen uses `visibleInterval`: it rests while
+  the window is hidden and runs once when it is shown again. Background work the person
+  expects to continue (sync, worktree retention, pull request checks at their hidden
+  cadence) keeps its own timers.
+- Resting the pointer on, or focusing, a conversation in the sidebar loads the
+  conversation view's code and the newest replies the snapshot left out.
 
 - Live-session clients send bounded content revisions. Native snapshots return only
   changed sessions and attempts plus the complete current revision inventory. The

@@ -28,44 +28,64 @@ fn main() {
     let package = root.join("../../../node_modules/agent-browser");
     let metadata = std::fs::read_to_string(package.join("package.json"))
         .expect("Run pnpm install --frozen-lockfile before building Jackalope");
-    // The computer image installs the same version (resources/computer/Dockerfile).
     assert!(
-        metadata.contains("\"version\": \"0.41.1\""),
+        metadata.contains("\"version\": \"0.45.1\""),
         "Unexpected agent-browser version"
     );
     let target = std::env::var("TARGET").unwrap();
-    let platform = if target.contains("windows") {
-        "win32"
-    } else if target.contains("apple") {
-        "darwin"
-    } else if target.contains("linux") && target.contains("musl") {
-        "linux-musl"
-    } else if target.contains("linux") {
-        "linux"
-    } else {
-        panic!("agent-browser does not support target {target}")
-    };
     assert!(
         target.starts_with("aarch64") || target.starts_with("x86_64"),
         "Unsupported browser architecture: {target}"
     );
-    let arch = if target.starts_with("aarch64") && platform != "win32" {
-        "arm64"
+    let arm = target.starts_with("aarch64");
+    // agent-browser ships each native binary in its own optional package.
+    // Windows on ARM runs the x64 build.
+    let binary = if target.contains("windows") {
+        "win32-x64-msvc"
+    } else if target.contains("apple") {
+        if arm {
+            "darwin-arm64"
+        } else {
+            "darwin-x64"
+        }
+    } else if target.contains("linux") {
+        match (arm, target.contains("musl")) {
+            (true, true) => "linux-arm64-musl",
+            (true, false) => "linux-arm64-gnu",
+            (false, true) => "linux-x64-musl",
+            (false, false) => "linux-x64-gnu",
+        }
     } else {
-        "x64"
+        panic!("agent-browser does not support target {target}")
     };
-    let suffix = if platform == "win32" { ".exe" } else { "" };
-    let name = format!("agent-browser-{platform}-{arch}{suffix}");
+    let suffix = if target.contains("windows") {
+        ".exe"
+    } else {
+        ""
+    };
     let destination = root.join("resources/agent-browser");
     std::fs::create_dir_all(&destination).unwrap();
-    let source = package.join("bin").join(&name);
+    // pnpm installs the platform package beside agent-browser's real directory;
+    // a hoisting installer puts it in the top-level node_modules.
+    let relative = format!("@agent-browser/cli-{binary}/bin/agent-browser{suffix}");
+    let source = std::fs::canonicalize(&package)
+        .ok()
+        .and_then(|real| real.parent().map(|modules| modules.join(&relative)))
+        .filter(|path| path.is_file())
+        .unwrap_or_else(|| root.join("../../../node_modules").join(&relative));
     println!("cargo:rerun-if-changed={}", source.display());
     println!(
         "cargo:rerun-if-changed={}",
         package.join("package.json").display()
     );
     let staged = destination.join(format!("agent-browser{suffix}"));
-    stage(&staged, &std::fs::read(&source).unwrap());
+    let bytes = std::fs::read(&source).unwrap_or_else(|error| {
+        panic!(
+            "agent-browser's native binary is missing at {} ({error}). Run pnpm install --frozen-lockfile with optional dependencies enabled.",
+            source.display()
+        )
+    });
+    stage(&staged, &bytes);
     if target.contains("apple") {
         let source = root.join("src/commands/desktop_control/macos.swift");
         println!("cargo:rerun-if-changed={}", source.display());

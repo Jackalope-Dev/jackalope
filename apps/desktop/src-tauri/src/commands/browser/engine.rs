@@ -10,7 +10,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const RESPONSE_LIMIT: usize = 2_000_000;
+const RESPONSE_LIMIT: usize = 8_000_000;
 pub const COMMAND_TIMEOUT: Duration = Duration::from_secs(30);
 
 fn executable() -> Result<PathBuf, String> {
@@ -27,6 +27,9 @@ fn executable() -> Result<PathBuf, String> {
 pub struct Engine {
     pub directory: PathBuf,
     pub media: std::sync::Mutex<(String, bool)>,
+    /// The address and accessibility tree the agent last saw, which the next
+    /// action's result is compared with.
+    pub seen: std::sync::Mutex<Option<(String, String)>>,
     child: Child,
     tree: Arc<ProcessTree>,
     canceled: Arc<std::sync::atomic::AtomicBool>,
@@ -128,6 +131,7 @@ impl Engine {
             .push(tree.clone());
         let mut engine = Self {
             media: std::sync::Mutex::new(("no-preference".into(), false)),
+            seen: std::sync::Mutex::new(None),
             directory,
             child,
             tree,

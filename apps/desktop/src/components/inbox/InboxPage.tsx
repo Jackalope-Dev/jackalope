@@ -360,7 +360,7 @@ export function InboxPage({ onNewWork }: { onNewWork: () => void }) {
   const pictures = happened.filter((event) => event.picture).slice(0, PICTURE_LIMIT);
 
   const needsSection = show('needs') && decisions.length > 0 && (
-    <section className="inbox-section" aria-labelledby="inbox-needs">
+    <section key="needs" className="inbox-section" aria-labelledby="inbox-needs">
       <h2 id="inbox-needs" className="inbox-section-title">
         Needs you <span className="inbox-count">{decisions.length}</span>
       </h2>
@@ -378,7 +378,7 @@ export function InboxPage({ onNewWork }: { onNewWork: () => void }) {
   );
 
   const resultsSection = show('activity') && happened.length > 0 && (
-    <section className="inbox-section" aria-labelledby="inbox-results">
+    <section key="results" className="inbox-section" aria-labelledby="inbox-results">
       <div className="inbox-section-heading">
         <h2 id="inbox-results" className="inbox-section-title">
           New results <span className="inbox-count">{happened.length}</span>
@@ -436,7 +436,7 @@ export function InboxPage({ onNewWork }: { onNewWork: () => void }) {
   );
 
   const alertsSection = show('alerts') && alerts.length > 0 && (
-    <section className="inbox-section" aria-labelledby="inbox-alerts">
+    <section key="alerts" className="inbox-section" aria-labelledby="inbox-alerts">
       <div className="inbox-section-heading">
         <h2 id="inbox-alerts" className="inbox-section-title">
           Alerts <span className="inbox-count">{alerts.length}</span>
@@ -468,7 +468,7 @@ export function InboxPage({ onNewWork }: { onNewWork: () => void }) {
 
   const moreRunning = running.length - RUNNING_LIMIT;
   const runningSection = show('activity') && (
-    <section className="inbox-section" aria-labelledby="inbox-running">
+    <section key="running" className="inbox-section" aria-labelledby="inbox-running">
       <h2 id="inbox-running" className="inbox-section-title">
         Running now <span className="inbox-count">{running.length}</span>
       </h2>
@@ -502,7 +502,7 @@ export function InboxPage({ onNewWork }: { onNewWork: () => void }) {
   );
 
   const othersSection = show('activity') && othersTurn.length > 0 && (
-    <section className="inbox-section" aria-labelledby="inbox-others">
+    <section key="others" className="inbox-section" aria-labelledby="inbox-others">
       <h2 id="inbox-others" className="inbox-section-title">
         <GitPullRequest size={16} aria-hidden="true" />
         Waiting on others <span className="inbox-count">{othersTurn.length}</span>

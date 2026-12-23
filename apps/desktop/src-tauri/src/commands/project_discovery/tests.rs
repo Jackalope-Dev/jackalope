@@ -232,6 +232,55 @@ fn guarded_folders_are_never_opened() {
 }
 
 #[test]
+fn named_repositories_on_the_desktop_are_offered_and_downloads_never_are() {
+    let home = Home::new();
+    let desktop = home.repository("Desktop/storefront", false);
+    let documents = home.repository("Documents/notes-app", false);
+    home.repository("Desktop/never-named", false);
+    let downloaded = home.repository("Downloads/sample", false);
+    let unpacked = home.repository("Downloads/archive/inner", false);
+
+    let editor_file = home.path("editor/storage.json");
+    std::fs::create_dir_all(editor_file.parent().unwrap()).unwrap();
+    std::fs::write(
+        &editor_file,
+        serde_json::json!({
+            "windowsState": {"openedWindows": [
+                {"folder": file_uri(&documents)},
+                {"folder": file_uri(&unpacked)},
+            ]},
+        })
+        .to_string(),
+    )
+    .unwrap();
+
+    let mut inputs = Inputs::for_home(home.root.clone());
+    // The fixture home is itself in the system's temporary folder.
+    inputs
+        .temporary
+        .retain(|folder| folder.starts_with(&home.root));
+    inputs.editor_files = vec![editor_file];
+    let now = now_ms();
+    inputs.sessions = vec![
+        (desktop.join("src").to_string_lossy().into(), now),
+        (downloaded.to_string_lossy().into(), now),
+    ];
+    std::fs::create_dir_all(desktop.join("src")).unwrap();
+    let scan = discover(&inputs, Instant::now() + Duration::from_secs(30));
+    // macOS never looks inside these folders. Elsewhere a repository there is offered when a
+    // session or an editor names it; the folders are not walked, and Downloads stays out.
+    let expected = if cfg!(target_os = "macos") {
+        Vec::new()
+    } else {
+        vec![
+            ("storefront", 1, vec!["sessions"]),
+            ("notes-app", 0, vec!["editor"]),
+        ]
+    };
+    assert_eq!(found(&scan), expected, "{scan:?}");
+}
+
+#[test]
 fn editor_uris_decode_to_local_folders() {
     let folder = absolute_fixture("/Users/me/Code/my app");
     assert_eq!(file_path(&file_uri(&folder)), Some(folder));

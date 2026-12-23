@@ -15,7 +15,6 @@ import {
   Suspense,
   useCallback,
   useEffect,
-  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -25,13 +24,19 @@ import {
   useResolvedKeybindings,
 } from '../../hooks/useKeybindings';
 import { useTauriEvent } from '../../hooks/useTauriEvent';
-import { navigateWorkspace, useAppEvent } from '../../lib/app-events';
+import {
+  navigateWorkspace,
+  openFeedback,
+  openProjectSettings,
+  useAppEvent,
+} from '../../lib/app-events';
 import { unreadBotConversations } from '../../lib/bot-conversations';
 import { needsYou, useBotHubStore } from '../../lib/bot-hub';
 import { observeBots } from '../../lib/bot-hub-sync';
 import { editorName, openProjectInEditor } from '../../lib/editor';
 import { openGeneralProject } from '../../lib/general-project';
 import { helperTheme } from '../../lib/helper-actions';
+import { useIdleEffect } from '../../lib/idle';
 import { displayBinding, type KeybindingId, withShortcut } from '../../lib/keybindings';
 import type { LiveSession } from '../../lib/live-session';
 import { fileManagerName, isTauriEnvironment, revealInFileManager } from '../../lib/native/env';
@@ -69,9 +74,7 @@ import { useWorkViewStore } from '../../stores/workViewStore';
 import { AccessNoticeSlot } from '../account/AccessBoundary';
 import { ConnectAccountEntry } from '../account/AccountPrompts';
 import { useTrackOpenWork } from '../tasks/WorkSignals';
-import { ShortcutSheet } from './ShortcutSheet';
-import { WelcomeDialog, welcomePending } from './WelcomeDialog';
-import { WhatsNewDialog } from './WhatsNewDialog';
+import { DeferredHost } from './DeferredHost';
 import { CollapsedProjects, NeedsYouCount, WorkSidebar } from './WorkSidebar';
 import { WorkspaceStatusBar } from './WorkspaceStatusBar';
 import { WorkTabs } from './WorkTabs';
@@ -92,9 +95,7 @@ import {
   type SettingsCategory,
 } from '../../lib/settings-categories';
 import { CompanionSources } from '../mascot/CompanionSources';
-import { FindProjectsHost } from '../projects/FindProjectsDialog';
 import { ScheduleNotice } from '../schedules/ScheduleNotice';
-import { HistoryImportHost } from '../sessions/ImportHistoryDialog';
 import type { ComposerSeed } from '../sessions/SessionStart';
 import { UpdateNotice } from '../settings/UpdateNotice';
 import { HistoryRecoveryNotice } from '../tasks/HistoryRecoveryNotice';
@@ -120,6 +121,19 @@ const CommandPalette = lazy(() =>
 );
 const RemoveProjectAction = lazy(() =>
   import('../projects/RemoveProjectAction').then((m) => ({ default: m.RemoveProjectAction })),
+);
+// Dialogs load when first asked for, or once the page is idle where they open on their own.
+const ShortcutSheet = lazy(() =>
+  import('./ShortcutSheet').then((m) => ({ default: m.ShortcutSheet })),
+);
+const WhatsNewDialog = lazy(() =>
+  import('./WhatsNewDialog').then((m) => ({ default: m.WhatsNewDialog })),
+);
+const FindProjectsHost = lazy(() =>
+  import('../projects/FindProjectsDialog').then((m) => ({ default: m.FindProjectsHost })),
+);
+const HistoryImportHost = lazy(() =>
+  import('../sessions/ImportHistoryDialog').then((m) => ({ default: m.HistoryImportHost })),
 );
 const InboxPage = lazy(() => import('../inbox/InboxPage').then((m) => ({ default: m.InboxPage })));
 
@@ -159,23 +173,20 @@ export function Shell({
   focusOnMount?: boolean;
 } = {}) {
   useEffect(observeLiveSessions, []);
-  useEffect(observeExternalSessions, []);
-  useEffect(observeImportedConversations, []);
-  const [welcomed, setWelcomed] = useState(() => !welcomePending());
-  useEffect(observeBots, []);
+  // Not part of the first paint of Work: these start one at a time once the page is idle.
+  useIdleEffect(observeExternalSessions);
+  useIdleEffect(observeImportedConversations);
+  useIdleEffect(observeBots);
   const botsWaiting = useBotHubStore((state) => needsYou(state).count);
-  const { botSessions, botRuns } = useLiveSessionStore(
-    useShallow((state) => ({ botSessions: state.sessions, botRuns: state.runs })),
-  );
   const { seen, seenFloor } = useBotStore(
     useShallow((state) => ({ seen: state.seen, seenFloor: state.seenFloor })),
   );
-  const botsUnread = useMemo(
-    () => unreadBotConversations(botSessions, botRuns, seen, seenFloor),
-    [botSessions, botRuns, seen, seenFloor],
+  // Selected as a count: the shell re-renders when it changes, not on every streamed reply.
+  const botsUnread = useLiveSessionStore((state) =>
+    unreadBotConversations(state.sessions, state.runs, seen, seenFloor),
   );
   useEffect(observeManagedTasks, []);
-  useEffect(observePullRequests, []);
+  useIdleEffect(observePullRequests);
   const canvas = useRef<HTMLElement>(null);
   const removeReturnFocus = useRef<HTMLElement | null>(null);
   useEffect(() => {
@@ -343,6 +354,18 @@ export function Shell({
       }
     },
   );
+  // `/feedback`, `/connections`, `/skills` and `/permissions` in the terminal.
+  useTauriEvent<string>('jackalope:open-page', (page) => {
+    if (page === 'feedback') openFeedback();
+    else if (page === 'connections') navigateWorkspace('mcps');
+    else if (page === 'skills') navigateWorkspace('skills');
+    else if (page === 'permissions') {
+      // Agent permissions are part of the focused project's settings.
+      const projectId = useProjectStore.getState().activeProjectId;
+      if (projectId) openProjectSettings(projectId);
+      else navigateWorkspace('project-settings');
+    }
+  });
   useTauriEvent<string>('jackalope-tray-open-task', (taskId) =>
     useWorkViewStore.getState().open(taskId),
   );
@@ -855,11 +878,18 @@ export function Shell({
           />
         )}
       </Suspense>
-      <WelcomeDialog onClose={() => setWelcomed(true)} />
-      <HistoryImportHost ready={welcomed} />
-      <FindProjectsHost />
-      <WhatsNewDialog />
-      <ShortcutSheet />
+      <DeferredHost event="open-history-import" idle>
+        <HistoryImportHost />
+      </DeferredHost>
+      <DeferredHost event="open-project-discovery">
+        <FindProjectsHost />
+      </DeferredHost>
+      <DeferredHost idle>
+        <WhatsNewDialog />
+      </DeferredHost>
+      <DeferredHost event="open-shortcuts">
+        <ShortcutSheet />
+      </DeferredHost>
     </div>
   );
 }

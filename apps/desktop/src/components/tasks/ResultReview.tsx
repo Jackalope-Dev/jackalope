@@ -176,9 +176,11 @@ export function ResultReview({
                       <RefreshCw size={16} aria-hidden="true" />
                     </Button>
                   )}
+                  {/* Merging accepts the work, so approval alone is the quieter choice. */}
                   {canApprove && run.status === 'review' && !unfinishedWorkflow && (
                     <ApproveWork
                       run={run}
+                      secondary={!!delivery}
                       onApproved={() => changeSection(delivery ? 'delivery' : 'checks')}
                     />
                   )}
@@ -187,17 +189,16 @@ export function ResultReview({
                       Review outcomes <ArrowRight size={16} />
                     </Button>
                   )}
-                  {canApprove &&
-                    run.status === 'reviewed' &&
-                    (delivery ? (
-                      <Button onClick={() => changeSection('delivery')}>
-                        Continue to merge <ArrowRight size={16} />
-                      </Button>
-                    ) : (
-                      <span className="task-muted">
-                        <Check size={16} /> Work approved
-                      </span>
-                    ))}
+                  {canApprove && !unfinishedWorkflow && delivery && (
+                    <Button onClick={() => changeSection('delivery')}>
+                      Continue to merge <ArrowRight size={16} />
+                    </Button>
+                  )}
+                  {canApprove && run.status === 'reviewed' && !delivery && (
+                    <span className="task-muted">
+                      <Check size={16} /> Work approved
+                    </span>
+                  )}
                 </div>,
                 current === 'changes' ? actionSlot : null,
               )}

@@ -19,15 +19,18 @@ mod drafts;
 mod editor;
 mod events;
 mod feed;
+mod find;
 #[cfg(all(test, unix))]
 mod harness;
 mod keys;
+mod peek;
 mod pickers;
 mod plan;
 mod refresh;
 mod render;
 mod selection;
 mod sharpen;
+mod tools;
 
 use crate::connection::Connection;
 use crate::protocol::{AgentStatus, Attribution, Handshake, Project, SessionSummary, SessionView};
@@ -256,7 +259,30 @@ struct App {
     plan: Option<plan::PlanPane>,
     /// Ctrl+G asked to edit the plan in an external editor.
     plan_edit: bool,
+    /// Ctrl+G asked to edit the draft in an external editor.
+    prompt_edit: bool,
+    /// The transcript row each message starts on, measured while drawing, for
+    /// `/find` and stepping between your own messages.
+    message_rows: RefCell<Vec<usize>>,
+    /// The search `/find` started, while its matches are being stepped through.
+    find: Option<find::Find>,
+    /// Messages that arrived since the transcript was scrolled back.
+    new_below: usize,
+    /// The conversation the board is peeking at (Space).
+    peek: Option<peek::Peek>,
+    /// The terminal reports modified keys, as `enter_modes` found.
+    enhanced: bool,
     quit: bool,
+}
+
+/// What the conversation view opens on.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Start {
+    Conversation,
+    /// The conversation picker (`--resume` without an id).
+    Sessions,
+    /// The board of every open conversation (`jackalope board`).
+    Board,
 }
 
 /// Agent and model chosen on the command line for the first new conversation.
@@ -269,7 +295,7 @@ pub fn run(
     connection: Connection,
     project: Project,
     session: Option<String>,
-    pick: bool,
+    start: Start,
     next: NextStart,
 ) -> Result<(), String> {
     let handshake = connection.handshake().clone();
@@ -284,12 +310,15 @@ pub fn run(
     // The first read happens here rather than on the refresher, so the
     // conversation is on screen from the first frame.
     app.refresh_now();
-    if pick {
-        app.open_picker(PickerKind::Sessions);
+    match start {
+        Start::Conversation => {}
+        Start::Sessions => app.open_picker(PickerKind::Sessions),
+        Start::Board => app.open_picker(PickerKind::Board),
     }
 
     let mut terminal = ratatui::init();
     let enhanced = enter_modes();
+    app.enhanced = enhanced;
     let result = events::event_loop(&mut terminal, &mut app, &inbox, enhanced);
     // `!` commands belong to this terminal, unlike agent work.
     for run in app.shells.iter().filter(|run| run.running()) {
@@ -387,6 +416,12 @@ impl App {
             last_tip_change: Instant::now(),
             plan: None,
             plan_edit: false,
+            prompt_edit: false,
+            message_rows: RefCell::new(Vec::new()),
+            find: None,
+            new_below: 0,
+            peek: None,
+            enhanced: false,
             quit: false,
         }
     }
@@ -471,6 +506,7 @@ impl App {
         self.set_view(seen);
         self.context += 1;
         self.scroll_top = None;
+        self.find = None;
         self.selection = None;
         self.work_started = None;
         self.last_run_took = None;
@@ -504,6 +540,17 @@ impl App {
         if let Some(view) = &view {
             self.seen_views.insert(view.id.clone(), view.clone());
         }
+        let arrived = match (&self.view, &view) {
+            (Some(shown), Some(next)) if shown.id == next.id => {
+                next.messages.len().saturating_sub(shown.messages.len())
+            }
+            _ => 0,
+        };
+        self.new_below = if self.scroll_top.is_some() {
+            self.new_below + arrived
+        } else {
+            0
+        };
         self.view = view;
         if !unchanged {
             self.view_version += 1;

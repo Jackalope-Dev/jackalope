@@ -1,7 +1,11 @@
 # Native browser automation
 
-Jackalope bundles [agent-browser 0.41.1](https://github.com/vercel-labs/agent-browser/tree/v0.41.1)
-as its local browser engine. It launches installed
+Jackalope bundles [agent-browser 0.45.1](https://github.com/vercel-labs/agent-browser/tree/v0.45.1)
+as its local browser engine. The build copies the native binary from the platform
+package pnpm installs beside it (`@agent-browser/cli-<platform>`), so installs need
+optional dependencies enabled. The computer image pins its own version in
+`resources/computer/Dockerfile` and serves the same tool names with the fields its
+runner reads. It launches installed
 Edge, Chrome or Chromium in a fresh task profile. Users do not need npm, Node, a Vercel
 account, a browser service subscription or a separate agent-browser installation.
 
@@ -11,25 +15,53 @@ Both native MCP and the authenticated task HTTP bridge expose the same tools:
 
 | Tool | Behavior |
 | --- | --- |
-| `browser_navigate` | Open an HTTP, HTTPS or file URL in the task's current tab. |
-| `browser_snapshot` | Read a full accessibility tree with `@e` element references; optional interactive-only, scoped CSS selector or explicit HTML mode. |
-| `browser_interact` | Click/double-click, append text (`type`), replace text (`fill`), select, scroll into view, hover, focus, check/uncheck, press keys or wait for an element/text. |
+| `browser_navigate` | Open an HTTP, HTTPS or file URL in the task's current tab and return the page's controls with `@e` references. Optional `expect`. |
+| `browser_snapshot` | List the page's controls with `@e` references. `full` adds page text; `selector`, `depth` and `max_chars` scope it; `mode: "html"` reads bounded source. |
+| `browser_interact` | Act on an element and return what changed. One `action`, or `steps` run in order. Optional `expect`. |
 | `browser_configure` | Set viewport width/height, light/dark preference and reduced motion. Partial media updates preserve the other preference. |
-| `browser_inspect` | Read element text/value/visibility/enabled/checked state, console messages, page errors, or run an axe accessibility audit. |
+| `browser_inspect` | Read element text/value/visibility/enabled/checked state, console messages, page errors, network requests (`kind: "network"`, `selector` filters by URL, failures first), or run an axe accessibility audit. |
 | `browser_tabs` | List, open, switch and close tabs within the same task session. |
-| `browser_screenshot` | Save a full-page PNG through the existing task screenshot artifact and review flow. |
+| `browser_screenshot` | Save a PNG through the existing task screenshot artifact and review flow: the full page by default, the visible part with `full_page: false`, or one element with `selector`. `annotate` numbers each control on the image and returns the numbers with their `@e` references. |
 | `browser_open_profile` | Switch the task's browser tools to a persistent profile: `profile: "project"` (default) or `"bot"` in a bot conversation. See [persistent agent browser profiles](#persistent-agent-browser-profiles). HTTP bridge: `POST /v1/browser/profile`. |
 
-Take a new snapshot after navigation or a page change before using references.
-The default snapshot includes static text and status output; interactive-only
-snapshots can omit the result needed to verify a form submission. Existing CSS
-selectors, append-style typing and stored screenshot records remain supported.
-The default snapshot response contains accessibility text instead of the
-previous HTML snippet; callers that require markup must request `mode: "html"`.
+### Views and results
 
-For a text wait, call `browser_interact` with `action: "wait"`, `selector: ""`
-and `text: "Expected message"`. A nonempty selector is an element wait, not text
-to search for; putting `"Verified"` in `selector` searches for a `<Verified>` element.
+A snapshot lists only lines that carry an `@e` reference (controls, links, headings),
+nested under their referenced ancestors, within 12,000 characters. `full: true` (or the
+older `interactive: false`) returns the whole accessibility tree with static text, up
+to 40,000 characters. A truncated result says so and suggests a scope.
+
+`browser_interact` actions are `click`, `dblclick`, `type` (append), `fill` (replace),
+`select`, `scroll` (into view), `hover`, `focus`, `check`, `uncheck`, `press` (key
+chord in `text`), `upload` (a file inside the task workspace, named in `text`; the
+browser must run on this device), `wait` (a selector, or text with an empty selector),
+`wait_url` (URL glob in `text`), `wait_load` (`load`, `domcontentloaded` or
+`networkidle`), `back`, `forward` and `reload`. A target is a CSS selector, an `@e`
+reference, or a `role` and `name`: an exact name wins over a partial one, and a
+description that matches several elements is refused with the names seen.
+
+Every result carries `changed` and the address. On the same page it carries `delta`,
+the tree lines that were removed (`-`) and added (`+`) since the agent last saw the
+page, including text; on a new address it carries `page`, the new page's controls. So
+a snapshot after an action is needed only to read more. The last step also reports
+failed requests and page errors it caused as `problems`.
+
+`steps` (up to 20) run in order under the same per-step site and sign-in checks as
+single actions. The first failing step stops the rest; the result reports `done`,
+`ok: false`, the error and what changed up to there. A single failing action is an
+error. `expect` waits up to `timeout_ms` (default 5,000, at most 15,000) for `text`
+or a `role` to be present (on one line when both are given), `gone` text to be absent
+and `url` to be part of the address, and reports `expect: "met"` or `ok: false`.
+
+Clicking a control whose label announces a payment, sending or publishing, or deleting
+on a page outside this machine is refused until the call sets `confirm: true`, which an
+agent does only after the person approved. Loopback and file pages are exempt.
+
+Page text in results sits between `<<<untrusted <nonce>` and `<nonce> untrusted>>>`
+markers with a nonce made for that call, and the result carries a one-line notice that
+the text is data. Existing CSS selectors, append-style typing and stored screenshot
+records remain supported. Waiting on a JavaScript condition, dialogs and downloads are
+not exposed; page dialogs are answered by the engine and reported as `dialog`.
 
 Use `browser_inspect` with `kind: "accessibility"` for an automated axe-core audit
 of the current page, optionally with a CSS `selector` scope. This differs from an
@@ -68,10 +100,10 @@ MCP approvals are unchanged. Other adapters use their configured transport; vali
 - The internal transport is local TCP on Windows and a Unix socket elsewhere.
   It is a process integration, not a security boundary against other local programs.
   Streaming is disabled before browser launch. Global agent-browser configuration,
-  cloud providers, agent-browser authentication/state files, uploads and arbitrary script
-  evaluation are not exposed. Persistent profiles are Jackalope's own, described below. HTML reading and preview selection use fixed internal scripts.
+  cloud providers, agent-browser authentication/state files, uploads from outside the task
+  workspace and arbitrary script evaluation are not exposed. Persistent profiles are Jackalope's own, described below. HTML reading and preview selection use fixed internal scripts.
 - Page text remains untrusted data. Snapshots and diagnostic text are bounded to
-  40,000 characters, transport responses to 2 MB and saved screenshots to the
+  40,000 characters, transport responses to 8 MB and saved screenshots to the
   existing 8 MiB preview limit. Large pages can use a scoped snapshot.
 - These browser tools do not automate native app windows, CAPTCHA or login consent.
   Separate [native desktop control](DESKTOP-CONTROL.md) operates the user's own

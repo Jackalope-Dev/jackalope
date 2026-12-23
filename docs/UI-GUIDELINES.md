@@ -80,7 +80,9 @@ Draft) rather than giving it its own place. Say "conversation" in copy, never "c
 Task titles should be short objectives, with original instructions in task details under Activity.
 Results lead with output. Review gives the changed-file browser the full content
 width, with separate Changes, Checks and Merge views. Put approval and optional
-review actions in a toolbar above the diff; never in a competing side panel.
+review actions in a toolbar above the diff; never in a competing side panel. The Merge
+view holds only what decides the merge; receipts such as saved context belong with task
+details, and saving a lesson sits under More.
 File review markers are optional tracking, not acceptance or merge gates. Task, planned-task
 and conversation review reuse `ResultReview`; file navigation and diffs reuse `ChangedFiles`.
 Keep check failures visible in review navigation rather than in a task's headline status
