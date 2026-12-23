@@ -315,7 +315,12 @@ fn plugin_source(value: &Value, plugin_root: Option<&str>) -> PluginSource {
         return relative.map(PluginSource::Relative).unwrap_or_else(invalid);
     }
     let kind = value["source"].as_str().unwrap_or_default();
-    let pins = || Some((reference(&value["ref"]).ok()?, full_sha(&value["sha"]).ok()?));
+    let pins = || {
+        Some((
+            reference(&value["ref"]).ok()?,
+            full_sha(&value["sha"]).ok()?,
+        ))
+    };
     match kind {
         "github" => value["repo"]
             .as_str()
@@ -477,10 +482,7 @@ pub fn walk(root: &Path) -> Result<Tree, String> {
             if !kind.is_file() {
                 continue;
             }
-            let size = entry
-                .metadata()
-                .map_err(|error| error.to_string())?
-                .len();
+            let size = entry.metadata().map_err(|error| error.to_string())?.len();
             if size > MAX_FILE_BYTES {
                 return Err(format!(
                     "{relative} is larger than {} MB.",
@@ -632,8 +634,9 @@ struct Reader<'a> {
 impl Reader<'_> {
     fn read(&mut self, declared: &str) -> Option<Vec<u8>> {
         let Some(relative) = safe_relative(declared) else {
-            self.problems
-                .push(format!("{declared} leaves the plugin folder and was ignored."));
+            self.problems.push(format!(
+                "{declared} leaves the plugin folder and was ignored."
+            ));
             return None;
         };
         if !self.files.contains(relative.as_str()) {
@@ -853,7 +856,10 @@ fn stem(file: &str) -> String {
 
 fn count_below(files: &[String], folder: &str) -> usize {
     let prefix = format!("{folder}/");
-    files.iter().filter(|file| file.starts_with(&prefix)).count()
+    files
+        .iter()
+        .filter(|file| file.starts_with(&prefix))
+        .count()
 }
 
 /// Reads what the plugin in `root` adds. `entry` is its marketplace entry,
@@ -870,7 +876,8 @@ pub fn read_inventory(root: &Path, entry: Option<&Value>) -> Result<Inventory, S
         hasher.update([0]);
         let extension = file.rsplit('.').next().unwrap_or_default();
         let script = file.starts_with("bin/")
-            || (file.contains('.') && SCRIPT_TYPES.contains(&extension.to_ascii_lowercase().as_str()));
+            || (file.contains('.')
+                && SCRIPT_TYPES.contains(&extension.to_ascii_lowercase().as_str()));
         if script && scripts.len() < MAX_SCRIPTS {
             scripts.push(Script {
                 path: file.clone(),
@@ -916,9 +923,9 @@ pub fn read_inventory(root: &Path, entry: Option<&Value>) -> Result<Inventory, S
     skill_roots.extend(paths(&manifest["skills"]));
     for declared in skill_roots {
         let Some(relative) = safe_relative(&declared) else {
-            reader
-                .problems
-                .push(format!("{declared} leaves the plugin folder and was ignored."));
+            reader.problems.push(format!(
+                "{declared} leaves the plugin folder and was ignored."
+            ));
             continue;
         };
         let prefix = if relative.is_empty() {
@@ -941,9 +948,14 @@ pub fn read_inventory(root: &Path, entry: Option<&Value>) -> Result<Inventory, S
             if folder.contains('/') {
                 continue;
             }
-            let skill_folder = format!("{prefix}{folder}").trim_end_matches('/').to_string();
+            let skill_folder = format!("{prefix}{folder}")
+                .trim_end_matches('/')
+                .to_string();
             let skill_name = skill_folder.rsplit('/').next().unwrap_or(&name).to_string();
-            if skill_name.is_empty() || skill_folders.iter().any(|(_, known)| *known == skill_folder)
+            if skill_name.is_empty()
+                || skill_folders
+                    .iter()
+                    .any(|(_, known)| *known == skill_folder)
             {
                 continue;
             }

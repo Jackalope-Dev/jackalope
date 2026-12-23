@@ -223,7 +223,9 @@ impl Paths {
 
     /// A plugin's own data folder, kept across updates.
     pub fn data(&self, plugin: &str, marketplace: &str) -> PathBuf {
-        self.root.join("data").join(format!("{plugin}-{marketplace}"))
+        self.root
+            .join("data")
+            .join(format!("{plugin}-{marketplace}"))
     }
 
     pub fn staging(&self) -> PathBuf {

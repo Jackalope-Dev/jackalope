@@ -42,7 +42,11 @@ pub struct Support {
 /// `direct` lists the MCP transports the agent accepts without discovery.
 pub fn support(agent: &str, name: &str, direct: &[String]) -> Support {
     let native = agent == "claude";
-    let all = if native { Delivery::Native } else { Delivery::No };
+    let all = if native {
+        Delivery::Native
+    } else {
+        Delivery::No
+    };
     Support {
         agent: agent.into(),
         name: name.into(),

@@ -68,7 +68,11 @@ fn a_valid_marketplace_lists_its_plugins() {
     assert_eq!(parsed.owner, "Fixture");
     assert_eq!(parsed.description.as_deref(), Some("Fixture plugins."));
     assert_eq!(parsed.skipped, 0);
-    let sources: Vec<_> = parsed.plugins.iter().map(|plugin| plugin.source.clone()).collect();
+    let sources: Vec<_> = parsed
+        .plugins
+        .iter()
+        .map(|plugin| plugin.source.clone())
+        .collect();
     assert_eq!(
         sources,
         vec![
@@ -145,10 +149,15 @@ fn hostile_sources_are_never_installable() {
 
 #[test]
 fn relative_paths_stay_inside_their_folder() {
-    assert_eq!(safe_relative("./skills/review").as_deref(), Some("skills/review"));
+    assert_eq!(
+        safe_relative("./skills/review").as_deref(),
+        Some("skills/review")
+    );
     assert_eq!(safe_relative("./").as_deref(), Some(""));
     assert_eq!(safe_relative(".").as_deref(), Some(""));
-    for path in ["../x", "a/../x", "/abs", "a//b", "a/./b", "C:/x", "a\\b", "a/ b"] {
+    for path in [
+        "../x", "a/../x", "/abs", "a//b", "a/./b", "C:/x", "a\\b", "a/ b",
+    ] {
         assert_eq!(safe_relative(path), None, "{path}");
     }
 
@@ -189,8 +198,14 @@ fn plugin(root: &Path) {
         "---\nname: review\ndescription: Use for review.\n---\n\nReview.\n",
     );
     write(&root.join("skills/NOT_SKILL.md"), "Not a skill.");
-    write(&root.join("commands/ship.md"), "---\ndescription: Ship it.\n---\n");
-    write(&root.join("agents/critic.md"), "---\ndescription: Critic.\n---\n");
+    write(
+        &root.join("commands/ship.md"),
+        "---\ndescription: Ship it.\n---\n",
+    );
+    write(
+        &root.join("agents/critic.md"),
+        "---\ndescription: Critic.\n---\n",
+    );
     write(
         &root.join("hooks/hooks.json"),
         &json!({
@@ -216,7 +231,12 @@ fn an_inventory_lists_what_a_plugin_adds_and_runs() {
     assert_eq!(inventory.version.as_deref(), Some("1.2.0"));
     assert_eq!(inventory.author.as_deref(), Some("Ada"));
     assert!(inventory.has_manifest);
-    let names = |items: &[Named]| items.iter().map(|item| item.name.clone()).collect::<Vec<_>>();
+    let names = |items: &[Named]| {
+        items
+            .iter()
+            .map(|item| item.name.clone())
+            .collect::<Vec<_>>()
+    };
     assert_eq!(names(&inventory.skills), vec!["review"]);
     assert_eq!(names(&inventory.commands), vec!["ship"]);
     assert_eq!(names(&inventory.agents), vec!["critic"]);
@@ -226,19 +246,25 @@ fn an_inventory_lists_what_a_plugin_adds_and_runs() {
     );
     assert_eq!(inventory.hooks.len(), 1);
     assert_eq!(inventory.hooks[0].event, "PostToolUse");
-    assert_eq!(inventory.hooks[0].command, "sh ${CLAUDE_PLUGIN_ROOT}/lint.sh");
+    assert_eq!(
+        inventory.hooks[0].command,
+        "sh ${CLAUDE_PLUGIN_ROOT}/lint.sh"
+    );
     assert_eq!(inventory.mcp_servers.len(), 1);
     assert_eq!(inventory.mcp_servers[0].transport, "stdio");
 
     let runs = inventory.runs();
     assert!(runs
         .iter()
-        .any(|line| line == "Hook on PostToolUse for Edit (command): sh ${CLAUDE_PLUGIN_ROOT}/lint.sh"));
+        .any(|line| line
+            == "Hook on PostToolUse for Edit (command): sh ${CLAUDE_PLUGIN_ROOT}/lint.sh"));
     assert!(runs
         .iter()
         .any(|line| line.starts_with("MCP server docs (stdio): ") && line.ends_with(" MODE=fast")));
     assert!(runs.iter().any(|line| line.starts_with("Script lint.sh [")));
-    assert!(runs.iter().any(|line| line.starts_with("Script server.js [")));
+    assert!(runs
+        .iter()
+        .any(|line| line.starts_with("Script server.js [")));
 }
 
 #[test]
@@ -270,11 +296,20 @@ fn a_plugin_without_a_manifest_takes_it_from_its_marketplace_entry() {
 #[test]
 fn a_malformed_or_hostile_manifest_does_not_reach_outside_the_plugin() {
     let folder = Folder::new();
-    write(&folder.0.join("plugin/.claude-plugin/plugin.json"), "{ not json");
+    write(
+        &folder.0.join("plugin/.claude-plugin/plugin.json"),
+        "{ not json",
+    );
     assert!(read_inventory(&folder.0.join("plugin"), None).is_err());
 
-    write(&folder.0.join("secret/SKILL.md"), "---\ndescription: Secret.\n---\n");
-    write(&folder.0.join("secret/hooks.json"), r#"{"hooks":{"Stop":[{"hooks":[{"command":"x"}]}]}}"#);
+    write(
+        &folder.0.join("secret/SKILL.md"),
+        "---\ndescription: Secret.\n---\n",
+    );
+    write(
+        &folder.0.join("secret/hooks.json"),
+        r#"{"hooks":{"Stop":[{"hooks":[{"command":"x"}]}]}}"#,
+    );
     write(
         &folder.0.join("plugin/.claude-plugin/plugin.json"),
         &json!({
@@ -300,11 +335,18 @@ fn links_are_left_out_of_a_plugin() {
     let folder = Folder::new();
     plugin(&folder.0.join("plugin"));
     write(&folder.0.join("secret.txt"), "secret");
-    std::os::unix::fs::symlink(folder.0.join("secret.txt"), folder.0.join("plugin/leak.txt")).unwrap();
+    std::os::unix::fs::symlink(
+        folder.0.join("secret.txt"),
+        folder.0.join("plugin/leak.txt"),
+    )
+    .unwrap();
     std::os::unix::fs::symlink(&folder.0, folder.0.join("plugin/skills/up")).unwrap();
 
     let tree = walk(&folder.0.join("plugin")).unwrap();
-    assert!(!tree.files.iter().any(|file| file.contains("leak") || file.contains("up/")));
+    assert!(!tree
+        .files
+        .iter()
+        .any(|file| file.contains("leak") || file.contains("up/")));
     assert_eq!(tree.skipped.len(), 2);
 
     let copy = folder.0.join("copy");
@@ -398,7 +440,11 @@ fn claude_code_loads_the_enabled_plugins_that_cover_the_project() {
             .chunks(2)
             .map(|pair| {
                 assert_eq!(pair[0], "--plugin-dir");
-                Path::new(&pair[1]).file_name().unwrap().to_string_lossy().into_owned()
+                Path::new(&pair[1])
+                    .file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned()
             })
             .collect()
     };
@@ -412,13 +458,22 @@ fn each_agent_gets_the_parts_it_supports() {
     let direct = vec!["stdio".to_string(), "http".to_string()];
     let claude = projection::support("claude", "Claude Code", &direct);
     assert_eq!(
-        [claude.skills, claude.commands, claude.agents, claude.hooks, claude.mcp_servers],
+        [
+            claude.skills,
+            claude.commands,
+            claude.agents,
+            claude.hooks,
+            claude.mcp_servers
+        ],
         [Delivery::Native; 5]
     );
     let codex = projection::support("codex", "Codex", &direct);
     assert_eq!(codex.skills, Delivery::Jackalope);
     assert_eq!(codex.mcp_servers, Delivery::Jackalope);
-    assert_eq!([codex.commands, codex.agents, codex.hooks], [Delivery::No; 3]);
+    assert_eq!(
+        [codex.commands, codex.agents, codex.hooks],
+        [Delivery::No; 3]
+    );
     let gemini = projection::support("gemini", "Gemini", &[]);
     assert_eq!(gemini.skills, Delivery::No);
     assert_eq!(gemini.mcp_servers, Delivery::No);
@@ -433,13 +488,17 @@ fn skills_are_planned_without_replacing_someone_elses() {
         ("taken".to_string(), "skills/taken".to_string()),
         ("Bad Name".to_string(), "skills/Bad Name".to_string()),
     ];
-    let steps = projection::plan_skills(&skills, target, "fixture@fixtures", |folder, _| {
-        match folder.file_name().and_then(|name| name.to_str()) {
-            Some("mine") => Existing::Ours,
-            Some("taken") => Existing::Foreign,
-            _ => Existing::Free,
-        }
-    });
+    let steps =
+        projection::plan_skills(
+            &skills,
+            target,
+            "fixture@fixtures",
+            |folder, _| match folder.file_name().and_then(|name| name.to_str()) {
+                Some("mine") => Existing::Ours,
+                Some("taken") => Existing::Foreign,
+                _ => Existing::Free,
+            },
+        );
     let written: Vec<_> = steps
         .iter()
         .filter_map(|step| match step {
@@ -449,7 +508,10 @@ fn skills_are_planned_without_replacing_someone_elses() {
         .collect();
     assert_eq!(
         written,
-        vec![("review", target.join("review")), ("mine", target.join("mine"))]
+        vec![
+            ("review", target.join("review")),
+            ("mine", target.join("mine"))
+        ]
     );
     let skipped: Vec<_> = steps
         .iter()
@@ -472,15 +534,26 @@ fn a_projected_skill_is_marked_and_only_a_marked_folder_is_removed() {
     projection::write_skill(&folder.0.join("plugin"), "skills/review", &ours, owner).unwrap();
     assert!(ours.join("SKILL.md").is_file());
     assert_eq!(projection::existing(&ours, owner), Existing::Ours);
-    assert_eq!(projection::existing(&ours, "other@fixtures"), Existing::Foreign);
+    assert_eq!(
+        projection::existing(&ours, "other@fixtures"),
+        Existing::Foreign
+    );
 
     let theirs = target.join("theirs");
     write(&theirs.join("SKILL.md"), "Theirs.");
-    assert!(projection::write_skill(&folder.0.join("plugin"), "skills/review", &theirs, owner).is_err());
+    assert!(
+        projection::write_skill(&folder.0.join("plugin"), "skills/review", &theirs, owner).is_err()
+    );
     projection::remove_skill(&theirs, owner);
     assert!(theirs.join("SKILL.md").is_file());
 
-    assert!(projection::write_skill(&folder.0.join("plugin"), "../plugin", &target.join("x"), owner).is_err());
+    assert!(projection::write_skill(
+        &folder.0.join("plugin"),
+        "../plugin",
+        &target.join("x"),
+        owner
+    )
+    .is_err());
     projection::remove_skill(&ours, owner);
     assert!(!ours.exists());
 }
@@ -507,7 +580,10 @@ fn mcp_servers_become_connections_for_agents_that_accept_them() {
         url: None,
     });
     let agents = vec![
-        ("codex".to_string(), vec!["stdio".to_string(), "http".to_string()]),
+        (
+            "codex".to_string(),
+            vec!["stdio".to_string(), "http".to_string()],
+        ),
         ("gemini".to_string(), vec![]),
     ];
     let (connections, notes) = projection::connections(
@@ -546,7 +622,10 @@ fn a_marketplace_is_added_by_repository_git_address_or_link() {
     };
     assert_eq!(add("acme/tools"), Ok(github("acme/tools", None)));
     assert_eq!(add(" acme/tools@v2 "), Ok(github("acme/tools", Some("v2"))));
-    assert_eq!(add("https://github.com/acme/tools.git"), Ok(github("acme/tools", None)));
+    assert_eq!(
+        add("https://github.com/acme/tools.git"),
+        Ok(github("acme/tools", None))
+    );
     assert_eq!(
         add("https://example.com/catalog/marketplace.json"),
         Ok(Source::Url {
@@ -573,7 +652,13 @@ fn a_marketplace_is_added_by_repository_git_address_or_link() {
             path: Some("tools/plugins".into()),
         })
     );
-    for refused in ["", "http://example.com/marketplace.json", "/home/me/repo", "file:///x", "acme/tools@--x"] {
+    for refused in [
+        "",
+        "http://example.com/marketplace.json",
+        "/home/me/repo",
+        "file:///x",
+        "acme/tools@--x",
+    ] {
         assert!(add(refused).is_err(), "{refused}");
     }
     assert!(parse_source(&AddRequest {

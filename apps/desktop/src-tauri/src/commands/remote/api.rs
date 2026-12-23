@@ -7,8 +7,6 @@ use super::super::{
 };
 use super::pairing::{ATTACH_ROUTE, PAIR_ROUTE, REQUEST_ROUTE};
 use super::*;
-use base64::Engine as _;
-use tauri::Manager;
 use axum::{
     body::Body,
     extract::{DefaultBodyLimit, Request, State},
@@ -18,6 +16,8 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
+use base64::Engine as _;
+use tauri::Manager;
 
 pub(super) fn router(service: RemoteAccess) -> Router {
     Router::new()
@@ -188,7 +188,13 @@ pub struct Action {
 /// polling, conversation turns, agents and models, photos, retry, merging and pull requests.
 const API: u32 = 2;
 /// Actions that go through the running app's services and wait on them.
-const APP_ACTIONS: [&str; 5] = ["mergePrepare", "mergeApply", "pullRequest", "models", "usage"];
+const APP_ACTIONS: [&str; 5] = [
+    "mergePrepare",
+    "mergeApply",
+    "pullRequest",
+    "models",
+    "usage",
+];
 const ATTACH_BODY_LIMIT: usize = 6_000_000;
 const ATTACH_BYTES: usize = 4 * 1024 * 1024;
 const MESSAGE_ATTACHMENTS: usize = 4;
@@ -239,8 +245,11 @@ fn task(run: &TaskRun, detail: bool) -> Value {
 fn revision(service: &RemoteAccess, config: &Config) -> String {
     static BOOT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     let boot = BOOT.get_or_init(|| Uuid::new_v4().simple().to_string());
-    let projects =
-        json!(super::projects::entries(&config.projects, &config.project_icons)).to_string();
+    let projects = json!(super::projects::entries(
+        &config.projects,
+        &config.project_icons
+    ))
+    .to_string();
     format!(
         "{}.{}.{}.{}",
         &boot[..8],
@@ -253,7 +262,9 @@ fn revision(service: &RemoteAccess, config: &Config) -> String {
 /// the answer is kept for a minute.
 fn ready_agents() -> Value {
     static CACHE: Mutex<Option<(Instant, Value)>> = Mutex::new(None);
-    let mut cache = CACHE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut cache = CACHE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     if let Some((_, agents)) = cache
         .as_ref()
         .filter(|(checked, _)| checked.elapsed() < Duration::from_secs(60))
@@ -383,7 +394,12 @@ fn turn_page(mut turns: Vec<Value>, before: Option<&str>) -> (Vec<Value>, Option
     if let Some(index) = before.and_then(|id| turns.iter().position(|turn| turn["id"] == id)) {
         turns.truncate(index);
     }
-    let size = |turn: &Value| turn["text"].as_str().map_or(0, str::len).min(TURN_CHARS * 4);
+    let size = |turn: &Value| {
+        turn["text"]
+            .as_str()
+            .map_or(0, str::len)
+            .min(TURN_CHARS * 4)
+    };
     let mut start = turns.len();
     let mut budget = TURN_BUDGET;
     while start > 0 && turns.len() - start < TURN_PAGE {
@@ -449,7 +465,9 @@ fn with_attachments(
 ) -> Result<String, String> {
     let names = names.unwrap_or_default();
     if names.len() > MESSAGE_ATTACHMENTS {
-        return Err(format!("Attach up to {MESSAGE_ATTACHMENTS} photos to a message."));
+        return Err(format!(
+            "Attach up to {MESSAGE_ATTACHMENTS} photos to a message."
+        ));
     }
     for name in names {
         if !attachment_name(&name)
@@ -714,7 +732,9 @@ async fn app_action(
             };
             if plan.files.is_empty() && plan.conflicts.is_empty() {
                 release();
-                return Err("The latest attempt changes nothing, so there is nothing to merge.".into());
+                return Err(
+                    "The latest attempt changes nothing, so there is nothing to merge.".into(),
+                );
             }
             if !plan.conflicts.is_empty() {
                 release();
@@ -1182,17 +1202,18 @@ mod tests {
         let snapshot: Action = serde_json::from_value(json!({"action":"snapshot"})).unwrap();
         let first = dispatch(&service, &config, snapshot.clone()).unwrap();
         assert_eq!(first["api"], API);
-        let seen: Action = serde_json::from_value(
-            json!({"action":"snapshot","since":first["revision"]}),
-        )
-        .unwrap();
+        let seen: Action =
+            serde_json::from_value(json!({"action":"snapshot","since":first["revision"]})).unwrap();
         assert_eq!(
             dispatch(&service, &config, seen.clone()).unwrap(),
             json!({"unchanged":true,"revision":first["revision"]})
         );
         let another: Action = serde_json::from_value(json!({"action":"followup","id":Uuid::new_v4().to_string(),"sessionId":id,"text":"One more."})).unwrap();
         dispatch(&service, &config, another).unwrap();
-        assert!(dispatch(&service, &config, seen).unwrap().get("tasks").is_some());
+        assert!(dispatch(&service, &config, seen)
+            .unwrap()
+            .get("tasks")
+            .is_some());
         let unknown: Action = serde_json::from_value(json!({"action":"start","id":Uuid::new_v4().to_string(),"projectId":"allowed","text":"x","agent":"rm -rf"})).unwrap();
         assert!(dispatch(&service, &config, unknown).is_err());
         let mut denied = config.clone();
@@ -1536,19 +1557,31 @@ mod tests {
             Some(vec![name.clone(); MESSAGE_ATTACHMENTS + 1])
         )
         .is_err());
-        assert_eq!(with_attachments("Look".into(), &path, None).unwrap(), "Look");
+        assert_eq!(
+            with_attachments("Look".into(), &path, None).unwrap(),
+            "Look"
+        );
         std::fs::remove_dir_all(project).unwrap();
     }
     #[test]
     fn older_hosts_never_see_fields_they_would_refuse() {
         let action: Action = serde_json::from_value(json!({"action":"snapshot"})).unwrap();
         assert_eq!(
-            serde_json::to_value(&action).unwrap().as_object().unwrap().len(),
+            serde_json::to_value(&action)
+                .unwrap()
+                .as_object()
+                .unwrap()
+                .len(),
             7
         );
-        assert!(serde_json::from_value::<Action>(json!({"action":"snapshot","shell":"x"})).is_err());
+        assert!(
+            serde_json::from_value::<Action>(json!({"action":"snapshot","shell":"x"})).is_err()
+        );
         assert!(chosen_model(Some("--dangerously-skip".into())).is_err());
-        assert_eq!(chosen_model(Some(" gpt-5 ".into())).unwrap().as_deref(), Some("gpt-5"));
+        assert_eq!(
+            chosen_model(Some(" gpt-5 ".into())).unwrap().as_deref(),
+            Some("gpt-5")
+        );
         assert_eq!(chosen_model(Some(" ".into())).unwrap(), None);
     }
     #[test]

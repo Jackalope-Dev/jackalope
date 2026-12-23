@@ -119,7 +119,8 @@ pub(super) fn entries(projects: &[RunRequest], icons: &HashMap<String, ProjectIc
     projects
         .iter()
         .map(|project| {
-            let mut entry = json!({"id":project.project_id,"name":project.project_name,"agent":project.agent});
+            let mut entry =
+                json!({"id":project.project_id,"name":project.project_name,"agent":project.agent});
             if let Some(hint) = hints.get(&project.project_id) {
                 entry["hint"] = json!(hint);
             }

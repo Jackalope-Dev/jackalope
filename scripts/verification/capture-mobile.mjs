@@ -267,6 +267,7 @@ function standIn(empty) {
     '-  const file = rows.map(toCsv).join("\\n");',
     '-  out.write(file);',
     '+  for await (const row of rows) {',
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: source text inside a fixture diff
     '+    out.write(`${toCsv(row)}\\n`); // one row at a time, so memory stays flat however large the account is',
     '+  }',
     '   out.end();',

@@ -248,7 +248,12 @@ pub struct Overview {
 /// The folder holding a marketplace's `.claude-plugin/marketplace.json`.
 fn catalog_root(paths: &Paths, name: &str, marketplace: &Marketplace) -> PathBuf {
     let mut root = paths.marketplace(name);
-    for part in marketplace.source.path().into_iter().flat_map(|path| path.split('/')) {
+    for part in marketplace
+        .source
+        .path()
+        .into_iter()
+        .flat_map(|path| path.split('/'))
+    {
         root.push(part);
     }
     root
@@ -724,11 +729,7 @@ struct Materialized {
 /// Finds or fetches the files of a marketplace entry. `reuse` accepts files
 /// fetched earlier even when the entry follows a branch, so an install gets
 /// exactly what was reviewed.
-fn materialize(
-    paths: &Paths,
-    located: &Located,
-    reuse: bool,
-) -> Result<Materialized, String> {
+fn materialize(paths: &Paths, located: &Located, reuse: bool) -> Result<Materialized, String> {
     let (remote, sparse, reference, sha) = match &located.entry.source {
         PluginSource::Relative(path) => {
             if matches!(located.listing.source, Source::Url { .. }) {
@@ -881,7 +882,11 @@ fn withdraw(install: &mut Install) -> Vec<(String, String)> {
 
 /// Writes the plugin's skills for other agents and returns the connections to
 /// save for its MCP servers. What cannot be delivered is noted on the install.
-fn deliver(context: &Context, inventory: &Inventory, install: &mut Install) -> Vec<McpServerConfig> {
+fn deliver(
+    context: &Context,
+    inventory: &Inventory,
+    install: &mut Install,
+) -> Vec<McpServerConfig> {
     let owner = owner(install);
     install.notes.clear();
     install.skill_folders.clear();
@@ -892,9 +897,12 @@ fn deliver(context: &Context, inventory: &Inventory, install: &mut Install) -> V
                 .push("Skills from a one-project install reach Claude Code only.".into());
         }
     } else if let Some(target) = projection::skills_folder() {
-        for step in
-            projection::plan_skills(&inventory.skill_folders, &target, &owner, projection::existing)
-        {
+        for step in projection::plan_skills(
+            &inventory.skill_folders,
+            &target,
+            &owner,
+            projection::existing,
+        ) {
             match step {
                 SkillStep::Write { name, from, to } => {
                     match projection::write_skill(&install.directory, &from, &to, &owner) {
@@ -951,9 +959,10 @@ fn deliver(context: &Context, inventory: &Inventory, install: &mut Install) -> V
 /// Removes an installed copy, only from a folder Jackalope installs into.
 fn remove_copy(context: &Context, directory: &Path) {
     let ours = directory.starts_with(context.paths.cache())
-        || context.projects.iter().any(|project| {
-            directory.starts_with(project.path.join(".jackalope").join("plugins"))
-        });
+        || context
+            .projects
+            .iter()
+            .any(|project| directory.starts_with(project.path.join(".jackalope").join("plugins")));
     if ours {
         let _ = fetch::remove_tree(directory);
     }
@@ -983,7 +992,9 @@ fn install(
     .join(plugin)
     .join(short);
     if !directory.is_dir() {
-        let parent = directory.parent().ok_or("The install folder is not valid.")?;
+        let parent = directory
+            .parent()
+            .ok_or("The install folder is not valid.")?;
         std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
         let staging = parent.join(format!("{short}.{}.tmp", uuid::Uuid::new_v4()));
         let copied = manifest::walk(&files.directory)
@@ -1003,7 +1014,9 @@ fn install(
                 )
                 .map_err(|error| error.to_string())
             })
-            .and_then(|()| std::fs::rename(&staging, &directory).map_err(|error| error.to_string()));
+            .and_then(|()| {
+                std::fs::rename(&staging, &directory).map_err(|error| error.to_string())
+            });
         if let Err(error) = copied {
             let _ = fetch::remove_tree(&staging);
             return Err(error);
