@@ -23,8 +23,10 @@ in their `storage.json`. Worktrees count as their main checkout, and repositorie
 already projects are left out. It reads only directory entries and Git metadata (current
 commit time and the default remote's host), never file contents. On macOS it never opens
 Desktop, Documents, Downloads, the media folders, `~/Library` (including iCloud Drive) or
-mounted volumes, so macOS does not ask for permission. The scan stops after a few seconds
-with what it found. The few with recent agent conversations or commits start chosen; **Add
+mounted volumes, so macOS does not ask for permission. Windows and Linux suggest a
+repository under Desktop or Documents when a conversation or an editor names it, without
+walking those folders, and a repository under Downloads is never suggested. Once the
+conversation folders are read, the scan stops after a few seconds with what it found. The few with recent agent conversations or commits start chosen; **Add
 another folder…** adds one you pick, and **Choose a folder or create one** goes to choosing a
 folder instead. Each chosen repository is added with its commands detected. The agent step
 then picks one default agent for all of them, which each project can change later in
@@ -50,11 +52,11 @@ this computer** runs the same scan later.
    with their reason recorded.
 6. Ask for another iteration if necessary. A continuation keeps its original
    agent profile. To use another account, start a separate task.
-7. Open **Review**, run or cancel any queued messages, then choose **Preview merge**
-   into your target branch. Inspect the combined
-   changes. Configured checks must pass for the exact current file snapshot.
-   Merge into the target branch is an explicit action, then the task workspace
-   is removed unless you keep it. Commits use your configured attribution policy.
+7. Choose **Review and merge**, running or canceling any queued messages first. The
+   Merge view prepares the merge into your target branch; inspect the combined
+   changes there or under Changes. Configured checks must pass for the exact current file snapshot.
+   Merge into the target branch is an explicit action that also records your approval,
+   then the task workspace is removed unless you keep it. Commits use your configured attribution policy.
    Continue in a new chat to build on the integrated result.
 
 Your target checkout must be on the selected branch and free of local changes.

@@ -378,17 +378,32 @@ export function OnboardingFlow({
         <section className="onboarding-content" aria-labelledby="onboarding-heading" ref={card}>
           <div className="onboarding-heading-row">
             <h2 id="onboarding-heading" ref={heading} data-step={step} tabIndex={-1}>
-              {step === 'project'
-                ? repositories === 'scanning'
-                  ? 'Looking for your repositories'
-                  : repositories
-                    ? 'We found these repositories'
-                    : 'Choose a project'
-                : step === 'agent'
-                  ? onboarding.companionIds.length
-                    ? 'Choose a default agent'
-                    : `Choose an agent for ${project?.name ?? 'this project'}`
-                  : 'Describe your first task'}
+              {step === 'project' ? (
+                repositories === 'scanning' ? (
+                  'Looking for your repositories'
+                ) : repositories ? (
+                  'We found these repositories'
+                ) : (
+                  'Choose a project'
+                )
+              ) : step === 'agent' ? (
+                onboarding.companionIds.length ? (
+                  'Choose a default agent'
+                ) : (
+                  <>
+                    Choose an agent for{' '}
+                    {project?.name ? (
+                      <span className="onboarding-project-name" title={project.name}>
+                        {project.name}
+                      </span>
+                    ) : (
+                      'this project'
+                    )}
+                  </>
+                )
+              ) : (
+                'Describe your first task'
+              )}
             </h2>
             {step === 'agent' && (
               <Button

@@ -371,6 +371,14 @@ impl Sessions {
         self.pool.invalidate_account(directory);
     }
 
+    /// Shuts down the warm app-servers running in `root` or inside it, so the folder can be
+    /// removed and their threads stay free for the next app-server.
+    pub(super) fn release_workspace(&self, root: &Path) {
+        for session in self.pool.take_workspace(root) {
+            session.shut_down();
+        }
+    }
+
     /// Asks Codex to interrupt attempt `id`'s turn. False when it runs none.
     pub(super) fn interrupt(&self, id: &str) -> bool {
         // The write happens outside the lock, so a slow pipe cannot hold up other turns.

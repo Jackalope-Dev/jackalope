@@ -26,7 +26,9 @@ import {
   type CSSProperties,
   type FocusEvent,
   forwardRef,
+  memo,
   type ReactNode,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -481,19 +483,52 @@ function RowOptions({ label, children }: { label: string; children: ReactNode })
  * One piece of work in the tree. Pinned rows and rows in folders always show, so only the
  * rest can be closed.
  */
-function WorkRow({
-  item,
-  row,
-  folders,
-  pinned,
-  closable,
-}: {
+/** How long the pointer rests on a row before what opening it needs is loaded. */
+const PREFETCH_DELAY = 120;
+const PREFETCH_REPLIES = 10;
+let prefetching: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * Readies a conversation while the pointer rests on its row: the view's code, and the
+ * newest replies the snapshot left out, so it opens with them in place.
+ */
+function prefetchWork(item: WorkItem) {
+  clearTimeout(prefetching);
+  const session = item.session;
+  if (!session) return;
+  prefetching = setTimeout(() => {
+    void import('../sessions/LiveSessionView').catch(() => {});
+    void useLiveSessionStore
+      .getState()
+      .loadReplies(
+        session.id,
+        session.batches.slice(-PREFETCH_REPLIES).map((batch) => batch.runId),
+      )
+      .catch(() => {});
+  }, PREFETCH_DELAY);
+}
+
+type WorkRowProps = {
   item: WorkItem;
   row: RowContext;
   folders: SidebarFolder[];
   pinned?: boolean;
   closable?: boolean;
-}) {
+};
+
+/** A row renders again only when what it shows changed, not whenever another row's work does. */
+const sameWorkRow = (before: WorkRowProps, after: WorkRowProps) =>
+  before.item === after.item &&
+  before.pinned === after.pinned &&
+  before.closable === after.closable &&
+  (before.folders === after.folders || (!before.folders.length && !after.folders.length)) &&
+  before.row.signals === after.row.signals &&
+  before.row.openKey === after.row.openKey &&
+  before.row.stats === after.row.stats &&
+  before.row.open === after.row.open &&
+  before.row.selected(before.item) === after.row.selected(after.item);
+
+const WorkRow = memo(function WorkRow({ item, row, folders, pinned, closable }: WorkRowProps) {
   const presence = workPresence(item);
   const selected = row.selected(item);
   const unread = isUnread(item, row.signals, row.openKey);
@@ -519,6 +554,9 @@ function WorkRow({
           data-pinned={pinned || undefined}
           title={tooltip}
           onClick={() => row.open(item)}
+          onPointerEnter={() => prefetchWork(item)}
+          onPointerLeave={() => clearTimeout(prefetching)}
+          onFocus={() => prefetchWork(item)}
         >
           <LatestAgent agents={presence.agents} state={presence.state} size="xs" />
           <span className="work-sidebar-title">
@@ -572,7 +610,7 @@ function WorkRow({
       </span>
     </li>
   );
-}
+}, sameWorkRow);
 
 /** Edits a folder's name in place: Enter or leaving the field saves, Escape cancels. */
 function FolderName({
@@ -992,6 +1030,12 @@ export function WorkSidebar({
   const grouped = new Set(projectFolders.map((folder) => folder.id));
   const inProjectFolder = (folderId: string) =>
     listed.filter((project) => projectPlacement[project.id] === folderId);
+  const opened = useRef(onOpen);
+  opened.current = onOpen;
+  const openRow = useCallback((item: WorkItem) => {
+    openWork(item);
+    opened.current();
+  }, []);
   const row: RowContext = {
     signals,
     openKey,
@@ -1002,10 +1046,7 @@ export function WorkSidebar({
         : item.session
           ? item.session.id === selectedSession
           : item.run?.id === selectedRun,
-    open: (item) => {
-      openWork(item);
-      onOpen();
-    },
+    open: openRow,
   };
   const general = projects.find((project) => project.id === GENERAL_PROJECT_ID);
   const projectGroup = (project: Project) => {

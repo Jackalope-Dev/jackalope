@@ -138,10 +138,21 @@ const BATCHED_RESTATEMENT_CONTRACT: &str = "\nReporting contract: record a one-s
 /// restatement.
 const SCOPED_OBJECTIVE_CHARS: usize = 800;
 
-/// The restatement contract for a `goal-restatement` mode. Every task restates, except that
-/// `scoped` skips a small, fully specified task: a short request with no requirements,
-/// workflow inputs or thorough approach already says what it is, and restating it costs a
-/// model turn that rereads the whole context.
+/// The person's own words in a prompt. A conversation batch's wrapper and message labels
+/// are Jackalope's and say nothing about the size of the request.
+fn own_request(prompt: &str) -> &str {
+    match prompt.strip_prefix("Live session:") {
+        Some(batch) => batch
+            .split_once("\n\n")
+            .map_or(batch, |(_, messages)| messages),
+        None => crate::commands::knowledge::automatic::objective(prompt),
+    }
+}
+
+/// The restatement contract for a `goal-restatement` mode. `scoped` skips a small, fully
+/// specified task: a short request with no requirements, workflow inputs or thorough
+/// approach already says what it is. Its other tasks restate alongside their first reads,
+/// because a restatement in a turn of its own rereads the whole context.
 fn restatement_for(
     mode: &str,
     contract: &TaskContract,
@@ -154,13 +165,11 @@ fn restatement_for(
             if contract.requirements.is_empty()
                 && contract.inputs.is_empty()
                 && !thorough
-                && crate::commands::knowledge::automatic::objective(prompt)
-                    .chars()
-                    .count()
-                    <= SCOPED_OBJECTIVE_CHARS =>
+                && own_request(prompt).chars().count() <= SCOPED_OBJECTIVE_CHARS =>
         {
             ""
         }
+        "scoped" => BATCHED_RESTATEMENT_CONTRACT,
         _ => RESTATEMENT_CONTRACT,
     }
 }
@@ -741,11 +750,23 @@ mod tests {
         assert_eq!(restatement_for("scoped", &empty, false, small), "");
         assert_eq!(
             restatement_for("scoped", &empty, false, &long),
-            RESTATEMENT_CONTRACT
+            BATCHED_RESTATEMENT_CONTRACT
         );
         assert_eq!(
             restatement_for("scoped", &empty, true, small),
-            RESTATEMENT_CONTRACT
+            BATCHED_RESTATEMENT_CONTRACT
+        );
+        let wrapper = "instructions ".repeat(100);
+        let batch = |request: &str| {
+            format!("Live session: Title\n{wrapper}\n\nUser message 1:\n{request}\n")
+        };
+        assert_eq!(
+            restatement_for("scoped", &empty, false, &batch("Fix the typo.")),
+            ""
+        );
+        assert_eq!(
+            restatement_for("scoped", &empty, false, &batch(&"word ".repeat(200))),
+            BATCHED_RESTATEMENT_CONTRACT
         );
         let required = TaskContract {
             requirements: vec![Requirement {
@@ -758,7 +779,7 @@ mod tests {
         };
         assert_eq!(
             restatement_for("scoped", &required, false, small),
-            RESTATEMENT_CONTRACT
+            BATCHED_RESTATEMENT_CONTRACT
         );
         assert_eq!(
             restatement_for("separate", &empty, false, small),

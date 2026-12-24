@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import { useExecutionStore } from '../stores/executionStore';
 import { useExternalSessionStore } from '../stores/externalSessionStore';
 import { useImportedConversationStore } from '../stores/importedConversationStore';
@@ -91,38 +90,59 @@ export function openConversation(sessionId: string) {
   if (session) useProjectStore.getState().selectProject(session.request.projectId);
 }
 
+/** A trimmed conversation run filled out from the task list, kept per pair of sources. */
+const filledRuns = new WeakMap<TaskRun, { task: TaskRun; merged: TaskRun }>();
+
 /**
  * Task runs and conversation turns live in separate stores; a run in both is listed once.
  * The conversation's copy wins, except one it trimmed, where the task list's full
  * summary keeps every field and only the reply comes from the conversation.
+ * A run neither store changed keeps its object, so lists built from the result can tell
+ * which rows changed.
  */
 function mergeRuns(runs: TaskRun[], sessionRuns: TaskRun[]) {
   const byId = new Map(runs.map((run) => [run.id, run]));
   for (const run of sessionRuns) {
     const task = byId.get(run.id);
-    byId.set(
-      run.id,
-      run.summaryOmitted && task
-        ? {
-            ...task,
-            result: run.result,
-            resultOmitted: run.resultOmitted,
-            resultChars: run.resultChars,
-          }
-        : run,
-    );
+    if (!run.summaryOmitted || !task) {
+      byId.set(run.id, run);
+      continue;
+    }
+    let filled = filledRuns.get(run);
+    if (filled?.task !== task) {
+      filled = {
+        task,
+        merged: {
+          ...task,
+          result: run.result,
+          resultOmitted: run.resultOmitted,
+          resultChars: run.resultChars,
+        },
+      };
+      filledRuns.set(run, filled);
+    }
+    byId.set(run.id, filled.merged);
   }
   return [...byId.values()];
 }
 
+let mergedRuns: { runs: TaskRun[]; sessionRuns: TaskRun[]; value: TaskRun[] } | undefined;
+
+/** One merge per change of either store, shared by every reader. */
+function mergedRunList(runs: TaskRun[], sessionRuns: TaskRun[]) {
+  if (mergedRuns?.runs !== runs || mergedRuns.sessionRuns !== sessionRuns)
+    mergedRuns = { runs, sessionRuns, value: mergeRuns(runs, sessionRuns) };
+  return mergedRuns.value;
+}
+
 function allRuns() {
-  return mergeRuns(useExecutionStore.getState().runs, useLiveSessionStore.getState().runs);
+  return mergedRunList(useExecutionStore.getState().runs, useLiveSessionStore.getState().runs);
 }
 
 export function useAllRuns() {
   const runs = useExecutionStore((state) => state.runs);
   const sessionRuns = useLiveSessionStore((state) => state.runs);
-  return useMemo(() => mergeRuns(runs, sessionRuns), [runs, sessionRuns]);
+  return mergedRunList(runs, sessionRuns);
 }
 
 export interface WorkFilter {
@@ -138,6 +158,39 @@ export interface WorkFilter {
   nested?: boolean;
 }
 
+function sameWorkItem(a: WorkItem, b: WorkItem) {
+  const keys = Object.keys(a) as (keyof WorkItem)[];
+  return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
+}
+
+/**
+ * Keeps the previous object for every item whose fields are all unchanged, and the
+ * previous list when nothing changed, so a reply streaming into one conversation
+ * re-renders that row and leaves the rest of the list alone.
+ */
+function shareWorkItems(previous: readonly WorkItem[] | undefined, next: WorkItem[]) {
+  if (!previous?.length) return next;
+  const known = new Map(previous.map((item) => [item.id, item]));
+  let same = previous.length === next.length;
+  const shared = next.map((item, index) => {
+    const before = known.get(item.id);
+    const kept = before && sameWorkItem(before, item) ? before : item;
+    if (kept !== previous[index]) same = false;
+    return kept;
+  });
+  return same ? (previous as WorkItem[]) : shared;
+}
+
+type WorkInputs = readonly [
+  runs: TaskRun[],
+  sessions: unknown,
+  queue: unknown,
+  ideas: unknown,
+  pullRequests: unknown,
+];
+/** The latest list per filter: every surface asking for the same work shares one. */
+const workLists = new Map<string, { inputs: WorkInputs; value: WorkItem[] }>();
+
 /** The work list every surface reads: sidebar, Work page, tabs, status bar and search. */
 export function useWorkspaceWork({
   projectId = null,
@@ -151,18 +204,25 @@ export function useWorkspaceWork({
   const savedIdeas = useTaskStore((state) => state.tasks);
   const ideas = withoutDrafts ? noIdeas : savedIdeas;
   const pullRequests = usePullRequestStore((state) => state.tracked);
-  return useMemo(
-    () =>
-      collectWorkspaceWork(projectId, runs, {
-        ideas,
-        sessions,
-        queue,
-        archived,
-        nested,
-        pullRequests,
-      }),
-    [projectId, ideas, runs, sessions, queue, archived, nested, pullRequests],
+  const key = JSON.stringify([projectId, archived, withoutDrafts, nested]);
+  const inputs: WorkInputs = [runs, sessions, queue, ideas, pullRequests];
+  const cached = workLists.get(key);
+  if (cached?.inputs.every((input, index) => input === inputs[index])) return cached.value;
+  const value = shareWorkItems(
+    cached?.value,
+    collectWorkspaceWork(projectId, runs, {
+      ideas,
+      sessions,
+      queue,
+      archived,
+      nested,
+      pullRequests,
+    }),
   );
+  // One entry per filter in use; project filters come and go with the pages that ask.
+  if (!cached && workLists.size >= 24) workLists.delete(workLists.keys().next().value as string);
+  workLists.set(key, { inputs, value });
+  return value;
 }
 
 const noIdeas: never[] = [];

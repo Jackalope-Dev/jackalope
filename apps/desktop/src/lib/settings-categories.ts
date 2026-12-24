@@ -13,6 +13,7 @@ import {
   type LucideIcon,
   Monitor,
   MonitorSmartphone,
+  Package,
   Palette,
   Plug,
   Route,
@@ -29,6 +30,7 @@ type SettingsPageId =
   | 'agents'
   | 'routing'
   | 'mcps'
+  | 'plugins'
   | 'connected-apps'
   | 'remote-hosts'
   | 'project-knowledge'
@@ -147,6 +149,14 @@ export const SETTINGS_CATEGORIES = [
     page: 'mcps',
     summary: 'MCP tools agents can use, and the tool marketplace.',
     keywords: 'MCP servers tools marketplace allmcps connections',
+  },
+  {
+    id: 'Plugins',
+    group: 'Integrations',
+    icon: Package,
+    page: 'plugins',
+    summary: 'Install plugins for your agents and add the marketplaces that list them.',
+    keywords: 'plugin marketplace hooks commands skills MCP servers claude code install browse',
   },
   {
     id: 'Connected apps',

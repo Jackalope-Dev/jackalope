@@ -15,6 +15,7 @@ const WorkspaceTransition = lazy(() =>
   })),
 );
 
+import { useIdleEffect } from './lib/idle';
 import { invokeNative } from './lib/native/transport';
 import { commitProjectSetup } from './lib/project-setup';
 import { observeCommunity } from './stores/communityStore';
@@ -32,11 +33,12 @@ import '@jackalope/ui/styles.css';
 
 export default function App() {
   useEffect(observeDesktopControlTheme, []);
-  useEffect(observeFeedbackActivity, []);
+  useIdleEffect(observeFeedbackActivity);
   useEffect(observeNotifications, []);
-  useEffect(observeSettingsSync, []);
-  useEffect(observeLessonSync, []);
-  useEffect(observeSkillSync, []);
+  // Sync starts after the first paint, one observer per idle period.
+  useIdleEffect(observeSettingsSync);
+  useIdleEffect(observeLessonSync);
+  useIdleEffect(observeSkillSync);
   const [resetError, setResetError] = useState('');
   const [ready, setReady] = useState(!('__JACKALOPE_RESET__' in window));
   useEffect(() => bootstrapWindow({ community: false }), []);

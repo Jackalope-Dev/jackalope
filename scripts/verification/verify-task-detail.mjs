@@ -63,6 +63,7 @@ window.__TAURI_INTERNALS__ = { invoke: async (command, args = {}) => {
   case 'project_readiness': return {head:'head',branch:'main',changes:'',recentChanges:'',prepareCommand:null,verifyCommand:null,previewCommand:null,dependenciesMissing:false,missingConfiguration:[],notes:[]};
   case 'queue_snapshot': return {items: [], mergedRunIds: f.integrated ? ['sample'] : []};
   case 'integration_plans': return [];
+  case 'integration_prepare': return {id:'plan',runIds:args.runIds,projectPath:base.projectPath,targetBranch:'main',status:'ready',files:['src/search.ts'],masterHead:'baseline',patch:'',conflicts:[],commitMessage:args.commitMessage||'Make search easier',commitPolicy:{attribution:'agent',cleanupAfterMerge:true}};
   case 'integration_list': return [];
   case 'task_stop':
    if(f.failStop) throw new Error('Could not stop the agent. Try again.');
@@ -605,7 +606,8 @@ try {
   await page.getByRole('button', { name: 'Merge into main' }).click();
   await page.locator('#task-merge').waitFor();
   await page.getByRole('heading', { name: 'Merge into main' }).waitFor();
-  await page.getByRole('button', { name: 'Preview merge into main' }).waitFor();
+  // The Merge view prepares the merge as it opens.
+  await page.getByRole('button', { name: 'Merge into main and clean up' }).waitFor();
   await page.evaluate(() => {
     window.taskFixture.integrated = true;
     window.taskFixture.update({ workspace: '' });

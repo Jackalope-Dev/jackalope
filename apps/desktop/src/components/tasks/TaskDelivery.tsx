@@ -9,6 +9,7 @@ import {
   DropdownMenu as Menu,
 } from '@jackalope/ui';
 import {
+  BookmarkPlus,
   ChevronDown,
   ChevronRight,
   ClipboardCopy,
@@ -34,6 +35,7 @@ import { mergeDestination } from '../../lib/task-workflow';
 import { isUploading, TESTFLIGHT_GOAL, TESTFLIGHT_PREPARATION } from '../../lib/testflight';
 import { useProjectStore } from '../../stores/projectStore';
 import { usePullRequestStore } from '../../stores/pullRequestStore';
+import { useSaveToProject } from '../knowledge/TaskLearning';
 import { ActionError } from '../ui/ActionError';
 import { CreatePullRequest } from './CreatePullRequest';
 import { LocalDelivery } from './LocalDelivery';
@@ -69,9 +71,12 @@ export function TaskDelivery({
   integrated = false,
   onHandoff,
   onFollowUp,
+  allowSave = false,
 }: {
   run: TaskRun;
   integrated?: boolean;
+  /** Offers saving a lesson or workflow from this result under More. */
+  allowSave?: boolean;
   onHandoff: (text: string) => void | Promise<void>;
   /** Drafts a follow-up for this task's own agent; pull request fixes prefer it. */
   onFollowUp?: (text: string) => void | Promise<void>;
@@ -84,6 +89,7 @@ export function TaskDelivery({
   const [uploading, setUploading] = useState(false);
   const testflight = useTestflightUpload(run.id);
   const setUpload = testflight.setUpload;
+  const save = useSaveToProject(run);
   // TestFlight is optional: a project without Xcode or without the native command offers nothing.
   // biome-ignore lint/correctness/useExhaustiveDependencies: a finished attempt may have added the project.
   useEffect(() => {
@@ -246,7 +252,7 @@ export function TaskDelivery({
               <Menu.Sub>
                 <Menu.SubTrigger className="workspace-menu-item workspace-menu-sub">
                   <Sparkles size={16} aria-hidden="true" />
-                  Ask the agent to prepare…
+                  <span className="flex-1">Ask the agent to prepare…</span>
                   <ChevronRight size={14} aria-hidden="true" />
                 </Menu.SubTrigger>
                 <Menu.Portal>
@@ -275,6 +281,28 @@ export function TaskDelivery({
                 <ClipboardCopy size={16} aria-hidden="true" />
                 Copy delivery handoff
               </Menu.Item>
+              {allowSave && (
+                <Menu.Sub>
+                  <Menu.SubTrigger className="workspace-menu-item workspace-menu-sub">
+                    <BookmarkPlus size={16} aria-hidden="true" />
+                    <span className="flex-1">Save to project…</span>
+                    <ChevronRight size={14} aria-hidden="true" />
+                  </Menu.SubTrigger>
+                  <Menu.Portal>
+                    <Menu.SubContent className="workspace-menu">
+                      {save.actions.map((action) => (
+                        <Menu.Item
+                          key={action.id}
+                          className="workspace-menu-item"
+                          onSelect={action.onSelect}
+                        >
+                          {action.label}
+                        </Menu.Item>
+                      ))}
+                    </Menu.SubContent>
+                  </Menu.Portal>
+                </Menu.Sub>
+              )}
             </Menu.Content>
           </Menu.Portal>
         </Menu.Root>
@@ -366,6 +394,7 @@ export function TaskDelivery({
       )}
       <ActionError error={error} />
       {landed && <InlineNotice tone="success">{landed}</InlineNotice>}
+      {save.editor}
     </section>
   );
 }

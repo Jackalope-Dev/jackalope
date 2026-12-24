@@ -98,6 +98,7 @@ macro_rules! with_commands {
             commands::openai_endpoint,
             commands::outcomes,
             commands::planning,
+            commands::plugins,
             commands::previews,
             commands::project_favicon,
             commands::project_files,

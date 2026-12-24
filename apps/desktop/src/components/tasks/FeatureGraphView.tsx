@@ -21,6 +21,7 @@ import {
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { QueueItem } from '../../lib/queue';
+import { agentName } from '../../stores/agentConfigStore';
 import { useExecutionStore } from '../../stores/executionStore';
 import { AgentAvatar } from '../agents/AgentAvatar';
 import '@xyflow/react/dist/style.css';
@@ -113,8 +114,8 @@ export function FeatureGraphView({
                   onSelectRun(item.runId);
                 }
               }}
-              aria-label={`Task: ${item.title}, agent: ${item.agent}, status: ${state}`}
-              title={`${item.title} (${item.agent})`}
+              aria-label={`Task: ${item.title}, agent: ${agentName(item.agent)}, status: ${state}`}
+              title={`${item.title} (${agentName(item.agent)})`}
             >
               <div className="flex items-center justify-between gap-1">
                 <span className="feature-graph-node-title" title={item.title}>
@@ -133,7 +134,7 @@ export function FeatureGraphView({
                     waiting={state === 'attention'}
                     size="xs"
                   />
-                  {item.agent}
+                  {agentName(item.agent)}
                 </span>
                 {item.account && (
                   <span className="text-[10px] text-[var(--color-text-muted)]">

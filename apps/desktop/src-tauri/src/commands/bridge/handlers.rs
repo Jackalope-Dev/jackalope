@@ -4,9 +4,8 @@ use super::{json, tools, Call, Reply, ToolError};
 use crate::commands::{
     bot_hub::BotHub,
     harness::{
-        self, AskUserInput, BrowserConfigureRequest, BrowserInspectRequest, BrowserInteractRequest,
-        BrowserNavigateRequest, BrowserScreenshotRequest, BrowserSnapshotRequest,
-        BrowserTabsRequest, ComputerVerifyInput, HumanActionInput, RecordValidationInput,
+        self, AskUserInput, BrowserConfigureRequest, BrowserInspectRequest, BrowserTabsRequest,
+        ComputerVerifyInput, HumanActionInput, RecordValidationInput,
     },
     integration,
     mcp_broker::{self, ExecuteInput, SearchInput},
@@ -298,57 +297,59 @@ pub(super) async fn route_browser(call: &Call) -> Result<(), ToolError> {
 
 pub(super) async fn browser_navigate(
     call: Call,
-    input: BrowserNavigateRequest,
+    input: crate::commands::browser::NavigateInput,
 ) -> Result<Value, ToolError> {
-    let result = crate::commands::browser::browser_navigate(&call.run().id, &input.url)
+    let url = input.url.clone();
+    let result = crate::commands::browser::navigate_to(&call.run().id, input)
         .await
         .map_err(ToolError::refused)?;
     record(
         call.runtime(),
         &call.run().id,
         None,
-        ToolEvent::Visited(input.url),
+        ToolEvent::Visited(url),
     );
     Ok(result)
 }
 
 pub(super) async fn browser_screenshot(
     call: Call,
-    input: BrowserScreenshotRequest,
+    input: crate::commands::browser::ScreenshotInput,
 ) -> Result<Value, ToolError> {
     let workspace = std::path::PathBuf::from(&call.run().workspace);
-    let artifact = crate::commands::browser::browser_screenshot(
-        &call.run().id,
-        &workspace,
-        input.name,
-        input.url,
-    )
-    .await
-    .map_err(ToolError::refused)?;
+    let (artifact, marks) =
+        crate::commands::browser::capture_page(&call.run().id, &workspace, input)
+            .await
+            .map_err(ToolError::refused)?;
     record(
         call.runtime(),
         &call.run().id,
         None,
         ToolEvent::Screenshot(artifact.clone()),
     );
-    json(artifact)
+    let mut result = json(artifact)?;
+    if let Some(marks) = marks {
+        result["marks"] = Value::String(marks);
+    }
+    Ok(result)
 }
 
 pub(super) async fn browser_snapshot(
     call: Call,
-    input: BrowserSnapshotRequest,
+    input: crate::commands::browser::SnapshotInput,
 ) -> Result<Value, ToolError> {
-    crate::commands::browser::browser_snapshot(&call.run().id, input)
+    crate::commands::browser::snapshot(&call.run().id, input)
         .await
         .map_err(ToolError::refused)
 }
 
 pub(super) async fn browser_interact(
     call: Call,
-    input: BrowserInteractRequest,
+    input: crate::commands::browser::InteractInput,
 ) -> Result<Value, ToolError> {
-    let summary = format!("{} on {}", input.action, input.selector);
-    let result = crate::commands::browser::browser_interact(&call.run().id, input)
+    let summary = input.summary();
+    let workspace = std::path::PathBuf::from(&call.run().workspace);
+    let result = crate::commands::browser::interact(&call.run().id, &workspace, input)
         .await
         .map_err(ToolError::refused)?;
     record(
@@ -376,9 +377,12 @@ pub(super) async fn browser_inspect(
     call: Call,
     input: BrowserInspectRequest,
 ) -> Result<Value, ToolError> {
-    let value = crate::commands::browser::browser_inspect(&call.run().id, input)
-        .await
-        .map_err(ToolError::refused)?;
+    let value = if input.kind == "network" {
+        crate::commands::browser::network(&call.run().id, input.selector).await
+    } else {
+        crate::commands::browser::browser_inspect(&call.run().id, input).await
+    }
+    .map_err(ToolError::refused)?;
     record(
         call.runtime(),
         &call.run().id,

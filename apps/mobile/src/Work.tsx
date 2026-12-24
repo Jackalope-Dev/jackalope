@@ -1,10 +1,21 @@
 import { Badge, Button, EmptyState, InlineNotice, LoadingState } from '@jackalope/ui';
-import { ChevronRight, Inbox, MessageCircle, Monitor, Plus, Settings2, X } from 'lucide-react';
+import {
+  ChevronRight,
+  Inbox,
+  MessageCircle,
+  Monitor,
+  MonitorCog,
+  Plus,
+  Settings as SettingsIcon,
+  X,
+} from 'lucide-react';
 import { type CSSProperties, useMemo, useState } from 'react';
 import { Avatar, Bar, Character } from './Bar';
 import { MascotHeader } from './Mascot';
 import type { Host } from './native';
+import { PullToRefresh } from './Pull';
 import { useProjectIcons } from './projectIcons';
+import { Settings } from './Settings';
 import {
   connectionState,
   groupWork,
@@ -15,6 +26,7 @@ import {
   workAction,
   workRows,
 } from './status';
+import { Usage } from './Usage';
 import type { ComputerState } from './useComputers';
 
 type Item = WorkRow & { host: Host; projectIcon?: string };
@@ -198,7 +210,7 @@ function Devices({
         aria-label="Manage computers"
         onClick={onComputers}
       >
-        <Settings2 size={16} aria-hidden="true" />
+        <MonitorCog size={16} aria-hidden="true" />
       </button>
     </nav>
   );
@@ -219,6 +231,7 @@ export function Work({
   onSelect,
   onBack,
   onRetry,
+  onRefresh,
 }: {
   hosts: Host[];
   computers: Record<string, ComputerState>;
@@ -231,7 +244,10 @@ export function Work({
   onSelect: (host?: Host) => void;
   onBack?: () => void;
   onRetry: (host: Host) => void;
+  /** Asks every computer for its work now. */
+  onRefresh: () => Promise<unknown>;
 }) {
+  const [settings, setSettings] = useState(false);
   const shown = only ? [only] : hosts;
   const several = hosts.length > 1 && !only;
   const snapshots = useMemo(
@@ -270,8 +286,18 @@ export function Work({
       {onBack ? (
         <Bar title={only?.label ?? 'Work'} onBack={onBack} />
       ) : (
-        <MascotHeader title={only?.label ?? 'Work'} activity={activity} />
+        <MascotHeader title={only?.label ?? 'Work'} activity={activity}>
+          <button
+            type="button"
+            className="mobile-icon-button"
+            aria-label="Settings"
+            onClick={() => setSettings(true)}
+          >
+            <SettingsIcon size={20} aria-hidden="true" />
+          </button>
+        </MascotHeader>
       )}
+      <PullToRefresh onRefresh={onRefresh} />
       {!onBack && (
         <Devices
           hosts={hosts}
@@ -381,6 +407,19 @@ export function Work({
           }
         />
       )}
+      {!loading && (
+        <Usage hosts={shown.filter((host) => !computers[host.id]?.error)} computers={computers} />
+      )}
+      <Settings
+        open={settings}
+        onClose={() => setSettings(false)}
+        hosts={hosts}
+        computers={computers}
+        onComputers={() => {
+          setSettings(false);
+          onComputers();
+        }}
+      />
       <button
         type="button"
         className="ui-button mobile-fab"

@@ -329,7 +329,8 @@ try {
         'Search now keeps each title on one line. Escape closes the panel and restores focus.\n\nChecked keyboard navigation and the focused search tests.',
     }),
   );
-  await page.getByRole('button', { name: 'Review changes', exact: true }).click();
+  await page.getByRole('button', { name: 'Review and merge', exact: true }).click();
+  await page.getByRole('tab', { name: /^Changes/ }).click();
   await page.getByRole('navigation', { name: 'Changed files', exact: true }).waitFor();
   const calls = await page.evaluate(() => window.sessionFixture.calls.map((c) => c.command));
   assert.ok(calls.lastIndexOf('live_session_action') < calls.lastIndexOf('live_session_review'));
@@ -634,7 +635,8 @@ try {
       batches: [{ runId: 'run', messageIds: ['first'], settled: true }],
     });
   });
-  await page.getByRole('button', { name: 'Review changes', exact: true }).click();
+  await page.getByRole('button', { name: 'Review and merge', exact: true }).click();
+  await page.getByRole('tab', { name: /^Changes/ }).click();
   await page.getByRole('button', { name: 'More review actions', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Changes since last review', exact: true }).click();
   await page.getByRole('button', { name: 'Changes since my last review' }).click();
@@ -648,8 +650,8 @@ try {
   await page.getByRole('button', { name: 'Useful result', exact: true }).click();
   await page.getByText('Your rating is saved.', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
+  // The Merge view prepares the merge as it opens.
   await page.getByRole('tab', { name: 'Merge', exact: true }).click();
-  await page.getByRole('button', { name: 'Preview merge into main', exact: true }).click();
   await page.getByRole('button', { name: 'Merge into main and clean up', exact: true }).waitFor();
   await page.screenshot({ path: `${output}/review-1280-dark.png` });
   await page.getByRole('button', { name: 'Merge into main and clean up', exact: true }).click();

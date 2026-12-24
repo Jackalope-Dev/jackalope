@@ -630,20 +630,20 @@ async fn isolated_solo_guidance_requires_an_empty_current_project_snapshot() {
             .service
             .startup(&mut inner, &input, None)
             .unwrap()
-            .contains("routine project/inbox checks"));
+            .contains("routine project and inbox checks"));
         input.isolated = false;
         assert!(!fixture
             .service
             .startup(&mut inner, &input, None)
             .unwrap()
-            .contains("routine project/inbox checks"));
+            .contains("routine project and inbox checks"));
         input.isolated = true;
         input.project_id = "p".into();
         assert!(!fixture
             .service
             .startup(&mut inner, &input, None)
             .unwrap()
-            .contains("routine project/inbox checks"));
+            .contains("routine project and inbox checks"));
     }
     fixture.running("writer-run");
     let message = fixture.message("pending coordination", None).await;
@@ -660,7 +660,7 @@ async fn isolated_solo_guidance_requires_an_empty_current_project_snapshot() {
         .service
         .startup(&mut inner, &input, None)
         .unwrap()
-        .contains("routine project/inbox checks"));
+        .contains("routine project and inbox checks"));
 }
 
 #[tokio::test]

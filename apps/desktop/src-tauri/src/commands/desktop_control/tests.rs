@@ -408,6 +408,8 @@ fn desktop_input_consumes_a_fresh_snapshot_even_on_wrong_id() {
         site: None,
         taken: Instant::now() - Duration::from_secs(age),
         epoch: 1,
+        lines: Vec::new(),
+        page: false,
     };
     let mut access = Access::default();
     assert!(take_snapshot(&mut access, Some("x")).is_err());
@@ -1400,4 +1402,170 @@ fn the_agent_cursor_goes_to_the_element_or_the_point_and_shows_the_action() {
         "nothing to point at"
     );
     assert_eq!(cursor_target(&desktop("snapshot", None), None), None);
+}
+
+fn elements_fixture() -> Value {
+    json!({"bounds":[0,0,800,600],"elements":[
+        {"ref":"e1","role":"Window","name":"Orders","bounds":[0,0,800,600]},
+        {"ref":"e2","role":"Pane","name":"","bounds":[0,0,800,560]},
+        {"ref":"e3","role":"AXTextField","name":"Email","value":"a@b.co","bounds":[10,10,200,24],"actions":["set_value"],"states":["focused"]},
+        {"ref":"e4","role":"Button","name":"Save","bounds":[10,40,80,24],"actions":["invoke"]},
+        {"ref":"e5","role":"push button","name":"Save as","bounds":[100,40,80,24]},
+        {"ref":"e6","role":"Text","name":"2 orders \"open\"","bounds":[10,80,200,20]},
+        {"ref":"e7","role":"password","name":"Secret","value":"hunter2","bounds":[10,110,200,24]},
+        {"ref":"e8","role":"Group","name":"Toolbar group","bounds":[0,0,800,30]}
+    ]})
+}
+
+#[test]
+fn a_snapshot_reads_as_one_short_line_per_listed_element() {
+    let mut snapshot = elements_fixture();
+    elements::normalize(&mut snapshot);
+    assert_eq!(
+        compact::lines(&snapshot, false, false),
+        [
+            "e3 TextField \"Email\" = a@b.co [focused]",
+            "e4 Button \"Save\"",
+            "e5 pushbutton \"Save as\"",
+            "e6 Text \"2 orders 'open'\"",
+            "e7 password \"[protected]\"",
+        ]
+    );
+    let all = compact::lines(&snapshot, true, true);
+    assert_eq!(all.len(), 8);
+    assert_eq!(all[3], "e4 Button \"Save\" @10,40,80,24");
+    assert!(!all.join("\n").contains("hunter2"));
+
+    let mut shown = snapshot.clone();
+    present(&mut shown, &request("snapshot"));
+    assert!(shown.get("elements").is_none());
+    let view = shown["view"].as_str().unwrap();
+    assert!(view.starts_with("<<<untrusted "));
+    assert!(view.contains("e4 Button \"Save\"\n"));
+    assert_eq!(shown["unlisted"], 3);
+    assert!(shown.get("truncated").is_none());
+
+    let mut full = snapshot.clone();
+    let mut wanted = request("snapshot");
+    wanted.full = Some(true);
+    present(&mut full, &wanted);
+    assert_eq!(full["elements"].as_array().unwrap().len(), 8);
+
+    let mut capture = json!({"bounds":[0,0,8,6],"elements":[]});
+    present(&mut capture, &request("screenshot"));
+    assert!(capture.get("view").is_none() && capture.get("elements").is_none());
+}
+
+#[test]
+fn elements_are_found_by_name_and_role_but_never_guessed() {
+    let mut snapshot = elements_fixture();
+    let table = elements::normalize(&mut snapshot);
+    assert_eq!(table.find(Some("button"), Some("save")).unwrap(), "e4");
+    assert_eq!(table.find(None, Some("Save as")).unwrap(), "e5");
+    assert_eq!(table.find(Some("TextField"), None).unwrap(), "e3");
+    assert_eq!(table.find(Some("push button"), Some("save")).unwrap(), "e5");
+    assert!(
+        table.find(None, Some("Secret")).is_err(),
+        "protected elements are not offered"
+    );
+    assert!(table.find(None, Some("protected")).is_err());
+    assert!(table
+        .find(None, Some("Missing"))
+        .unwrap_err()
+        .contains("Names seen"));
+    assert_eq!(table.identity("e4"), Some(("Button", "Save")));
+    assert_eq!(table.identity("e99"), None);
+}
+
+#[test]
+fn an_action_result_reports_only_the_lines_that_changed() {
+    let before = vec![
+        "e3 Edit \"Email\"".to_string(),
+        "e4 Button \"Save\"".to_string(),
+    ];
+    let mut same = json!({"method":"accessibility"});
+    report_changes(&mut same, &before, &before);
+    assert_eq!(same, json!({"method":"accessibility","changed":false}));
+    let after = vec![
+        "e3 Edit \"Email\" = a@b.co".to_string(),
+        "e4 Button \"Save\"".to_string(),
+        "e9 Text \"Saved\"".to_string(),
+    ];
+    let mut changed = json!({});
+    report_changes(&mut changed, &before, &after);
+    assert_eq!(changed["changed"], true);
+    let delta = changed["delta"].as_str().unwrap();
+    assert!(
+        delta.contains("- e3 Edit \"Email\"\n+ e3 Edit \"Email\" = a@b.co\n+ e9 Text \"Saved\"")
+    );
+    assert!(!delta.contains("e4 Button"));
+    assert!(changed["notice"].is_string());
+}
+
+#[test]
+fn batches_and_described_targets_are_validated_before_any_input() {
+    use actions::validate;
+    let parse = |value: Value| serde_json::from_value::<DesktopRequest>(value).unwrap();
+    let batch = parse(json!({"action":"batch","snapshot_id":"s","steps":[
+        {"action":"set_value","name":"Email","text":"a@b.co"},
+        {"action":"invoke","role":"Button","name":"Save"},
+        {"action":"press","key":"Enter"}
+    ],"expect":{"text":"Saved"}}));
+    assert!(validate(&batch).is_ok());
+    assert!(validate(&parse(json!({"action":"batch"}))).is_err());
+    assert!(validate(&parse(
+        json!({"action":"click","element":"e1","steps":[{"action":"press","key":"Enter"}]})
+    ))
+    .is_err());
+    for (step, reason) in [
+        (json!({"action":"snapshot"}), "input actions only"),
+        (json!({"action":"release"}), "input actions only"),
+        (json!({"action":"press","key":"Alt+Tab"}), "Step 1:"),
+        (json!({"action":"click"}), "Step 1:"),
+    ] {
+        let error = validate(&parse(json!({"action":"batch","steps":[step]}))).unwrap_err();
+        assert!(error.contains(reason), "{error}");
+    }
+    let many: Vec<Value> = (0..13)
+        .map(|_| json!({"action":"press","key":"Tab"}))
+        .collect();
+    assert!(validate(&parse(json!({"action":"batch","steps":many}))).is_err());
+    assert!(serde_json::from_value::<DesktopRequest>(
+        json!({"action":"batch","steps":[{"action":"click","element":"e1","deny":[1]}]})
+    )
+    .is_err());
+
+    assert!(validate(&parse(json!({"action":"click","name":"Save"}))).is_ok());
+    assert!(validate(&parse(
+        json!({"action":"invoke","role":"Button","name":"Save"})
+    ))
+    .is_ok());
+    assert!(validate(&parse(
+        json!({"action":"set_value","name":"Email","text":"x"})
+    ))
+    .is_ok());
+    assert!(validate(&parse(
+        json!({"action":"click","element":"e1","name":"Save"})
+    ))
+    .is_err());
+    assert!(validate(&parse(json!({"action":"click","name":" "}))).is_err());
+    assert!(validate(&parse(json!({"action":"drag","element":"e1","name":"x"}))).is_err());
+    assert!(
+        validate(&parse(json!({"action":"drag","name":"Card"}))).is_err(),
+        "a drag needs a destination"
+    );
+    assert!(validate(&parse(json!({"action":"snapshot","expect":{"text":"x"}}))).is_err());
+    assert!(validate(&parse(json!({"action":"click","name":"Save","expect":{}}))).is_err());
+
+    let described = parse(json!({"action":"click","name":"Save"}));
+    assert!(actions::is_input(&parse(
+        json!({"action":"focus","name":"Email"})
+    )));
+    assert!(!needs_focus(&described, true));
+    assert!(!needs_focus(&batch, true));
+    let raw = parse(json!({"action":"batch","steps":[{"action":"click","x":1,"y":1}]}));
+    assert!(needs_focus(&raw, false));
+    assert!(!needs_focus(&raw, true));
+    assert!(described.device_only() && batch.device_only());
+    assert!(!parse(json!({"action":"click","element":"e1","snapshot_id":"s"})).device_only());
 }

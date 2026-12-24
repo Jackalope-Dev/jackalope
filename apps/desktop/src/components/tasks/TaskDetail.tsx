@@ -941,6 +941,7 @@ export function TaskDetail({
                         key={run.id}
                         run={run}
                         integrated={integrated}
+                        allowSave={isLatest}
                         onFollowUp={canContinue ? (text) => addToReply(text, true) : undefined}
                         onHandoff={(text) => {
                           const id = useTaskStore.getState().addTask({
@@ -952,7 +953,6 @@ export function TaskDetail({
                           onCapture(id);
                         }}
                       />
-                      {isLatest && <TaskLearning run={run} allowSave />}
                     </>
                   )
                 }

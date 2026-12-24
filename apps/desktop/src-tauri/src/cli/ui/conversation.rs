@@ -121,10 +121,19 @@ impl App {
                 );
             }
         }
+        let worth_telling = finished || (previous.is_some() && signal == Signal::NeedsYou);
         let bell = prefs::env_flag("JACKALOPE_BELL") != Some(false);
-        if bell && (finished || (previous.is_some() && signal == Signal::NeedsYou)) {
+        if bell && worth_telling {
             let _ = stdout.write_all(b"\x07");
             let _ = stdout.flush();
+        }
+        // A desktop notification only when the terminal is not being looked at.
+        if worth_telling && !self.focused {
+            let body = match signal {
+                Signal::NeedsYou => "Needs you",
+                _ => "Finished",
+            };
+            crate::notify::send(&title, body);
         }
     }
 

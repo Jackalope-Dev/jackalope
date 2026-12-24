@@ -86,6 +86,10 @@ pub struct TaskRun {
     /// Outcome of the project setup command for this attempt.
     #[serde(default)]
     pub preparation: Option<super::preparation::PreparationRecord>,
+    /// Files workspace preparation left in the workspace. While one still holds what
+    /// preparation wrote, it is not this attempt's change.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub prepared_files: Vec<super::prepared_files::PreparedFile>,
     /// The attempt this run retried, linking a retry back to what it replaced.
     #[serde(default)]
     pub retry_of: Option<String>,
@@ -543,6 +547,7 @@ impl TaskRun {
             stages: self.stages.clone(),
             progress: self.progress.clone(),
             preparation: self.preparation.clone(),
+            prepared_files: Vec::new(),
             retry_of: self.retry_of.clone(),
             continues: self.continues.clone(),
             dependency_snapshot: self.dependency_snapshot.clone(),

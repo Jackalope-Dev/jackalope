@@ -5,6 +5,7 @@ use super::{
     Transport,
 };
 use crate::commands::coordination::Coordinator;
+use crate::commands::experiments::{self, Experiment};
 use axum::{
     extract::{Request, State},
     http::{request::Parts, HeaderMap, StatusCode},
@@ -29,7 +30,7 @@ use std::{future::Future, pin::Pin};
 
 const NAME: &str = "jackalope";
 const VERSION: &str = "0.1.0";
-const INSTRUCTIONS: &str = "Use supplied launch context. Refresh project for shared-interface changes, scope uncertainty or new coordination needs. Use harness tools for relevant evidence, user questions and final verification.";
+const INSTRUCTIONS: &str = "Jackalope harness for this task: user questions, the saved project check, evidence and coordination.";
 
 #[derive(Clone)]
 struct Server {
@@ -133,9 +134,11 @@ impl ServerHandler for Server {
             .caller(&headers)
             .map_err(|status| ToolError::from(status).into_error_data())?;
         let queries = result_queries();
+        let loaded = experiments::is(Experiment::ClaudeCoreTools, "loaded");
         let mut tools: Vec<_> = listed(&self.service, &caller.run)
             .into_iter()
             .map(|tool| presented(tool.mcp(), queries))
+            .map(|tool| if loaded { always_loaded(tool) } else { tool })
             .collect();
         tools.sort_by(|a, b| a.name.cmp(&b.name));
         Ok(rmcp::model::ListToolsResult {
@@ -147,6 +150,22 @@ impl ServerHandler for Server {
             cache_scope: Some(rmcp::model::CacheScope::Private),
         })
     }
+}
+
+/// The tools `claude-core-tools=loaded` has Claude Code load with the conversation.
+const CORE: [&str; 3] = ["ask_user", "computer_verify", "restate_goal"];
+
+/// Marks a core tool so Claude Code loads it with the conversation instead of deferring it
+/// behind its tool search, which takes a model round trip to load. The loaded definitions
+/// join the tool list at the head of the prompt, so the first conversation with a given
+/// list rewrites the provider's cached prefix. Other clients ignore the mark.
+fn always_loaded(mut tool: rmcp::model::Tool) -> rmcp::model::Tool {
+    if CORE.contains(&tool.name.as_ref()) {
+        let mut meta = serde_json::Map::new();
+        meta.insert("anthropic/alwaysLoad".into(), true.into());
+        tool.meta = Some(rmcp::model::MetaObject(meta));
+    }
+    tool
 }
 
 /// A tool as the result-queries experiment presents it: without it, row
@@ -260,6 +279,20 @@ mod tests {
             assert!(!schema.contains("#/$defs/Rows"));
             assert!(!schema.contains("\"rows\""));
             assert!(schema.contains("jsonPointers"));
+        }
+    }
+
+    #[test]
+    fn only_core_tools_are_marked_to_load_with_the_conversation() {
+        for tool in tool_router().list_all() {
+            let core = CORE.contains(&tool.name.as_ref());
+            let marked = always_loaded(tool).meta.is_some_and(|meta| {
+                meta.0.get("anthropic/alwaysLoad") == Some(&serde_json::Value::Bool(true))
+            });
+            assert_eq!(marked, core);
+        }
+        for name in CORE {
+            assert!(tool_router().has_route(name), "{name}");
         }
     }
 

@@ -12,12 +12,22 @@ export default defineConfig(({ mode }) => ({
         ...(mode === 'lab' ? { design: path.resolve(import.meta.dirname, 'design-lab.html') } : {}),
       },
       output: {
-        manualChunks(id) {
-          if (id.includes('node_modules')) {
-            if (id.includes('@xyflow') || id.includes('@dagrejs')) {
-              return 'vendor-xyflow';
-            }
-          }
+        // A group takes its modules' dependencies with it, so the graph views' group would
+        // otherwise carry React and the store library and load with the first paint. The
+        // higher priority keeps those in their own chunk; the graph chunk then loads lazily.
+        codeSplitting: {
+          groups: [
+            {
+              name: 'vendor-react',
+              test: /node_modules[\\/](react|react-dom|scheduler|zustand|use-sync-external-store)[\\/]/,
+              priority: 20,
+            },
+            {
+              name: 'vendor-xyflow',
+              test: /node_modules[\\/](@xyflow|@dagrejs)[\\/]/,
+              priority: 10,
+            },
+          ],
         },
       },
     },

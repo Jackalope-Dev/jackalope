@@ -19,6 +19,7 @@ import {
   type LucideIcon,
   MonitorSmartphone,
   Network,
+  Package,
   Plug,
   Route,
   Settings2,
@@ -236,6 +237,16 @@ export const WORKSPACE_VIEWS = [
     group: 'agents',
     feature: 'agents',
     keywords: 'skill SKILL.md claude codex agents sync share export import personal project',
+  },
+  {
+    id: 'plugins',
+    label: 'Plugins',
+    description: 'Agents: install plugins and add the marketplaces that list them.',
+    icon: Package,
+    group: 'agents',
+    feature: 'agents',
+    keywords:
+      'plugin marketplace install browse hooks commands skills MCP servers claude code extensions directory',
   },
   {
     id: 'mcp-marketplace',

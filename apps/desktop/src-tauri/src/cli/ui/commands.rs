@@ -88,6 +88,27 @@ pub const COMMANDS: &[(&str, &str)] = &[
         "computer",
         "show this conversation's computer; /computer start or stop",
     ),
+    ("context", "show context use, tokens and cost so far"),
+    ("rename", "give this conversation a new title"),
+    (
+        "find",
+        "search this conversation; n and N step through matches",
+    ),
+    ("expand", "show a step of this turn in full, by number"),
+    ("attach", "attach a file or image to your message"),
+    (
+        "rewind",
+        "go back to before an earlier turn and edit its message",
+    ),
+    ("undo", "undo the last rewind"),
+    ("next", "go to the next conversation that needs you (Alt+0)"),
+    ("mcp", "list this project's tool connections"),
+    ("skills", "list the skills agents can use here"),
+    ("permissions", "see what agents may do without asking"),
+    ("login", "see each agent's account and how to connect one"),
+    ("doctor", "check the app, agents, Git and this terminal"),
+    ("upgrade", "show the version and how updates arrive"),
+    ("feedback", "send feedback from the app"),
     ("open", "show Jackalope's app window"),
     ("help", "show these commands"),
     ("quit", "leave (work keeps running)"),
@@ -381,6 +402,9 @@ impl App {
                 "Work     {} · {state} · {agent} · {model}",
                 view.title
             ));
+            if let Some(context) = self.context_summary() {
+                self.note(format!("Context  {context}"));
+            }
         }
         let needing: Vec<String> = self
             .sessions
@@ -432,23 +456,29 @@ impl App {
 
     fn help(&mut self) {
         for (name, about) in COMMANDS {
-            self.note(format!("/{name:<10}{about}"));
+            self.note(format!("/{name:<12}{about}"));
         }
         self.note(format!(
-            "{:<11}run a shell command in this workspace",
+            "{:<13}run a shell command in this workspace",
             "!<command>"
         ));
-        self.note(format!("{:<11}mention a file (Tab inserts)", "@<file>"));
+        self.note(format!(
+            "{:<13}mention a file (Tab inserts); @file#L10-40 names lines",
+            "@<file>"
+        ));
         for keys in [
             "Enter send · Shift+Enter, \\ Enter, Alt+Enter or Ctrl+J new line",
             "Esc clear draft (Ctrl+Y restores) · Esc Esc stop the agent",
             "Up/Down rows, then history · Ctrl+R search history",
-            "Ctrl+N/P switch conversations · Ctrl+T hide the top bar · PgUp/PgDn scroll",
+            "Ctrl+N/P switch conversations · Alt+0 next that needs you · Ctrl+T hide the top bar",
+            "PgUp/PgDn scroll · Alt+Up/Down your previous/next message · End latest",
+            "Ctrl+F find in this conversation · n/N next/previous match",
             "Drag to copy",
             "Ctrl+A/E line start/end · Ctrl+W, Alt+Backspace delete word",
             "Ctrl+U/K delete to line start/end · Ctrl+Y paste deleted text",
             "Ctrl+L clear notes · Ctrl+Z suspend · Ctrl+C clear, stop commands, leave",
-            "Ctrl+G edit the open plan in $EDITOR",
+            "Ctrl+G edit your draft, or the open plan, in $EDITOR",
+            "Alt+V attach the image on the clipboard",
             "Start a line with a space to keep it out of history",
         ] {
             self.note(format!("  {keys}"));
@@ -589,6 +619,19 @@ impl App {
                 }
             }
             "open" => self.open_app(),
+            "context" | "tokens" => self.context(),
+            "rename" | "title" => self.rename(argument),
+            "find" | "search" => self.find(argument),
+            "expand" => self.expand(argument),
+            "attach" | "image" => self.attach(argument),
+            "rewind" => self.rewind(),
+            "undo" => self.undo(),
+            "next" => self.next_needing(),
+            "mcp" | "skills" | "permissions" => self.capabilities(command),
+            "login" | "account" => self.login(),
+            "doctor" => self.doctor(),
+            "upgrade" | "update" => self.upgrade(),
+            "feedback" | "bug" => self.feedback(),
             "browser" => self.browser(argument),
             "computer" => self.computer(argument),
             name if super::plan::COMMANDS.contains(&name) => {
@@ -871,7 +914,7 @@ mod tests {
     fn command_lines_split_their_argument() {
         assert!(COMMANDS.iter().any(|(name, _)| *name == "bg"));
         assert!(names("/bg fix it").is_empty());
-        assert_eq!(names("/co"), ["copy", "computer"]);
+        assert_eq!(names("/co"), ["copy", "computer", "context"]);
         assert_eq!(names("/cop"), ["copy"]);
     }
 
@@ -881,6 +924,27 @@ mod tests {
         assert_eq!(names("/unp"), ["unpause"]);
         assert_eq!(names("/th"), ["theme"]);
         assert_eq!(names("/sh"), ["sharpen"]);
+        assert_eq!(names("/rew"), ["rewind"]);
+        assert_eq!(names("/und"), ["undo"]);
+        assert_eq!(names("/con"), ["context"]);
+        assert_eq!(names("/ren"), ["rename"]);
+        for name in [
+            "find",
+            "expand",
+            "attach",
+            "next",
+            "mcp",
+            "skills",
+            "permissions",
+            "login",
+            "doctor",
+            "upgrade",
+            "feedback",
+        ] {
+            assert!(COMMANDS.iter().any(|(listed, _)| *listed == name), "{name}");
+        }
+        let mut seen = std::collections::HashSet::new();
+        assert!(COMMANDS.iter().all(|(name, _)| seen.insert(*name)));
     }
 
     #[test]

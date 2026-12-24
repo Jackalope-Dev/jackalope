@@ -176,6 +176,77 @@ pub fn stop(preference: Option<ColdStart>, prefix: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// The transcript as plain text: each message under who wrote it, then what
+/// the agent is writing or asking now.
+fn transcript_lines(view: &protocol::SessionView) -> Vec<String> {
+    let agent = view.agent.as_deref().unwrap_or("agent");
+    let mut lines = Vec::new();
+    for message in &view.messages {
+        let who = match (message.role.as_str(), message.sent) {
+            ("agent", _) => agent.to_string(),
+            (_, true) => "you".to_string(),
+            (_, false) => "you (queued)".to_string(),
+        };
+        lines.push(format!("── {who}"));
+        lines.extend(message.text.lines().map(str::to_string));
+        lines.push(String::new());
+    }
+    if !view.partial.trim().is_empty() {
+        lines.push(format!("── {agent} (writing)"));
+        lines.extend(view.partial.lines().map(str::to_string));
+        lines.push(String::new());
+    }
+    for question in &view.questions {
+        lines.push(format!("── {agent} asks"));
+        lines.push(question.question.clone());
+        lines.push(String::new());
+    }
+    lines
+}
+
+/// `jackalope logs <id>`: prints a conversation's transcript.
+pub fn logs(preference: Option<ColdStart>, prefix: &str) -> Result<(), String> {
+    let mut connection = host::ensure(preference)?;
+    let id = resolve(&connection.sessions()?, prefix)?;
+    let view = connection.session(&id)?;
+    println!("{} · {}\n", view.title, short(&id));
+    for line in transcript_lines(&view) {
+        println!("{line}");
+    }
+    Ok(())
+}
+
+/// `jackalope rm <id>`: archives a conversation, as Finish does in the app. It
+/// leaves the open list and keeps its history; running work is refused, since
+/// archiving does not stop it.
+pub fn remove(preference: Option<ColdStart>, prefix: &str, yes: bool) -> Result<(), String> {
+    let mut connection = host::ensure(preference)?;
+    let id = resolve(&connection.sessions()?, prefix)?;
+    let view = connection.session(&id)?;
+    if protocol::working(view.status.as_ref()) {
+        return Err(format!(
+            "{} is still working. Stop it first with 'jackalope stop {}'.",
+            view.title,
+            short(&id)
+        ));
+    }
+    let question = format!(
+        "Archive {}? It leaves the open list; its history stays in the app.",
+        view.title
+    );
+    if !approved(yes, &question)? {
+        println!("Left open.");
+        return Ok(());
+    }
+    connection.call(&Request::SessionAction {
+        session_id: id,
+        action: protocol::SessionCommand::Finish,
+        message_id: None,
+    })?;
+    println!("Archived {}.", view.title);
+    Ok(())
+}
+
 /// Shows the question a conversation is waiting on, or answers it. A number
 /// picks that option, so `jackalope answer ab 1` approves without retyping it.
 pub fn answer(
@@ -570,6 +641,41 @@ mod tests {
     }
 
     #[test]
+    fn a_transcript_prints_each_message_under_who_wrote_it() {
+        let view: protocol::SessionView = serde_json::from_value(json!({
+            "id": "s", "title": "Fix login", "paused": false, "error": null,
+            "messages": [
+                { "role": "you", "text": "Fix login\nand logout", "sent": true },
+                { "role": "agent", "text": "Fixed.", "sent": true },
+                { "role": "you", "text": "Thanks", "sent": false }
+            ],
+            "runId": null, "status": null, "agent": "Claude Code", "account": null,
+            "model": null, "routing": null, "step": null, "stepDetail": null,
+            "attempt": null, "workspace": null, "branch": null, "result": "",
+            "questions": [], "partial": "Working on it"
+        }))
+        .unwrap();
+        assert_eq!(
+            transcript_lines(&view),
+            [
+                "── you",
+                "Fix login",
+                "and logout",
+                "",
+                "── Claude Code",
+                "Fixed.",
+                "",
+                "── you (queued)",
+                "Thanks",
+                "",
+                "── Claude Code (writing)",
+                "Working on it",
+                "",
+            ]
+        );
+    }
+
+    #[test]
     fn states_name_what_a_conversation_waits_on() {
         let mut session = SessionSummary {
             id: "s".into(),
@@ -583,6 +689,7 @@ mod tests {
             asking: false,
             agent: None,
             step: None,
+            branch: None,
         };
         assert_eq!(state(&session), "open");
         session.pending = 2;

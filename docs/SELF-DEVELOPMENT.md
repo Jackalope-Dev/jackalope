@@ -89,6 +89,26 @@ host, so pair a simulator or `adb reverse tcp:<port> tcp:<port>` emulator with
 `http://127.0.0.1:<port>` and the pairing code from Devices → Let devices use this one. Give a test
 desktop its own remote access port so it does not collide with an everyday instance.
 
+To pair through the relay instead, run it locally
+(`pnpm --filter @jackalope/relay exec wrangler dev --port 8799`, or any free port) and
+start a debug desktop with `JACKALOPE_RELAY_URL=ws://127.0.0.1:8799`. Devices → Reach it
+from a phone then shows Pair without network setup and its connection state, and Pair a
+phone shows a relay code with Use a direct address instead beneath it. A debug companion
+accepts that code scanned or pasted and shows the six-digit verification code the
+desktop shows; an emulator needs `adb reverse tcp:8799 tcp:8799`. Without the variable
+the switch is absent. [The relay guide](../apps/relay/README.md) has the test that
+drives both ends without the apps.
+
+The companion asks a computer only for what its snapshot says it supports. A host that
+reports `api` 2 or later takes change-aware polling (`since`), conversation turns, agent
+and model choice, photos (`/api/attach`), retry, merging and pull requests; a host without
+`api` refuses unknown fields, so it gets the original requests and none of those controls.
+Keep both paths working when changing `packages/contracts/src/remote.ts` or the host's
+`commands/remote/api.rs`. For layout and flow without a device, run
+`node scripts/verification/capture-mobile.mjs` against the companion dev server; its
+fixtures include one host of each kind. Pure companion logic has node tests in
+apps/mobile/scripts.
+
 TestFlight builds sign with the team in tauri.conf.json and an App Store Connect API key kept
 outside the repository: export `APPLE_API_KEY`, `APPLE_API_ISSUER` and `APPLE_API_KEY_PATH`
 from a private file, then run `pnpm tauri ios build --export-method app-store-connect
