@@ -16,8 +16,8 @@ every byte layout below. `packages/contracts/test/relay-vectors.json` holds know
 answers for a native implementation. `crates/jackalope-relay` is that implementation in
 Rust, with both ends: the desktop host attaches with it and serves its remote access
 routes through the channel, and the phone companion pairs and sends requests with it.
-Its unit tests reproduce every vector. No relay is deployed, so builds ship without a
-relay address and the apps hide the feature (see Using it from the apps).
+Its unit tests reproduce every vector. The relay runs at `relay.jackalope.dev` and release builds carry that address (see
+Using it from the apps).
 
 ## Keys and identity
 
@@ -309,8 +309,8 @@ update native implementations with them.
 ## Using it from the apps
 
 The desktop reads the relay address from `plugins.jackalope.relayUrl` in its Tauri
-configuration, which release builds fill from `JACKALOPE_RELAY_URL`. It must be a
-`wss://` origin. Debug builds also read `JACKALOPE_RELAY_URL` at startup and accept
+configuration. Release builds use `wss://relay.jackalope.dev` unless
+`JACKALOPE_RELAY_URL` names another relay. It must be a `wss://` origin. Debug builds also read `JACKALOPE_RELAY_URL` at startup and accept
 `ws://127.0.0.1` or `ws://localhost`. With no address the Devices page has no relay
 switch and pairing works as it did. With one, Devices → Reach it from a phone shows
 Pair without network setup; it starts on for a computer that had remote access off and

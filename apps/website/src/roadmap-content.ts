@@ -103,9 +103,9 @@ export const roadmapStages = [
       },
       {
         title: 'Pair a phone without network setup.',
-        summary: 'A private relay so your phone reaches your computer anywhere, in development.',
+        summary: 'A private relay so your phone reaches your computer anywhere, in testing.',
         detail:
-          "Today a phone reaches your computer over an HTTPS address or Tailscale, which takes setup. We're building a relay that connects the two without it. Everything between your phone and your computer is encrypted end to end with a key from the pairing code, so the relay can't read your work, and it is designed to carry notifications when work needs you. The desktop and phone apps can now pair and work through the relay in our own testing; the relay is not running yet, so no released build uses it, and notifications through it are not built. This is the first piece of Jackalope Cloud. We haven't announced a release date.",
+          "Today a phone reaches your computer over an HTTPS address or Tailscale, which takes setup. We're building a relay that connects the two without it. Everything between your phone and your computer is encrypted end to end with a key from the pairing code, so the relay can't read your work, and it is designed to carry notifications when work needs you. The relay is running and the desktop and phone apps pair and work through it in our own testing; it reaches you with the next releases, and notifications through it are not built. This is the first piece of Jackalope Cloud. We haven't announced a release date.",
       },
       {
         title: 'Build iOS apps, not just websites.',

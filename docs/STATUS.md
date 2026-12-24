@@ -1070,10 +1070,9 @@ HTTP routes apply, shows the relay's state on the Devices page behind a Pair wit
 network setup switch, and puts a relay offer in the pairing QR code with the direct
 address as the other option. The phone companion pairs from that code, shows the same
 six-digit verification code as the computer, and reaches each computer directly or
-through the relay. Both ends pass a test against a local relay. No relay is deployed and
-no build carries a relay address, so the feature is hidden and phones still need an
-HTTPS address or Tailscale; relay pairing has not run on a phone or in an installed
-desktop app, and push notifications are not wired. See
+through the relay. Both ends pass a test against a local relay and against the deployed relay at
+`relay.jackalope.dev`, whose address release builds carry. Relay pairing has not run
+on a phone or in an installed desktop app, and push notifications are not wired. See
 [the relay guide](../apps/relay/README.md).
 
 ## Known limits
