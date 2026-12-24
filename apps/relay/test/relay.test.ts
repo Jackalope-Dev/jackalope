@@ -528,9 +528,9 @@ it('registers, sends to and forgets push devices only for the signing host', asy
       headers: request.headers,
       body: new TextDecoder().decode(await request.arrayBuffer()),
     });
-    if (request.url.includes('oauth2.googleapis.com'))
+    if (new URL(request.url).hostname === 'oauth2.googleapis.com')
       return Response.json({ access_token: 'synthetic-access', expires_in: 3600 });
-    if (request.url.includes('fcm.googleapis.com'))
+    if (new URL(request.url).hostname === 'fcm.googleapis.com')
       return Response.json(
         { error: { status: 'NOT_FOUND', details: [{ errorCode: 'UNREGISTERED' }] } },
         { status: 404 },
@@ -550,7 +550,7 @@ it('registers, sends to and forgets push devices only for the signing host', asy
     { deviceId: 'pixel', status: 'unregistered' },
   ]);
 
-  const toApple = requests.find(({ url }) => url.includes('push.apple.com'));
+  const toApple = requests.find(({ url }) => new URL(url).hostname.endsWith('.push.apple.com'));
   expect(toApple?.url).toBe(`https://api.sandbox.push.apple.com/3/device/${APPLE_TOKEN}`);
   expect(toApple?.headers.get('apns-topic')).toBe('dev.jackalope.test');
   expect(toApple?.headers.get('apns-collapse-id')).toBe('run-1');
@@ -571,7 +571,7 @@ it('registers, sends to and forgets push devices only for the signing host', asy
     host: hostId,
     sealed,
   });
-  const toGoogle = requests.find(({ url }) => url.includes('fcm.googleapis.com'));
+  const toGoogle = requests.find(({ url }) => new URL(url).hostname === 'fcm.googleapis.com');
   expect(toGoogle?.url).toBe(
     'https://fcm.googleapis.com/v1/projects/synthetic-project/messages:send',
   );

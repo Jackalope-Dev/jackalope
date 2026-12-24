@@ -23,8 +23,18 @@ export const DEFAULT_BUDGET = {
   ],
 };
 
-const HEAD_IMPORT =
-  /^\s*(?:\/\*[\s\S]*?\*\/\s*)*import\s*(?:[^"'();]+?\bfrom\s*)?["']([^"']+)["']\s*;?/;
+const HEAD_IMPORT = /^import\s*(?:[^"'();]+?\bfrom\s*)?["']([^"']+)["']\s*;?/;
+
+/** Drops leading whitespace and block comments, one at a time, without backtracking. */
+function skipComments(source) {
+  let rest = source.trimStart();
+  while (rest.startsWith('/*')) {
+    const end = rest.indexOf('*/', 2);
+    if (end < 0) return '';
+    rest = rest.slice(end + 2).trimStart();
+  }
+  return rest;
+}
 // Vite puts its lazy-preload table ahead of the imports in chunks that import lazily.
 const PRELOAD_TABLE = /^\s*const __vite__mapDeps=[\s\S]*?=>i\.map\(i=>d\[i\]\);/;
 
@@ -33,6 +43,7 @@ export function staticImports(source) {
   const found = [];
   let rest = source.replace(PRELOAD_TABLE, '');
   for (;;) {
+    rest = skipComments(rest);
     const match = HEAD_IMPORT.exec(rest);
     if (!match) return found;
     found.push(match[1]);
