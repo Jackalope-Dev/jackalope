@@ -304,7 +304,12 @@ export function RunnerConnections({
     const isDefault = defaultAgent === runner.id && row.enabled;
     const knownAccount = accountForAgent(capacity.records, runner.id);
     const genericAccount = !runner.account || runner.account === 'Current CLI account';
-    const identity = knownAccount ?? (genericAccount ? null : runner.account);
+    // Usage reads can know an account only by its id; the sign-in's own name reads better.
+    const opaque = !!knownAccount && /account [0-9a-f]{8}-[0-9a-f-]{20,}$/i.test(knownAccount);
+    const identity =
+      opaque && !genericAccount
+        ? runner.account
+        : (knownAccount ?? (genericAccount ? null : runner.account));
     const lockedOff = !!scoped && !config.isAgentEnabled(runner.id);
     let status: { label: string; tone: SetupTone } = AGENT_SETUP_STATUS[state];
     if (waitingRun) status = { label: 'Needs your input', tone: 'attention' };
