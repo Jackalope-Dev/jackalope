@@ -106,8 +106,9 @@ remain in progress; implementation does not establish release availability.
 Jackalope Relay, an end-to-end-encrypted relay Worker with a push gateway, is the first
 piece of Jackalope Cloud: it is meant to let a phone pair with a computer without HTTPS
 or Tailscale setup. The desktop host and the phone companion can pair and work through it,
-which is tested against a local relay only. It is not deployed, so no build uses it yet,
-and notifications through it are not wired. See [the relay guide](../apps/relay/README.md).
+which is tested against a local relay and the deployed one. Release builds carry its
+address; pairing through it has not been accepted on installed apps, and notifications
+through it are not wired. See [the relay guide](../apps/relay/README.md).
 
 Focused task guidance and retrievable compact verification output are implemented.
 OpenCode tasks also retain complete recovery files when compacting recognized

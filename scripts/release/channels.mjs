@@ -5,6 +5,8 @@ import {
 } from '../../packages/contracts/src/release.ts';
 
 export const ACCOUNT_WEB_URL = 'https://jackalope.dev';
+/** The public Jackalope Relay (`apps/relay`). */
+export const RELAY_URL = 'wss://relay.jackalope.dev';
 const endpointKeys = ['stableEndpoint', 'betaEndpoint'];
 const originKeys = ['serviceUrl', 'accountServiceUrl', 'accountWebUrl'];
 
@@ -61,12 +63,17 @@ function relayOrigin(value) {
   return `wss://${url.host}`;
 }
 
-/** The block a release build ships: the public account service unless overridden. */
+/** The block a release build ships: the public account service and relay unless overridden. */
 export function releaseChannelConfig(
   channel,
-  { accountServiceUrl = PUBLIC_SERVICE_ORIGIN, accountWebUrl = ACCOUNT_WEB_URL, ...values } = {},
+  {
+    accountServiceUrl = PUBLIC_SERVICE_ORIGIN,
+    accountWebUrl = ACCOUNT_WEB_URL,
+    relayUrl = RELAY_URL,
+    ...values
+  } = {},
 ) {
-  return channelConfig(channel, { ...values, accountServiceUrl, accountWebUrl });
+  return channelConfig(channel, { ...values, accountServiceUrl, accountWebUrl, relayUrl });
 }
 
 /** `releaseChannelConfig` from the release environment variables. */

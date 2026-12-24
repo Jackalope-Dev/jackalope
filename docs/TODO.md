@@ -44,12 +44,12 @@ release dates.
   model choice, photo attachments, usage limits, settings, pull to refresh,
   change-aware polling, change counts on work waiting for review, Undo on a one-tap
   answer and the reply bar above the Android keyboard.
-- [ ] Put Jackalope Relay (`apps/relay`) to use: deploy it with its domain (owner
-  approval), set `JACKALOPE_RELAY_URL` for desktop release builds, then
-  accept relay pairing between an installed desktop and Android and iOS devices on
-  separate networks, including reconnect after sleep, a photo attachment and a computer
-  that is offline. The host and companion clients exist and pass against a local relay
-  only. Register the pairing link so a phone's camera app opens it in the companion.
+- [ ] Put Jackalope Relay (`apps/relay`) to use: accept relay pairing between an
+  installed desktop and Android and iOS devices on separate networks, including
+  reconnect after sleep, a photo attachment and a computer that is offline. The relay is
+  deployed and the host and companion clients pass a test against it; no installed app
+  has paired through it. Register the pairing link so a phone's camera app opens it in
+  the companion.
 - [ ] Design an always-on host (Jackalope Cloud): Jackalope running on a workstation or cloud
   machine as the coordinator, with the laptop and phone as clients, so work and the phone keep
   going while the laptop is offline. Today hosts don't relay to each other and agent computers
