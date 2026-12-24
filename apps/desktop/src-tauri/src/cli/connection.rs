@@ -170,6 +170,7 @@ mod tests {
             asking: false,
             agent: None,
             step: None,
+            branch: None,
         }
     }
 

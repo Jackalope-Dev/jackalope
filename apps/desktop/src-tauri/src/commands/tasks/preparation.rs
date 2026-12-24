@@ -86,6 +86,58 @@ pub(in crate::commands) fn exclude_marker(workspace: &Path) {
     }
 }
 
+/// Marks a worktree whose dependency cloning and setup commands have not run yet. It lives in
+/// the worktree's own Git directory, so it is never a change and goes when the worktree does.
+const SETUP_DEFERRED: &str = "jackalope-setup-deferred";
+
+fn deferrals() -> &'static Mutex<std::collections::HashSet<String>> {
+    static DEFERRALS: std::sync::OnceLock<Mutex<std::collections::HashSet<String>>> =
+        std::sync::OnceLock::new();
+    DEFERRALS.get_or_init(Default::default)
+}
+
+/// Asks that the attempt about to start leaves a new worktree's dependency cloning and setup
+/// commands for a later turn, because its messages ask for no file changes.
+pub(in crate::commands) fn defer_setup(run_id: &str) {
+    deferrals().lock().unwrap().insert(run_id.to_string());
+}
+
+/// Whether [`defer_setup`] was asked for this attempt. Asking holds for one start.
+pub(super) fn take_deferral(run_id: &str) -> bool {
+    deferrals().lock().unwrap().remove(run_id)
+}
+
+fn setup_deferred_path(workspace: &Path) -> Option<PathBuf> {
+    git(
+        &workspace.to_string_lossy(),
+        &[
+            "rev-parse",
+            "--path-format=absolute",
+            "--git-path",
+            SETUP_DEFERRED,
+        ],
+    )
+    .ok()
+    .filter(|path| !path.is_empty())
+    .map(PathBuf::from)
+}
+
+/// Records that the worktree's setup waits for a turn that asks for changes. Returns whether
+/// the record was written; without it setup must run now.
+pub(super) fn mark_setup_deferred(workspace: &Path) -> bool {
+    setup_deferred_path(workspace).is_some_and(|path| std::fs::write(path, "").is_ok())
+}
+
+pub(super) fn setup_deferred(workspace: &Path) -> bool {
+    setup_deferred_path(workspace).is_some_and(|path| path.is_file())
+}
+
+pub(super) fn clear_setup_deferred(workspace: &Path) {
+    if let Some(path) = setup_deferred_path(workspace) {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
 /// The step a run is on right now, shown while it is happening rather than only in hindsight.
 /// Summaries keep this, so the task list can report live progress without the full activity log.
 #[derive(Clone, Debug, Default, Serialize, serde::Deserialize, PartialEq)]

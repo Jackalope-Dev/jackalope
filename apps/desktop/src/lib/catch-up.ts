@@ -3,6 +3,7 @@ import { isRetryable } from '@jackalope/contracts/runs';
 import { sessionWork } from './live-session.ts';
 import { managedTaskWork } from './managed-task.ts';
 import { plainMarkdown } from './markdown-normalize.ts';
+import { pullRequestPhaseView } from './pull-requests.ts';
 import type { QueueView } from './queue.ts';
 import { capturedPages } from './review-captures.ts';
 import type { ScreenshotArtifact, TaskRun } from './run-types.ts';
@@ -50,16 +51,44 @@ export interface CatchUpEvent {
 /** One call only the person can make, with what they need to make it. */
 export interface CatchUpDecision {
   item: WorkItem;
-  kind: 'recovery' | 'question' | 'failed-check' | 'stopped' | 'paused' | 'review' | 'other';
+  kind:
+    | 'recovery'
+    | 'question'
+    | 'failed-check'
+    | 'pull-request'
+    | 'stopped'
+    | 'paused'
+    | 'review'
+    | 'other';
+  /** The state in a few words, when the kind alone does not say it (a pull request's phase). */
+  label?: string;
   title: string;
   decision: string;
   changes: string;
   evidence: string[];
   risk: { level: CatchUpRisk; reason: string };
   suggestion?: string;
+  /** What opening the item does, named for this state (see decisionActions). */
   action: string;
+  /** The first open question and the attempt it belongs to, so it can be answered in place. */
+  question?: { runId: string; prompt: PendingUserPrompt };
   project?: string;
 }
+
+/**
+ * The one mapping from a waiting item's state to its button: each label names what the
+ * click does for that state. A review names what there is to read.
+ */
+const decisionActions: Record<CatchUpDecision['kind'], string> = {
+  recovery: 'Recover history',
+  question: 'Answer',
+  'failed-check': 'See failed checks',
+  'pull-request': 'Open pull request',
+  stopped: 'See what stopped',
+  paused: 'Open plan',
+  review: 'Review changes',
+  other: 'Open',
+};
 
 export interface CatchUp {
   since: string;
@@ -77,10 +106,10 @@ export interface CatchUpInput {
   since: string;
   /** Last visit per work item, keyed like the Work list's read state. */
   seen?: Record<string, string>;
+  /** Build the summary even when nothing is new: the Inbox lists every waiting call. */
+  always?: boolean;
   /** Changed-file counts per attempt, when Jackalope has read them. */
   changedFiles?: Record<string, number>;
-  /** How workPresence names the item's next action. */
-  actionFor: (item: WorkItem) => string;
 }
 
 const HAPPENED_LIMIT = 6;
@@ -93,7 +122,9 @@ function itemRuns(item: WorkItem, runs: TaskRun[], queue?: QueueView): TaskRun[]
 
 function pendingQuestions(item: WorkItem, runs: TaskRun[], queue?: QueueView) {
   return itemRuns(item, runs, queue).flatMap((run) =>
-    (run.prompts ?? []).filter((prompt) => prompt.status === 'pending'),
+    (run.prompts ?? [])
+      .filter((prompt) => prompt.status === 'pending')
+      .map((prompt) => ({ runId: run.id, prompt })),
   );
 }
 
@@ -234,9 +265,9 @@ function quoted(text: string, limit = 200) {
 
 function decisionFor(
   item: WorkItem,
-  questions: PendingUserPrompt[],
+  questions: { runId: string; prompt: PendingUserPrompt }[],
   changedFiles: number | undefined,
-): Omit<CatchUpDecision, 'item' | 'title' | 'action' | 'project'> {
+): Omit<CatchUpDecision, 'item' | 'title' | 'action' | 'project'> & { action?: string } {
   const run = item.run;
   const target = run?.targetBranch?.trim() || 'your project';
   const ownCopy = isolated(run);
@@ -250,10 +281,11 @@ function decisionFor(
       suggestion: 'Recover the saved history first.',
     };
   if (questions.length) {
-    const question = questions[0];
+    const question = questions[0].prompt;
     const more = questions.length - 1;
     return {
       kind: 'question',
+      question: questions[0],
       decision: `Answer: “${quoted(question.question)}”${more ? ` (and ${plural(more, 'more question')})` : ''}`,
       changes: 'Your answer decides how the agent continues.',
       evidence: [
@@ -268,6 +300,39 @@ function decisionFor(
       suggestion: question.recommended
         ? `Answer “${quoted(question.recommended, 80)}”, which the agent recommends.`
         : undefined,
+    };
+  }
+  // A pull request that placed the item here is the state to act on.
+  const pullRequest = item.pullRequest;
+  const phase = pullRequest && pullRequestPhaseView(pullRequest.phase, pullRequest.provider);
+  if (pullRequest && phase && item.statusLabel === phase.label) {
+    const number = pullRequest.number ? ` #${pullRequest.number}` : '';
+    const failing = pullRequest.failing.length
+      ? `Failing: ${pullRequest.failing.slice(0, 3).join(', ')}`
+      : undefined;
+    const ready = item.stage === 'review';
+    return {
+      kind: 'pull-request',
+      label: phase.label,
+      decision: ready
+        ? `Pull request${number} passed its checks. Decide whether to merge it.`
+        : pullRequest.phase === 'changes'
+          ? `A reviewer asked for changes on pull request${number}. Ask the agent to address them.`
+          : pullRequest.phase === 'conflict'
+            ? `Pull request${number} conflicts with its target. Ask the agent to resolve it.`
+            : `Checks fail on pull request${number}. Ask the agent for a fix, or read the failure.`,
+      changes: ready
+        ? 'Merging lands it on the target branch.'
+        : 'A follow-up updates the same pull request.',
+      evidence: [
+        ...(failing ? [failing] : []),
+        ...(pullRequest.checks
+          ? [`${plural(pullRequest.checks, 'check')} on the pull request`]
+          : []),
+      ],
+      risk: ready
+        ? { level: 'low', reason: 'Its checks pass.' }
+        : { level: 'medium', reason: 'The pull request cannot merge as it stands.' },
     };
   }
   if (checksFailed(run) && run && !isRetryable(run))
@@ -368,6 +433,7 @@ function decisionFor(
           : undefined;
     return {
       kind: 'review',
+      action: plan ? 'Read plan' : changedFiles === 0 ? 'Read result' : undefined,
       decision,
       changes,
       evidence: evidenceFor(run, changedFiles),
@@ -441,16 +507,18 @@ const kindPriority: Record<CatchUpDecision['kind'], number> = {
   recovery: 0,
   question: 1,
   'failed-check': 2,
-  stopped: 3,
-  paused: 4,
-  other: 5,
-  review: 6,
+  'pull-request': 3,
+  stopped: 4,
+  paused: 5,
+  other: 6,
+  review: 7,
 };
 
 const kindNames: Record<CatchUpDecision['kind'], [string, string]> = {
   recovery: ['a recovery', 'recoveries'],
   question: ['a question', 'questions'],
   'failed-check': ['a failed check', 'failed checks'],
+  'pull-request': ['a pull request', 'pull requests'],
   stopped: ['a stopped task', 'stopped tasks'],
   paused: ['a paused plan', 'paused plans'],
   review: ['a review', 'reviews'],
@@ -492,7 +560,7 @@ export function buildCatchUp({
   since,
   seen = {},
   changedFiles = {},
-  actionFor,
+  always = false,
 }: CatchUpInput): CatchUp | null {
   const live = items.filter((item) => item.run || item.session || item.managed);
   const changed = new Map(live.map((item) => [item.id, changedAt(item, runs, queue)]));
@@ -512,15 +580,9 @@ export function buildCatchUp({
       return {
         item,
         title: item.title,
-        // A failing result keeps its review label in the list; here it would invite a merge.
-        action:
-          decision.kind === 'failed-check'
-            ? item.session
-              ? 'Open conversation'
-              : 'Open task'
-            : actionFor(item),
         project: project(item),
         ...decision,
+        action: decision.action ?? decisionActions[decision.kind],
       };
     })
     .sort(
@@ -542,7 +604,7 @@ export function buildCatchUp({
     ...events.filter((event) => !event.picture),
   ];
 
-  if (!ordered.length && !waiting.some((decision) => isNew(decision.item))) return null;
+  if (!always && !ordered.length && !waiting.some((decision) => isNew(decision.item))) return null;
   return {
     since,
     headline: catchUpHeadline(waiting),

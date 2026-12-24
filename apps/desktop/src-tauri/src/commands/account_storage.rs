@@ -21,6 +21,7 @@ const RECORD_NAMES: &[&str] = &[
     "issue-connections.bin",
     "remote-access.bin",
     "remote-hosts.bin",
+    "remote-relay.bin",
     "remote.bin",
     "settings-sync-choice.bin",
     "swarm.bin",

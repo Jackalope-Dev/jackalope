@@ -322,7 +322,7 @@ export const posts: BlogPost[] = [
       {
         title: '04. Read, check, then decide.',
         paragraphs: [
-          'Open Review and inspect Changes, Checks, and Merge. Read the patch and actual command output, then try the changed behavior. File markers track your place; Approve work records outcome acceptance for the current snapshot. Preparing and applying a merge is a separate action. Changed files need fresh review and checks.',
+          'Open Review and inspect its readiness, checks and changes on one page. Read the patch and actual command output, then try the changed behavior. File markers track your place; Approve work records outcome acceptance for the current snapshot. Preparing and applying a merge is a separate action. Changed files need fresh review and checks.',
           'Ask for another iteration when necessary. Review the combined result before integrating work from multiple tasks. Each task can pass on its own while the combination still needs attention.',
         ],
       },
@@ -365,9 +365,9 @@ if (duplicateSlug) throw new Error(`Two blog posts use the slug ${duplicateSlug.
  */
 const guideSearch: Record<string, { title?: string; description?: string }> = {
   'resolving-git-worktree-locks': {
-    title: 'Git "index.lock: File exists" / lock file may be stale: fix',
+    title: 'Fix Git "index.lock: File exists" & Worktree Lock Errors',
     description:
-      'Fix "Unable to create index.lock: File exists" and "the lock file may be stale": check no Git process is running, then remove only that lock. Commands inside.',
+      'Fix "Unable to create .git/index.lock: File exists", stale locks, and locked Git worktrees safely. Copyable macOS, Linux, and Windows PowerShell commands.',
   },
   'fixing-cli-path-on-windows': {
     title: 'Fix "CLI not found" on Windows for Codex & Claude Code',
@@ -424,10 +424,10 @@ export const pages: SitePage[] = [
   },
   {
     path: '/download/',
-    title: 'Jackalope download for Windows, macOS and Linux',
-    updated: '2026-12-02',
+    title: 'Download Jackalope Free — Windows, macOS & Linux',
+    updated: '2026-12-18',
     description:
-      'Download Jackalope for Windows, macOS or Linux and run coding agents side by side. No account needed; a free one adds sync across computers.',
+      'Free open-source download for Windows (Microsoft Store), macOS (DMG & Homebrew), and Linux (AppImage). Run Claude Code, Codex & Gemini CLI—no account needed.',
   },
   {
     path: '/benchmarks/',

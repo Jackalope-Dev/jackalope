@@ -185,6 +185,11 @@
           "claude-session": "persistent"
         }
       }
+    },
+    "claude-core-tools": {
+      "values": ["deferred", "loaded"],
+      "default": "deferred",
+      "environment": "JACKALOPE_CLAUDE_CORE_TOOLS"
     }
   }
 }

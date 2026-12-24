@@ -50,11 +50,11 @@ export const marketingPages: MarketingPage[] = [
   ...buyerGuidePages,
   {
     path: '/parallel-coding-agents/',
-    updated: '2026-11-29',
+    updated: '2026-12-18',
     kind: 'Product guide',
-    title: 'Parallel coding agents with one review workflow | Jackalope',
+    title: 'Parallel Coding Agents: Run Claude Code & Codex | Jackalope',
     description:
-      'Run Codex, Claude Code, Grok, OpenCode, Kimi Code, Gemini CLI, and Antigravity in parallel worktrees with shared project context and review in Jackalope.',
+      'Run Claude Code, Codex, Gemini CLI & OpenCode in parallel—each in its own Git worktree with one review queue. Free open-source app for Windows, macOS & Linux.',
     headline: 'Run coding agents in parallel. Keep the work coherent.',
     lede: 'Jackalope is a desktop workspace for assigning focused tasks to Codex, Claude Code, Grok, OpenCode, Kimi Code, Gemini CLI, and Antigravity, following their progress, and reviewing the combined result before integration.',
     image: 'tasks',
@@ -114,10 +114,38 @@ export const marketingPages: MarketingPage[] = [
             href: '/knowledge/git-worktrees/',
             label: 'Dependency and integration safeguards',
           },
+          {
+            href: '/knowledge/resolving-git-worktree-locks/',
+            label: 'Fix Git index.lock and worktree lock errors',
+          },
         ],
       },
     ],
+    faqs: [
+      {
+        question: 'How do you run multiple AI coding agents in parallel without conflicts?',
+        answer:
+          'Give each task its own Git worktree and branch so agents never edit the same working directory at once, assign distinct file scopes and dependencies, and merge results one at a time after reviewing the combined patch.',
+      },
+      {
+        question: 'Can I run Claude Code and Codex in parallel on the same repository?',
+        answer:
+          'Yes. Jackalope runs Claude Code, Codex, Gemini CLI, Grok Build, OpenCode, Kimi Code, and Antigravity side by side against the same local Git repository, keeping each agent in its own isolated worktree with shared project instructions.',
+      },
+      {
+        question: 'How many parallel coding agents should I run at once?',
+        answer:
+          'Start with two independent tasks and set your concurrency limit based on how fast you can review and verify patches. Raise the cap only when reviews finish before new results pile up and merges stay clean.',
+      },
+      {
+        question: 'Is Jackalope free, and which operating systems does it support?',
+        answer:
+          'Jackalope is a free, open-source (Apache 2.0) desktop app for Windows, macOS, and Linux. It works without an account and uses the local coding-agent CLIs and provider accounts you already have.',
+      },
+    ],
     related: [
+      { href: '/download/', label: 'Download Jackalope free (Windows, macOS & Linux)' },
+      { href: '/guides/conductor-alternatives/', label: 'Compare Conductor alternatives' },
       { href: '/git-worktrees-for-ai-agents/', label: 'Git worktrees for AI agents' },
       {
         href: '/guides/run-codex-and-claude-code-in-parallel/',

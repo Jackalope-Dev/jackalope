@@ -344,6 +344,39 @@ fn follow_ups_reuse_the_warm_process_and_resume_when_it_is_gone() {
 }
 
 #[test]
+fn releasing_a_workspace_stops_its_warm_process_and_the_conversation_resumes() {
+    let project = "claude-session-release";
+    let fixture = Fixture::new(project, persistent());
+    let first = fixture.finish(fixture.request(project, "claude-release-one", "First", None));
+    assert_eq!(first.status, RunStatus::Review, "{:?}", first.error);
+    assert_eq!(fixture.runtime.claude_sessions.warm(), 1);
+
+    // Another folder's release leaves the process alone.
+    fixture
+        .runtime
+        .release_workspace(&std::env::temp_dir().join("jackalope-no-such-workspace"));
+    assert_eq!(fixture.runtime.claude_sessions.warm(), 1);
+
+    fixture
+        .runtime
+        .release_workspace(Path::new(&first.workspace));
+    assert_eq!(fixture.runtime.claude_sessions.warm(), 0);
+
+    let second = fixture.finish(fixture.request(
+        project,
+        "claude-release-two",
+        "Second",
+        Some("claude-release-one"),
+    ));
+    assert_eq!(second.status, RunStatus::Review, "{:?}", second.error);
+    assert_eq!(
+        second.efficiency.claude_transport.as_deref(),
+        Some("resumed")
+    );
+    assert_eq!(fixture.lines("processes.jsonl").len(), 2);
+}
+
+#[test]
 fn a_changed_launch_does_not_reuse_the_warm_process() {
     let project = "claude-session-changed";
     let fixture = Fixture::new(project, persistent());

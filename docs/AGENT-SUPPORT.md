@@ -3,9 +3,10 @@
 Jackalope has native Codex, Claude Code, Grok Build, OpenCode, Kimi Code, Antigravity and
 Gemini CLI adapters.
 The agent catalog `src/lib/agents.json` holds each agent's names, executable,
-install package, sign-in directory and variables, protocol and capabilities;
-native code reads it through `commands/agents.rs` and the desktop through
-`src/lib/agent-catalog.ts`. New agents need a real CLI protocol adapter, not just
+install package, update command, sign-in directory and variables, protocol and
+capabilities; native code reads it through `commands/agents.rs` and the desktop through
+`src/lib/agent-catalog.ts`. Its `features` record is the one statement of
+[what each agent gets](#what-each-agent-gets). New agents need a real CLI protocol adapter, not just
 a catalog entry. Manually configured executables must implement their
 selected adapter's CLI contract.
 
@@ -13,6 +14,79 @@ Antigravity uses `agy` with streamed events, exact-session continuation and the
 existing CLI sign-in. See [Antigravity support](ANTIGRAVITY.md) for permissions,
 account limits and verification, and [orchestration capabilities](ORCHESTRATION-CAPABILITIES.md)
 for shared tools and notification coverage.
+
+## What each agent gets
+
+Each catalog entry has a `features` record with a level for every row below, and a
+`featureNotes` entry saying what is missing for every level that is not full. Native
+code reads them with `AgentSpec::feature` and `feature_note`; tests in
+`commands/agents.rs` keep the record in step with the adapters (bridge kind,
+connection types, effort flags, plugin delivery, side questions, install). Change the
+record with the adapter, not after it.
+
+The app shows the same record: on the Agents page an agent's menu opens **What it gets
+in Jackalope**, and Agent Configuration shows it for the selected adapter, as what works
+in full, what is partial and what is not available, each with its note
+(`components/agents/AgentSupport.tsx`). The same menu offers **Update…** for an installed
+agent whose catalog entry has an `updateCommand`: the dialog shows that command, and
+after the person clicks Update the native `agent_update` command runs it in an owned
+terminal with its output visible, then agents are checked again. Only npm or the agent's
+own executable is run; a catalog command naming any other program is refused, and an
+agent without an update command (an ACP agent) has no Update item.
+
+F is full, P is partial, – is none.
+
+| Feature | Codex | Claude Code | Grok | Kimi Code | OpenCode | Antigravity | Gemini CLI | ACP agent |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Start a task with live activity | F | F | F | F | F | F | P | F |
+| Continue the saved conversation | F | F | F | F | F | F | F | F |
+| Warm process between turns | F | P | – | – | P | – | – | – |
+| Model choice | F | F | F | F | F | F | P | P |
+| Reasoning effort | F | F | P | – | P | P | – | – |
+| Pasted images, by path | F | F | F | F | F | F | F | F |
+| Questions to the person | F | F | P | F | F | P | F | F |
+| Permission prompts | F | F | – | F | F | – | – | F |
+| Jackalope tools (coordination, browser, desktop, devices) | P | F | P | F | F | P | F | F |
+| The person's connections | P | F | P | F | F | P | P | P |
+| Skills | F | F | P | P | P | – | P | – |
+| Plugins | P | F | P | P | P | – | P | – |
+| Project instructions and context | F | F | F | F | F | F | F | F |
+| Usage | F | F | F | P | P | F | P | P |
+| Context window | F | F | – | – | – | – | – | – |
+| Edit from an earlier turn | F | F | – | – | – | – | – | – |
+| Plan without edits, enforced by the CLI | F | F | P | P | P | P | P | P |
+| Side questions | F | F | – | – | – | – | – | – |
+| Conversations from outside Jackalope | F | F | – | – | – | – | – | – |
+| Sign-in checked before a task | F | F | F | F | – | P | P | – |
+| Install from the app | F | F | F | F | F | – | F | – |
+
+Every adapter runs its CLI headless; none drives the CLI's own terminal interface.
+
+What the partial and missing cells mean:
+
+- **Jackalope tools and questions.** Grok and Antigravity have no per-process MCP
+  setting, so they reach the bridge over authenticated HTTP, which needs a shell or
+  network tool the CLI permits. Every other agent gets the bridge as MCP tools. Codex
+  browser actions may need Codex's own approval.
+- **Connections.** Claude Code, Kimi Code and OpenCode take stdio, HTTP and legacy SSE
+  directly. Codex and ACP agents take stdio and HTTP. Grok, Antigravity and Gemini CLI
+  use selected connections through [on-demand discovery](MCP-DISCOVERY.md) only.
+- **Reasoning effort.** Codex and Claude Code get the task approach's level and any
+  level chosen in the composer. Grok (`--reasoning-effort`) and Antigravity (`--effort`)
+  get low, medium or high only when a level is chosen; the task approach alone leaves
+  their own default. OpenCode follows the task approach through the model's variants.
+- **Skills.** Skill Sync covers Claude Code's and Codex's folders and the shared
+  `.agents/skills` folders. Grok, Kimi Code, OpenCode and Gemini CLI read the personal
+  `~/.agents/skills` folder (`sharedSkills` in the catalog); their own skill folders are
+  not synced. Antigravity tasks run with skill and slash-command expansion off.
+- **Plugins.** Claude Code loads the whole plugin. Agents with `sharedSkills` get a
+  plugin's skills, and agents that take direct connections get its MCP servers
+  ([plugins](PLUGINS.md)). Commands, agents and hooks stay with Claude Code.
+- **Plan mode.** Codex plans in a read-only sandbox and Claude Code without its edit
+  tools. Other CLIs' plan flags are not used: Gemini CLI's headless plan mode approves
+  its own exit and then runs in YOLO mode.
+- **Permission prompts.** Headless Grok, Antigravity and Gemini CLI accept no permission
+  replies; they run with file edits accepted and their own policy for the rest.
 
 ## Failure reasons and served models
 
@@ -44,7 +118,7 @@ configured overload fallback is labeled as the fallback. CLI-default models are 
 | Kimi Code | ACP authentication; access checked at launch | stdio, HTTP, SSE, plus on-demand discovery |
 | OpenCode | Provider validates at launch | stdio, HTTP, SSE, plus on-demand discovery |
 | Antigravity | Provider validates at launch | On-demand discovery through HTTP bridge |
-| Gemini CLI | Profile credential files; access checked at launch | On-demand discovery through HTTP bridge |
+| Gemini CLI | Profile credential files; access checked at launch | On-demand discovery through Jackalope's MCP server |
 
 Validate the selected CLI version, account and model with the opt-in lifecycle
 test below. It exercises real file output, worktree isolation, usage, continuation,
@@ -85,9 +159,20 @@ with the task on stdin, as described in the
 including shell commands unless the CLI's own policy allows them, are unavailable.
 Task processes suppress browser sign-in prompts; an expired or missing login must
 be renewed through account setup before retrying.
-The HTTP bridge requires an independently permitted HTTP client; Jackalope does not
-enable unrestricted shell access or change the CLI's policy. Automatic saved checks
-run natively after a successful attempt even when in-agent checks are unavailable.
+Gemini CLI has no MCP flag, so a bridged task points `GEMINI_CLI_SYSTEM_SETTINGS_PATH`
+at a settings file of its own under the task history folder: the device's system
+settings, when there are any, plus Jackalope's bridge as the `jackalope` MCP server.
+The CLI merges `mcpServers` across its
+[settings files](https://geminicli.com/docs/reference/configuration/), so the person's
+own servers stay available and their settings files are never written. The entry is
+trusted, because headless mode runs only tools that need no confirmation, and its
+bearer token is a `${JACKALOPE_BRIDGE_TOKEN}` reference the CLI fills in from the task
+process environment; the file holds no secret and is removed when the attempt ends. A
+system settings file that is not plain JSON fails the launch with a message naming it.
+A device that turned on Gemini CLI's folder trust must trust the workspace, as before.
+Jackalope does not enable unrestricted shell access or change the CLI's policy.
+Automatic saved checks run natively after a successful attempt even when in-agent
+checks are unavailable.
 A selected model is passed with `--model`; Gemini CLI has no model catalog command,
 so model discovery reports none and the model in use comes from the stream.
 
@@ -216,10 +301,11 @@ provider/model combination remain release acceptance work.
 
 Direct project-selected MCP delivery fails explicitly for Grok, Antigravity and Gemini CLI.
 All seven native adapters can use connections configured for
-[on-demand discovery](MCP-DISCOVERY.md) through the HTTP bridge.
+[on-demand discovery](MCP-DISCOVERY.md) through the bridge.
 Their own CLI configuration can still supply tools.
 The common coordination bridge is available to agents through task instructions;
-Codex, Claude, OpenCode and Kimi also receive direct bridge MCP tools. Do not claim that every
+Codex, Claude, OpenCode, Kimi and Gemini CLI receive it as MCP tools, Grok and
+Antigravity over HTTP. Do not claim that every
 agent has passed real browser, question or third-party OAuth tool trials.
 
 ## Capability boundaries
@@ -236,8 +322,8 @@ give Jackalope control of the model's conversation history or built-in tools.
 | Execution control | Current scope |
 | --- | --- |
 | Task instructions, selected context, workspace ownership and final saved checks | Shared task runtime across native adapters. Required user/repository checks still apply. |
-| Model reasoning effort | Native flags for Codex and Claude Code, clamped to the levels measured for the selected model and omitted for models the CLI runs without effort. OpenCode requests only enabled low/medium/high variants advertised for the selected provider/model; DeepSeek Balanced requests high. Unsupported variants and absent effort preserve provider defaults. Requested effort is not proof of provider behavior. |
-| Exact result selection and recovery | Shared broker for selected on-demand connections. Codex, Claude, OpenCode and Kimi use native MCP; Grok, Antigravity and Gemini use the HTTP bridge. Explicit selections retain the captured original. These do not intercept the agent's own shell or file tools. |
+| Model reasoning effort | Native flags for Codex and Claude Code, clamped to the levels measured for the selected model and omitted for models the CLI runs without effort. Grok and Antigravity receive their flag only for a level chosen in the composer, clamped to low, medium or high. OpenCode requests only enabled low/medium/high variants advertised for the selected provider/model; DeepSeek Balanced requests high. Unsupported variants and absent effort preserve provider defaults. Requested effort is not proof of provider behavior. |
+| Exact result selection and recovery | Shared broker for selected on-demand connections. Codex, Claude, OpenCode, Kimi and Gemini use native MCP; Grok and Antigravity use the HTTP bridge. Explicit selections retain the captured original. These do not intercept the agent's own shell or file tools. |
 | Optional browser, desktop, device, simulator and coordination schemas loaded during execution | Opt-in lean OpenCode discovery, using MCP list-changed notifications. Other adapters retain existing catalogs until client refresh and permission behavior are verified. |
 | Source-range reads | Experimental native MCP tool for Codex, Claude, OpenCode and Kimi; no equivalent new HTTP endpoints are supplied. |
 | Claude Code sessions and hooks | Claude Code streams partial text by default. Warm per-conversation processes, overload fallback, shared prompt caching, and SDK hooks for edit checks, stop-time saved checks, context delivery, permission decisions and tool timing are evaluation settings ([agent quality](AGENT-QUALITY.md#claude-code-sessions-and-hooks)). A project can turn off **Use my Claude Code setup** to skip personal settings, plugins, hooks and global MCP servers. |
@@ -266,9 +352,9 @@ a new model name alone does not establish those contracts. See
 | Grok account and models | Account checks use `_x.ai/auth/info`; model discovery reads the ACP session model catalog without a model turn. |
 | Antigravity quota and model | Implemented with version-gated read-only `/usage` and `/model` commands. `/usage` returns subscription groups; `/model` reports one selected model, not a full catalog. |
 | OpenCode account quota | OpenCode routes to independent providers, API keys and local models. Its task usage events do not supply a universal remaining-account allowance. No arbitrary provider balance is assigned to an OpenCode profile. |
-| Grok / Antigravity direct MCP | The retained headless interfaces lack a verified per-process MCP override. Project tools work through on-demand discovery. Grok ACP advertises MCP; moving execution to it needs usage, permission and resume parity with the existing adapter, rather than silently changing an established session protocol. |
+| Grok / Antigravity direct MCP | The retained headless interfaces lack a per-process MCP override: `grok mcp` and `agy mcp` write the person's own configuration, which Jackalope does not change. Project tools work through on-demand discovery. Grok ACP advertises MCP; moving execution to it needs usage, permission and resume parity with the existing adapter, rather than silently changing an established session protocol. |
 | Antigravity coordinator, native prompts and subscription profiles | Headless stdin accepts user messages, not permission replies; no verified tool-free invocation or isolated subscription-keychain override is connected. Worker tools and questions use the shared harness; named profiles use separate Gemini API keys. Plan mode alone is not a no-tools guarantee. |
-| Gemini CLI direct MCP, prompts, quota and helpers | No verified per-process MCP override is connected, so project tools use on-demand discovery. Headless mode has no permission-reply channel; questions use the shared harness. No quota reader or tool-free helper interface is connected, so Gemini runs as a worker with unknown capacity. |
+| Gemini CLI direct MCP, prompts, quota and helpers | The bridge is delivered through a per-task system settings file. Selected connections are not added there, because a headless run could use them only as trusted servers with every tool approved, so project tools use on-demand discovery. Headless mode has no permission-reply channel; questions use the shared harness. No quota reader or tool-free helper interface is connected, so Gemini runs as a worker with unknown capacity. |
 | Codex legacy SSE | Its direct MCP interface uses stdio or streamable HTTP. Use a supported transport; legacy SSE must not be silently relabeled HTTP. Claude, Kimi and OpenCode support direct SSE. |
 
 Sources: [Kimi ACP](https://www.kimi.com/code/docs/en/kimi-code-cli/reference/kimi-acp),

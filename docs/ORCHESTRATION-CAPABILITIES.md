@@ -18,7 +18,9 @@ Antigravity can execute work but cannot coordinate routing-only requests. See
 
 All seven native adapters receive the task intent, repository rules, frozen project context,
 verification instructions and a task-scoped authenticated bridge. Codex, Claude,
-OpenCode and Kimi receive native MCP tools on bridged tasks. Grok, Antigravity and Gemini
+OpenCode, Kimi and Gemini CLI receive native MCP tools on bridged tasks; Gemini CLI reads
+the server from a settings file made for the attempt (see
+[agent support](AGENT-SUPPORT.md)). Grok and Antigravity
 use permitted HTTP calls. The same bridge implements project awareness, messages,
 user questions and saved answers, browser evidence, validation and selected
 on-demand connection discovery. No transport bypasses a denied permission.
@@ -81,7 +83,9 @@ supports bounded cursor pagination and explicit cursor-expiry reporting. Durable
 acknowledgments mean read, not approval. Continuations retain the task identity.
 Messages are untrusted observations and cannot schedule, wake, interrupt, approve,
 commit or merge work. Questions needing user input use ask_user, not just a blocker
-message. Agents must read pending answers; elapsed time is never an answer.
+message. Agents must read pending answers; elapsed time is never an answer. Claude
+Code's own `AskUserQuestion` tool is disallowed in every session Jackalope runs, because
+nothing there answers it.
 
 | Operation | Native MCP | HTTP |
 | --- | --- | --- |
@@ -489,7 +493,9 @@ defaults and validation. Neither reaches Cloudflare.
 
 ## Visible support
 
-Agent Configuration shows the selected adapter's support and limitations. Task
+Agent Configuration and each agent's menu on the Agents page (What it gets in Jackalope)
+show the selected adapter's support and limitations from the catalog's `features`
+record. Task
 options describe tool delivery, and incompatible selected connections show an
 explanation before launch. Custom agents inherit their configured adapter.
 The shared agent catalog (`src/lib/agents.json`) drives frontend checks and
@@ -497,7 +503,7 @@ native direct connection validation.
 
 | Capability | Codex | Claude | Grok | OpenCode | Kimi | Antigravity | Gemini CLI |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Shared harness | MCP | MCP | HTTP | MCP | MCP | HTTP | HTTP |
+| Shared harness | MCP | MCP | HTTP | MCP | MCP | HTTP | MCP |
 | On-demand stdio / HTTP | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
 | Direct project connections | stdio / HTTP | stdio / HTTP / SSE | No | stdio / HTTP / SSE | stdio / HTTP / SSE | No | No |
 | Continuation, stop, history | Yes | Yes | Yes | Yes | Yes | Yes | Yes |

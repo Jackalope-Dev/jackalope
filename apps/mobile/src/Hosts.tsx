@@ -1,25 +1,100 @@
-import { ConfirmDialog, FlowDiagram, type FlowState } from '@jackalope/ui';
-import { ChevronRight, Monitor, Plus, Smartphone, Trash2 } from 'lucide-react';
-import type { CSSProperties } from 'react';
+import { Button, ConfirmDialog } from '@jackalope/ui';
+import { Monitor, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { useState } from 'react';
 import { Bar } from './Bar';
+import { BottomBar } from './BottomBar';
 import type { Host } from './native';
-import { connectionState, lastSeen, workRows, workSummary } from './status';
+import { Row, RowList } from './Row';
+import { StatusPill } from './StatusMark';
+import { connectionState, lastSeen, sentence, workRows, workSummary } from './status';
 import type { ComputerState } from './useComputers';
 
-/** The link from this phone to a computer, from what the last request actually returned. */
-function link(state?: ComputerState): FlowState {
-  if (!state) return 'checking';
-  return state.error ? 'failed' : 'connected';
+/** How this phone reaches a computer, in the words its owner set it up with. */
+function route(host: Host) {
+  if (host.relay) return host.origin ? 'HTTPS or relay' : 'Encrypted relay';
+  if (host.origin.startsWith('http://')) return 'Local network';
+  return /\.ts\.net(?::\d+)?$/.test(host.origin) ? 'Tailscale' : 'HTTPS';
 }
 
-/** Under the link: what needs you there, or when this phone last reached it. */
-function describe(state?: ComputerState) {
-  if (state?.error) {
-    const status = connectionState(state.error);
-    return `${status[0].toUpperCase()}${status.slice(1)} · ${lastSeen(state.lastSeen)}`;
-  }
-  if (!state?.snapshot) return 'Checking…';
-  return workSummary(workRows(state.snapshot)) || 'Nothing needs you';
+/** One paired computer: whether this phone reaches it, what waits there, and Remove. */
+function Computer({
+  host,
+  state,
+  index,
+  onOpen,
+  onRetry,
+  onRemove,
+}: {
+  host: Host;
+  state?: ComputerState;
+  index: number;
+  onOpen: () => void;
+  onRetry: () => Promise<unknown>;
+  onRemove: () => void;
+}) {
+  const [retrying, setRetrying] = useState(false);
+  const status = !state ? 'checking' : state.error ? connectionState(state.error) : 'online';
+  const summary = state?.error
+    ? sentence(lastSeen(state.lastSeen))
+    : state?.snapshot
+      ? workSummary(workRows(state.snapshot)) || 'Nothing needs you'
+      : route(host);
+  return (
+    <Row
+      index={index}
+      onPress={onOpen}
+      label={`${host.label}: ${status}. ${summary}. Show its work`}
+      leading={
+        <span className="mobile-mark" data-kind={status === 'online' ? 'computer' : 'offline'}>
+          <Monitor size={18} aria-hidden="true" />
+        </span>
+      }
+      title={host.label}
+      detail={
+        <>
+          <StatusPill
+            kind={status === 'online' ? 'review' : status === 'checking' ? 'queued' : 'offline'}
+            label={status === 'online' ? 'Connected' : sentence(status)}
+          />
+          <small>{summary}</small>
+        </>
+      }
+    >
+      <span className="mobile-row-side">
+        {state?.error && (
+          <button
+            type="button"
+            className="mobile-icon-button"
+            data-busy={retrying || undefined}
+            aria-label={`Try ${host.label} again`}
+            disabled={retrying}
+            onClick={() => {
+              setRetrying(true);
+              void onRetry().finally(() => setRetrying(false));
+            }}
+          >
+            <RefreshCw size={18} aria-hidden="true" />
+          </button>
+        )}
+        <ConfirmDialog
+          title={`Remove ${host.label} from this phone?`}
+          description="This phone stops seeing its work. The computer keeps this phone under Devices until you remove it there too; pair again any time."
+          label="Remove"
+          busyLabel="Removing…"
+          onConfirm={onRemove}
+          trigger={
+            <button
+              type="button"
+              className="mobile-icon-button"
+              aria-label={`Remove ${host.label} from this phone`}
+            >
+              <Trash2 size={18} aria-hidden="true" />
+            </button>
+          }
+        />
+      </span>
+    </Row>
+  );
 }
 
 /** The computers this phone is paired with; each opens its own work. */
@@ -29,6 +104,7 @@ export function Hosts({
   onBack,
   onOpen,
   onPair,
+  onRetry,
   onRemove,
 }: {
   hosts: Host[];
@@ -36,76 +112,31 @@ export function Hosts({
   onBack: () => void;
   onOpen: (host: Host) => void;
   onPair: () => void;
+  onRetry: (host: Host) => Promise<unknown>;
   onRemove: (host: Host) => void;
 }) {
   return (
-    <main className="mobile-screen">
+    <main className="mobile-screen mobile-hosts">
       <Bar title="Computers" onBack={onBack} />
-      <ul className="mobile-computers" aria-label="Paired computers">
-        {hosts.map((host, index) => {
-          const state = computers[host.id];
-          const address = host.origin.replace(/^https?:\/\//, '');
-          return (
-            <li
-              key={host.id}
-              className="mobile-computer mobile-card mobile-glass mobile-enter"
-              style={{ '--enter': Math.min(index, 8) } as CSSProperties}
-            >
-              <FlowDiagram
-                className="mobile-flow"
-                from={{ label: 'This phone', icon: <Smartphone size={16} /> }}
-                to={{ label: host.label, icon: <Monitor size={16} /> }}
-                via={
-                  host.origin.startsWith('http://')
-                    ? 'Local'
-                    : /\.ts\.net(?::\d+)?$/.test(address)
-                      ? 'Tailscale HTTPS'
-                      : 'HTTPS'
-                }
-                state={link(state)}
-                error={state?.error}
-              />
-              <p className="mobile-computer-summary">{describe(state)}</p>
-              <div className="mobile-computer-actions">
-                <button type="button" className="mobile-computer-open" onClick={() => onOpen(host)}>
-                  Open its work
-                  <ChevronRight size={18} aria-hidden="true" />
-                </button>
-                <ConfirmDialog
-                  title={`Remove ${host.label} from this phone?`}
-                  description="This phone stops seeing its work. The computer keeps this phone in Remote access until you remove it there too; pair again any time."
-                  label="Remove"
-                  busyLabel="Removing…"
-                  onConfirm={() => onRemove(host)}
-                  trigger={
-                    <button
-                      type="button"
-                      className="mobile-icon-button"
-                      aria-label={`Remove ${host.label} from this phone`}
-                    >
-                      <Trash2 size={18} aria-hidden="true" />
-                    </button>
-                  }
-                />
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-      <p className="mobile-note">
-        Each computer runs its own work and this phone talks to each one directly, so one being
-        offline never hides the others.
-      </p>
-      <button
-        type="button"
-        className="ui-button mobile-fab"
-        data-variant="primary"
-        data-size="lg"
-        onClick={onPair}
-      >
-        <Plus size={20} aria-hidden="true" />
-        Pair a computer
-      </button>
+      <RowList label="Paired computers">
+        {hosts.map((host, index) => (
+          <Computer
+            key={host.id}
+            host={host}
+            state={computers[host.id]}
+            index={index}
+            onOpen={() => onOpen(host)}
+            onRetry={() => onRetry(host)}
+            onRemove={() => onRemove(host)}
+          />
+        ))}
+      </RowList>
+      <BottomBar>
+        <Button size="lg" className="mobile-primary" onClick={onPair}>
+          <Plus size={20} aria-hidden="true" />
+          Pair a computer
+        </Button>
+      </BottomBar>
     </main>
   );
 }

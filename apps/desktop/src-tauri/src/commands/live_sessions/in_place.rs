@@ -10,6 +10,10 @@
 //! skips the planning check for the same requests. Anything ambiguous counts as work, so a
 //! wrong guess costs setup time and never edits the checkout: an in-place turn is told to
 //! change nothing.
+//!
+//! Nothing but that instruction stops an in-place turn from editing, so a request that
+//! does more than ask and merely says it wants no file changes still gets its worktree.
+//! Only the worktree's dependency setup waits, for the first turn that asks for a change.
 
 use super::{LiveSession, SessionBatch, SessionMessage};
 use crate::commands::tasks::TaskRun;
@@ -48,6 +52,56 @@ pub(super) fn question_only(text: &str) -> bool {
         return false;
     }
     value.ends_with('?') || asking().is_match(value)
+}
+
+fn no_changes() -> &'static Regex {
+    static NO_CHANGES: OnceLock<Regex> = OnceLock::new();
+    // The statement must end its sentence: "do not change any files in tests" limits work
+    // instead of ruling it out.
+    NO_CHANGES.get_or_init(|| {
+        Regex::new(r"(?i)\b(?:(?:do not|don['’]t|dont|never|without|no need to)\s+(?:chang|modif|edit|touch|alter|writ)\w*\s+(?:any\s+|the\s+|my\s+)?(?:files?|code|anything)|(?:make|making)\s+no\s+(?:file\s+|code\s+)?(?:changes|edits)|no\s+(?:file|code)\s+(?:changes|edits))\s*(?:$|[.!,;)\n])").unwrap()
+    })
+}
+
+fn runs_the_project() -> &'static Regex {
+    static RUNS: OnceLock<Regex> = OnceLock::new();
+    RUNS.get_or_init(|| {
+        Regex::new(r"(?i)\b(run|rerun|test|tests|build|compile|lint|typecheck|type-check|start|serve|launch|execute|benchmark|profile|reproduce|debug)\b").unwrap()
+    })
+}
+
+/// A request that says outright it wants no file changes, such as "open the page and tell
+/// me the price. Do not change any files." Apart from that statement it must not ask for
+/// a change or for the project to be run, either of which needs the project set up.
+pub(super) fn changes_nothing(text: &str) -> bool {
+    let value = text.trim();
+    if value.is_empty() || !no_changes().is_match(value) {
+        return false;
+    }
+    let rest = no_changes().replace_all(value, " ");
+    !changing().is_match(&rest) && !runs_the_project().is_match(&rest)
+}
+
+/// What a turn is told when its new worktree's setup command has not run.
+pub(super) fn setup_waits_note(command: &str) -> String {
+    format!(
+        "This request asks for no file changes, so Jackalope has not run the project's setup command (`{}`) in this worktree yet and installed dependencies may be missing. It runs before the first request that asks for changes. If you cannot answer without it, run it yourself.\n",
+        command.trim()
+    )
+}
+
+/// Whether a turn that works in a worktree can leave the worktree's dependency setup for a
+/// later turn: every message only asks or says it wants no file changes. An agent that
+/// edits anyway still does so in its worktree; only the setup is late.
+pub(super) fn setup_can_wait(session: &LiveSession, messages: &[&SessionMessage]) -> bool {
+    !session.request.non_code
+        && session.persona.is_none()
+        && session.continues.is_none()
+        && !messages.is_empty()
+        && messages.iter().all(|message| {
+            message.origin.is_none()
+                && (question_only(&message.text) || changes_nothing(&message.text))
+        })
 }
 
 /// Whether these messages, as one turn of this conversation, only ask. Bots, wake-ups,
@@ -166,5 +220,31 @@ mod tests {
         }
         assert!(!question_only(&format!("why {}?", "x".repeat(400))));
         assert!(!question_only("what\nis\ngoing\non\nhere?"));
+    }
+
+    #[test]
+    fn requests_that_rule_out_file_changes_are_recognised() {
+        for request in [
+            "Using the browser, open https://example.com and tell me the page title. Do not change any files.",
+            "Look at how the cart total is computed and report back, without changing any files.",
+            "Check the pricing page in the browser. Don't edit anything!",
+            "Compare the two config formats for me; make no changes",
+            "Read the release notes and list what is new. No file changes.",
+        ] {
+            assert!(changes_nothing(request), "{request}");
+        }
+        for request in [
+            "",
+            "Open the pricing page and tell me the price.",
+            "Fix the cart total. Do not change any files in tests.",
+            "Fix the header, but do not change any files.",
+            "Do not change any files in src/legacy while you work on the header.",
+            "Run the tests and tell me which fail. Do not change any files.",
+            "Build the app and report the bundle size without changing any files.",
+            "Do not change the layout of the files list.",
+        ] {
+            assert!(!changes_nothing(request), "{request}");
+        }
+        assert!(setup_waits_note(" npm install ").contains("(`npm install`)"));
     }
 }

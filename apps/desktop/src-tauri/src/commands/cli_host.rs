@@ -688,7 +688,7 @@ async fn handle(request: Request, app: &AppHandle) -> Result<Response, String> {
             draft,
         } => {
             let run = reviewable_run(app, &session_id)?;
-            let changes = super::commit_review::git_working_changes(
+            let changes = super::commit_review::working_changes(
                 run.project_path.clone(),
                 run.workspace.clone(),
             )
@@ -878,9 +878,184 @@ async fn handle(request: Request, app: &AppHandle) -> Result<Response, String> {
             .await
             .map_err(|error| error.to_string())?
         }
+        Request::Context { session_id } => {
+            let snapshot = app.state::<LiveSessions>().snapshot(Some(&session_id))?;
+            Ok(Response::Context {
+                context: view::context(&session_id, &snapshot.runs),
+            })
+        }
+        Request::Rename { session_id, title } => {
+            app.state::<LiveSessions>().rename(&session_id, &title)?;
+            Ok(Response::Ok)
+        }
+        Request::RewindTurns { session_id } => {
+            let sessions = app.state::<LiveSessions>().inner().clone();
+            let runtime = app.state::<TaskRuntime>().inner().clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                rewind_turns(&sessions, &runtime, &session_id)
+            })
+            .await
+            .map_err(|error| error.to_string())?
+        }
+        Request::Rewind {
+            session_id,
+            run_id,
+            latest_run_id,
+        } => {
+            let sessions = app.state::<LiveSessions>().inner().clone();
+            let outcome = tauri::async_runtime::spawn_blocking(move || {
+                sessions.rewind(&session_id, &run_id, &latest_run_id)
+            })
+            .await
+            .map_err(|error| error.to_string())??;
+            Ok(Response::Rewound {
+                prompt: outcome.prompt,
+            })
+        }
+        Request::UndoRewind { session_id, run_id } => {
+            let sessions = app.state::<LiveSessions>().inner().clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                sessions.undo_rewind(&session_id, &run_id)
+            })
+            .await
+            .map_err(|error| error.to_string())??;
+            Ok(Response::Ok)
+        }
+        Request::Capabilities { project_id } => {
+            let runtime = app.state::<TaskRuntime>().inner().clone();
+            super::project_registry::record(&runtime, &project_id).ok_or(NOT_REGISTERED)?;
+            let connections = super::mcp::mcp_list_servers(Some(project_id.clone()))
+                .await?
+                .into_iter()
+                .map(|server| protocol::CapabilityRow {
+                    detail: format!(
+                        "{} · {}{}",
+                        server.scope,
+                        server.transport,
+                        if server.enabled == Some(false) {
+                            " · off"
+                        } else {
+                            ""
+                        }
+                    ),
+                    name: server.name,
+                })
+                .collect();
+            let (skills, _, _) = super::skills::page(&runtime, None).await?;
+            let skills = skills
+                .into_iter()
+                .filter(|skill| {
+                    skill
+                        .project
+                        .as_ref()
+                        .is_none_or(|project| project.id == project_id)
+                })
+                .map(|skill| protocol::CapabilityRow {
+                    name: skill.name,
+                    detail: skill
+                        .description
+                        .lines()
+                        .next()
+                        .unwrap_or_default()
+                        .to_string(),
+                })
+                .collect();
+            Ok(Response::Capabilities {
+                connections,
+                skills,
+                rules: standing_rules(&runtime, &project_id),
+            })
+        }
+        Request::Attach { project_path, path } => {
+            let extension = Path::new(&path)
+                .extension()
+                .and_then(|extension| extension.to_str())
+                .unwrap_or_default()
+                .to_string();
+            let bytes = tauri::async_runtime::spawn_blocking(move || {
+                let size = std::fs::metadata(&path)
+                    .map_err(|error| format!("Could not read {path}: {error}"))?
+                    .len();
+                // The attachment store refuses larger files; checked before reading one.
+                if size > 20 * 1024 * 1024 {
+                    return Err("Attachments can be up to 20 MB".to_string());
+                }
+                std::fs::read(&path).map_err(|error| format!("Could not read {path}: {error}"))
+            })
+            .await
+            .map_err(|error| error.to_string())??;
+            let saved =
+                super::attachments::prompt_attachment_save(project_path, extension, bytes).await?;
+            Ok(Response::Attached { path: saved })
+        }
+        Request::OpenPage { page } => {
+            use tauri::Emitter;
+            let response = show_window(app);
+            let _ = app.emit("jackalope:open-page", page);
+            Ok(response)
+        }
         Request::Ping => Ok(Response::Ok),
         Request::ShowWindow => Ok(show_window(app)),
     }
+}
+
+/// The turns of a conversation the app would offer "Edit from here" on, oldest
+/// first, and the attempt whose rewind can still be undone.
+fn rewind_turns(
+    sessions: &LiveSessions,
+    runtime: &TaskRuntime,
+    session_id: &str,
+) -> Result<Response, String> {
+    let snapshot = sessions.snapshot(Some(session_id))?;
+    let session = snapshot
+        .sessions
+        .iter()
+        .find(|session| session.id == session_id)
+        .ok_or("That conversation is no longer open.")?;
+    let undo = view::latest_run(session_id, &snapshot.runs)
+        .filter(|run| run.rewind.pending().is_some())
+        .map(|run| run.id.clone());
+    let turns = session
+        .batches
+        .iter()
+        .filter_map(|batch| {
+            let preview = runtime.rewind_preview(&batch.run_id).ok()?;
+            let prompt = session
+                .messages
+                .iter()
+                .filter(|message| batch.message_ids.contains(&message.id) && !message.canceled)
+                .map(|message| message.text.as_str())
+                .collect::<Vec<_>>()
+                .join("\n\n");
+            Some(protocol::RewindTurn {
+                run_id: preview.run_id,
+                latest_run_id: preview.latest_run_id,
+                turn: preview.turn as u32,
+                undone: preview.undone as u32,
+                prompt,
+            })
+        })
+        .collect();
+    Ok(Response::RewindTurns { turns, undo })
+}
+
+/// The project's standing permission rules, as the approval prompts saved them.
+fn standing_rules(runtime: &TaskRuntime, project_id: &str) -> Vec<String> {
+    let path = super::permission_rules::path(&runtime.preferences_directory());
+    let Ok(bytes) = std::fs::read(path) else {
+        return Vec::new();
+    };
+    serde_json::from_slice::<serde_json::Value>(&bytes)
+        .ok()
+        .and_then(|rules| {
+            rules["projects"][project_id].as_array().map(|rules| {
+                rules
+                    .iter()
+                    .filter_map(|rule| rule.as_str().map(str::to_string))
+                    .collect()
+            })
+        })
+        .unwrap_or_default()
 }
 
 /// The conversation's newest attempt when it has finished and kept its own

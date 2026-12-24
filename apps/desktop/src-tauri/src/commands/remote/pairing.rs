@@ -17,6 +17,8 @@ pub const UNREACHABLE: &str =
 pub const TOO_LARGE: &str = "The host response is too large.";
 pub const PAIR_ROUTE: &str = "/api/pair";
 pub const REQUEST_ROUTE: &str = "/api/request";
+/// Takes the `attach` action only: one image, so it alone accepts a larger body.
+pub const ATTACH_ROUTE: &str = "/api/attach";
 
 /// The code as the host compares it: a link's 64-hex code, or a short code with its
 /// dashes, spaces and case removed and look-alike letters read as digits.

@@ -1,0 +1,63 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "jackalope-relay-local",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-09-28",
+  "workers_dev": false,
+  "preview_urls": false,
+  // Deployment uses a private wrangler.deploy.jsonc copied from this file (see README.md).
+  // Only that copy names the custom domain, so this file can never deploy over a live route:
+  // "routes": [{ "pattern": "relay.jackalope.dev", "custom_domain": true }],
+  "limits": {
+    "cpu_ms": 1000
+  },
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 0.1,
+    "logs": {
+      "enabled": true,
+      "invocation_logs": false
+    }
+  },
+  "vars": {
+    "ENVIRONMENT": "local",
+    // Clients connected or waiting per host.
+    "MAX_CLIENTS": "8",
+    // A client that sends no frame and no ping for this long is closed.
+    "IDLE_SECONDS": "300",
+    // A client connection is closed at this age and handshakes again.
+    "SESSION_SECONDS": "86400",
+    // Bytes per minute, per direction, for one client connection.
+    "BYTES_PER_MINUTE": "8388608",
+    // Paired phones one host may register for push.
+    "MAX_PUSH_DEVICES": "16",
+    // Apple identifiers. The signing key is the APNS_PRIVATE_KEY secret.
+    "APNS_KEY_ID": "",
+    "APNS_TEAM_ID": "",
+    "APNS_TOPIC": ""
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "HOSTS", "class_name": "HostMailbox" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["HostMailbox"] }],
+  "ratelimits": [
+    {
+      // Socket and push requests per address.
+      "name": "ADDRESS_LIMITER",
+      "namespace_id": "2001",
+      "simple": { "limit": 30, "period": 60 }
+    },
+    {
+      // Client connections per host id.
+      "name": "HOST_LIMITER",
+      "namespace_id": "2002",
+      "simple": { "limit": 60, "period": 60 }
+    },
+    {
+      // Push gateway requests per host id.
+      "name": "PUSH_LIMITER",
+      "namespace_id": "2003",
+      "simple": { "limit": 30, "period": 60 }
+    }
+  ]
+}

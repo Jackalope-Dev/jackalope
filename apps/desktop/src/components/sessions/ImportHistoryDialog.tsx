@@ -424,7 +424,7 @@ const OFFER_DELAY = 20_000;
  * Holds the import dialog for the window: opened from Settings and command search, and
  * offered once after setup when this computer has Claude Code or Codex conversations.
  */
-export function HistoryImportHost({ ready }: { ready: boolean }) {
+export function HistoryImportHost() {
   const [open, setOpen] = useState<{ offer: boolean; scan?: ImportScan } | null>(null);
   const due = useOnboardingStore((state) => state.historyOffer === 'due');
   // The offer waits for the person's first work to finish, so it never opens over the
@@ -432,7 +432,7 @@ export function HistoryImportHost({ ready }: { ready: boolean }) {
   const settled = useExecutionStore((state) => state.runs.length > 0 && !state.runs.some(isActive));
   useAppEvent('open-history-import', () => setOpen({ offer: false }));
   useEffect(() => {
-    if (!ready || !due || !settled || !isTauriEnvironment()) return;
+    if (!due || !settled || !isTauriEnvironment()) return;
     let canceled = false;
     const timer = setTimeout(() => {
       // A failed scan leaves the offer for the next launch.
@@ -448,7 +448,7 @@ export function HistoryImportHost({ ready }: { ready: boolean }) {
       canceled = true;
       clearTimeout(timer);
     };
-  }, [ready, due, settled]);
+  }, [due, settled]);
   if (!open) return null;
   return (
     <ImportHistoryDialog offer={open.offer} initialScan={open.scan} onClose={() => setOpen(null)} />

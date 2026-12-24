@@ -226,7 +226,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'The sidebar keeps your projects and work in view. Inbox shows what needs you, Library keeps screenshots and files, and pins and folders keep work close.',
     readingTime: '3 min read',
-    updated: '2026-11-24',
+    updated: '2026-12-23',
     sections: [
       {
         id: 'which-mode',
@@ -267,24 +267,24 @@ export const knowledgeGuides: KnowledgeGuide[] = [
         question: 'What is the Inbox?',
         paragraphs: [
           'Inbox, at the top of the sidebar, gathers what needs you across every project. Its count shows how many items are waiting on you.',
-          'Needs you lists questions, results ready to review, failed checks and work that needs recovery. Each card shows how risky the decision is and, when the evidence is clear, a suggested next step. New results shows what finished recently, with screenshots first. Alerts collects app notices, including an agent allowance that is running low or used up. Running now and Waiting on others show work in progress and pull requests waiting on someone else; See overview opens the full list.',
-          'Filter by Everything, Needs you, Alerts or Activity, or pick one project. Mark all read clears the new markers on results or alerts. Open any item to go straight to it.',
+          'Needs you lists questions, results ready to review, failed checks and work that needs recovery. Each card shows who is asking and the decision in a line or two, with one action. New results shows what finished recently, with screenshots first. Alerts collects app notices, including an agent allowance that is running low or used up. Answer a question right on its card, or choose Details to read the full decision with its evidence and risk before you act. Press Command+Shift+U on a Mac or Ctrl+Shift+U on Windows and Linux to open the next work that needs you.',
+          'Pick one project to narrow the page. Mark all read clears the new markers on results or alerts. Open any item to go straight to it.',
         ],
       },
       {
         id: 'overview',
         question: 'Where can I see everything that is running?',
         paragraphs: [
-          'Overview, below Inbox in the sidebar, shows every project at once. Open it with Command+Shift+O on a Mac or Ctrl+Shift+O on Windows and Linux, or from See overview under Running now in Inbox.',
-          'Running now lists every task, conversation, planned task, bot reply and agent review that is running, with its project, agent and model, the step it is on and how long it has run. Work waiting for your answer comes first. Projects gives each project a card with what needs you, what is ready to review, what is running and its drafts, plus its target branch, open pull requests and their checks, the last project check and any running preview. Projects that need you come first.',
-          'Usage at a glance lists accounts that are near or at their limit, and Recently finished shows the last few results and merges. Select anything to open it.',
+          'Inbox shows it. Below what needs you, Running now and Projects cover every project at once; search for Open Inbox in command search to get there from anywhere.',
+          'Running now lists every task, conversation, planned task, bot reply and agent review that is running, with its project, agent and model, the step it is on and how long it has run. Projects gives each project a card with what needs you, what is ready to review, what is running and its drafts, plus its target branch, open pull requests and their checks, the last project check and any running preview. Projects that need you come first.',
+          'Alerts lists accounts that are near or at their limit, New results shows what finished recently, and Waiting on others lists pull requests waiting on someone else. Select anything to open it.',
         ],
       },
       {
         id: 'library',
         question: 'Where do screenshots and files from my work go?',
         paragraphs: [
-          'Library, at the top of the sidebar, shows screenshots agents took while checking their work, review captures, images you pasted into prompts, files agents saved under .jackalope/artifacts and images or PDFs a task changed. Newest items come first.',
+          'Library, in the sidebar, shows screenshots agents took while checking their work, review captures, images you pasted into prompts, files agents saved under .jackalope/artifacts and images or PDFs a task changed. Newest items come first.',
           'Filter by project and by Screenshots, Images or Files. Select an item to see where it came from. Show in Finder (Explorer on Windows, Files on Linux) finds it on disk, Open file opens images, PDFs and text files, and Open work goes to the work that made it. Other file types only open from the file manager, since agents write these folders.',
         ],
       },
@@ -541,13 +541,13 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'Inspect changed files and checks, approve a task outcome, and merge into your target branch. Learn why a merge can be blocked and how to recover.',
     readingTime: '3 min read',
-    updated: '2026-11-24',
+    updated: '2026-12-23',
     sections: [
       {
         id: 'review-changes',
         question: 'What should I review before merging an agent’s work?',
         paragraphs: [
-          'Review the current patch against the requested behavior, read checks that apply to that patch, and try the changed flow. In Jackalope, open Review and use Changes, Checks, and Merge to inspect each part. Tasks, planned tasks, and conversations use the same review controls.',
+          'Review the current patch against the requested behavior, read checks that apply to that patch, and try the changed flow. In Jackalope, open Review: one page shows whether the result is ready to merge, then its checks, then the changed files. Tasks, planned tasks, and conversations use the same review controls.',
           'Search the changed-file list and inspect the full diff, including unexpected files. For planned work, review the combined result under the parent task. A worker’s passing checks do not prove that several changes work together.',
         ],
         steps: [
@@ -716,7 +716,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'How Jackalope uses native Git worktrees to isolate parallel coding agents, prevent dirty checkout collisions, and enforce guarded fast-forward integration.',
     readingTime: '3 min read',
-    updated: '2026-11-20',
+    updated: '2026-12-18',
     sections: [
       {
         id: 'why-worktrees',
@@ -769,6 +769,12 @@ export const knowledgeGuides: KnowledgeGuide[] = [
         paragraphs: [
           'Open Review & merge, select finished tasks, and prepare their combined patch. Inspect the results, changes, and saved checks before choosing Merge tasks into the target branch.',
           'Applying the review rechecks source and target state, dirty files, and saved evidence, then uses a guarded fast-forward. It does not automatically stash, push, or remove task worktrees. A prepared patch does not prove that the combined code builds.',
+        ],
+        links: [
+          {
+            label: 'AI-generated code review checklist',
+            href: '/blog/review-ai-generated-code-checklist/',
+          },
         ],
       },
       {
@@ -868,7 +874,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'Choose eligible agents using reported capacity, preserve work during quota handoff, and understand pinned tasks and limits.',
     readingTime: '3 min read',
-    updated: '2026-11-22',
+    updated: '2026-12-23',
     sections: [
       {
         id: 'lock-hierarchy',
@@ -882,7 +888,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
         id: 'routing-subprocess',
         question: 'How does automatic agent selection work?',
         paragraphs: [
-          'Agents → Routing chooses Local rules, Agent-powered or Jev-assisted decisions. Projects inherit the app default unless you override it. Automatic tasks select among eligible agents, configured models, and permitted accounts. Project restrictions, tool compatibility, and reported capacity constrain the options.',
+          'Agents → Usage & quota → Routing chooses Local rules, Agent-powered or Jev-assisted decisions. Projects inherit the app default unless you override it. Automatic tasks select among eligible agents, configured models, and permitted accounts. Project restrictions, tool compatibility, and reported capacity constrain the options.',
           'Local rules use preferences and current capacity without a model call. Agent-powered routing uses your default agent. Optional Jev uses your TypeSafe key and may reduce routing cost and latency; savings are not guaranteed. Jackalope validates the decision and saves its reason and any reported usage. For Jev uncertainty or service errors, choose Local (the default, with no extra model cost) or Agent-powered fallback, which uses agent tokens or subscription capacity. If that agent attempt fails, local rules take over. Codex, Claude Code, Grok, OpenCode, and Kimi Code can coordinate; Antigravity and Gemini CLI run as workers. Explicit assignments remain available.',
           'Under Routing goals and optional assistance, choose Quality first, Balanced or Economical. Cost-aware choices need sufficient relevant history with complete recorded costs; otherwise quality ranking stays in place. You can add sourced facts for exact models. Unknown capabilities and costs remain unknown.',
           'Additional Jev helpers are off by default. Enable relevant context selection, failure categories, requirement coverage, review priorities, unrelated-change filtering or Automatic assignment matching per app or project. These calls may send guidance, candidate lessons, diffs, results and check output to TypeSafe and have separate API costs. Advice cannot approve work, change explicit assignments or retry a denied action. Usage lists their purposes separately, including calls that launched no worker.',
@@ -1358,7 +1364,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'How to safely diagnose, remove and prevent stale Git index locks and orphaned worktrees left behind by an unexpected shutdown.',
     readingTime: '4 min read',
-    updated: '2026-11-30',
+    updated: '2026-12-18',
     sections: [
       {
         id: 'what-are-git-locks',
@@ -1430,6 +1436,12 @@ export const knowledgeGuides: KnowledgeGuide[] = [
         paragraphs: [
           'Avoid overlapping Git operations in the same checkout. Close tools holding the affected files after saving work, then retry. Keep independent tasks in separate worktrees and investigate recurring errors before changing system settings.',
         ],
+        links: [
+          {
+            label: 'Run coding agents in parallel without checkout collisions',
+            href: '/parallel-coding-agents/',
+          },
+        ],
       },
       {
         id: 'after-unlock',
@@ -1446,6 +1458,10 @@ export const knowledgeGuides: KnowledgeGuide[] = [
           {
             label: 'Review worktree cleanup safeguards',
             href: '/knowledge/git-worktrees/',
+          },
+          {
+            label: 'Review AI-generated code before merging',
+            href: '/blog/review-ai-generated-code-checklist/',
           },
           {
             label: 'Prepare a support report if the error persists',
@@ -1610,7 +1626,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
     description:
       'Describe outcomes, match project guidance, choose effort, and review changes with their saved evidence.',
     readingTime: '2 min read',
-    updated: '2026-11-25',
+    updated: '2026-12-23',
     sections: [
       {
         id: 'first-task',
@@ -1709,7 +1725,7 @@ export const knowledgeGuides: KnowledgeGuide[] = [
         paragraphs: [
           'Open the result and review changes file by file in the unified or side-by-side diff. Compare the patch with your requested outcome, including accidental changes outside the scope.',
           'Read the saved command output and checks. Confirm they ran in the intended checkout and exercised the changed behavior. A successful build does not establish that a browser flow or native application worked.',
-          'Review separates Changes, Checks, and Merge. Track files with optional review markers, then use Approve work to accept the outcome for the displayed snapshot. Preparing and applying the merge remains a separate step; inspect the combined result and required checks first.',
+          'Review shows readiness and merging, checks and the changed files on one page. Track files with optional review markers, then use Approve work to accept the outcome for the displayed snapshot. Preparing and applying the merge remains a separate step; inspect the combined result and required checks first.',
           'Chat uses the same guarded merge path for its latest batch. Pause dispatch and run or cancel queued messages before preparing the merge. After integration, continue in a new chat to work from the updated target branch.',
           'Changes since my last review compares the current files with a review position you explicitly saved. Marking them seen does not accept changes or replace checks. You can optionally rate usefulness and report review minutes; Usage summarizes these locally and offers an aggregate report to copy.',
         ],

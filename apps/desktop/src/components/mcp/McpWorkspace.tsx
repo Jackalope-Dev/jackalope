@@ -14,7 +14,7 @@ import {
   ThinkingOrb,
 } from '@jackalope/ui';
 import { Activity, CheckCircle, Globe, MoreHorizontal, Search, Server, X } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { builtinAgents, MCP_CONFIG_AGENTS, MCP_SIGN_IN_AGENTS } from '../../lib/agent-catalog';
 import type { McpServerConfig } from '../../lib/mcp-client';
@@ -52,9 +52,12 @@ const CATEGORIES = [
 export function McpWorkspace({
   view,
   onViewChange,
+  subnav,
 }: {
   view?: 'configured' | 'marketplace';
   onViewChange?: (view: 'configured' | 'marketplace') => void;
+  /** The owning section's page links, shown in place of this page's own view switch. */
+  subnav?: ReactNode;
 } = {}) {
   const activeProjectId = useProjectStore((s) => s.activeProjectId);
   const project = useActiveProject();
@@ -319,7 +322,8 @@ export function McpWorkspace({
             </InlineNotice>
           )}
 
-          {!view && (
+          {subnav}
+          {!view && !subnav && (
             <SegmentedNav
               className="mcp-tabs"
               label="MCP views"

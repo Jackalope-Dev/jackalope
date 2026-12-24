@@ -30,9 +30,18 @@ const ago=h=>new Date(Date.now()-h*3600000).toISOString();
 const bot=(id,name,role,style,color,agent)=>({id,name,role,instructions:role,agent,model:null,projectId:'atlas',connectionIds:null,routineIds:[],wakes:[],collaborate:true,pinned:false,createdAt:ago(90),updatedAt:ago(90),appearance:{style,color}});
 useBotStore.setState({bots:[bot('scout','Scout','Keeps dependencies healthy','cat','teal','codex'),bot('reviewer','Reviewer','Reads every change before you do','ghost','violet','codex'),bot('scribe','Scribe','Writes release notes from merged work','gem','amber','codex')],selectedId:'scout',seen:{},seenFloor:ago(1000)});
 const more=(id,prompt,extra={})=>({...base,id,taskId:id,prompt,...extra});
-useExecutionStore.setState(state=>({runs:[...state.runs,more('pr-failing','Speed up the dashboard query'),more('pr-checking','Tidy the settings page'),more('pr-ready','Fix the cart total'),more('running','Migrate the price table',{status:'running',endedAt:null}),more('question','Rename the billing module',{status:'running',endedAt:null,prompts:[{id:'q1',question:'Keep the old import path as an alias?',status:'pending'}]})]}));
+useExecutionStore.setState(state=>({runs:[...state.runs,more('pr-failing','Speed up the dashboard query'),more('pr-checking','Tidy the settings page'),more('pr-ready','Fix the cart total'),more('running','Migrate the price table',{status:'running',endedAt:null}),more('question','Rename the billing module',{status:'running',endedAt:null,prompts:[{id:'q1',runId:'question',question:'Keep the old import path as an alias?',inputType:'text',options:[],status:'pending'}]})]}));
 const pr=(taskId,phase,number,extra={})=>({taskId,runId:taskId,url:'https://github.com/example/atlas/pull/'+number,number,phase,failing:[],pending:0,checks:4,checkedAt:new Date(Date.now()+3600000).toISOString(),...extra});
 usePullRequestStore.setState({tracked:{'pr-failing':pr('pr-failing','failing',11,{failing:['build']}),'pr-checking':pr('pr-checking','checking',12,{pending:2}),'pr-ready':pr('pr-ready','ready',13)}});
+// Thirty-two conversations with real-length titles: most finished, a few to review or
+// running, and one waiting on a choice, so the sidebar and Inbox show how they hold up.
+const topics=['Investigate why the nightly export times out for large tenants','Add keyboard shortcuts to the invoice table','Rewrite the onboarding checklist copy','Fix the flaky checkout test','Upgrade the charting library and adjust the dashboard tooltips','Trim the bundle','Plan the move from REST to typed endpoints for the billing service','Polish dark mode on the settings pages'];
+const convo=i=>{const id='c'+i;const state=i<3?'review':i<5?'working':i<6?'question':'closed';const orbit=i%4===3;
+ const run=state==='closed'?null:more('run-'+id,topics[i%topics.length],{liveSessionId:id,projectId:orbit?'orbit':'atlas',projectName:orbit?'Orbit':'Atlas',status:state==='review'?'review':'running',endedAt:state==='review'?ago(i+1):null,prompts:state==='question'?[{id:'q-'+id,runId:'run-'+id,question:'Which rollout should the export fix use?',inputType:'choice',options:['Ship behind a flag','Ship to everyone','Hold for the next release'],recommended:'Ship behind a flag',rationale:'The fix changes how large exports are split.',allowOther:true,createdAt:ago(1),status:'pending'}]:[]});
+ return {run,session:{id,title:topics[i%topics.length]+(i>=topics.length?' ('+(Math.floor(i/topics.length)+1)+')':''),request:{projectId:orbit?'orbit':'atlas',projectName:orbit?'Orbit':'Atlas'},createdAt:ago(i*5+2),updatedAt:ago(i*5+1),paused:false,closed:state==='closed',pinned:false,messages:[],batches:run?[{runId:run.id}]:[],draft:{text:'',revision:0},error:null}};};
+const convos=Array.from({length:32},(_,i)=>convo(i));
+useLiveSessionStore.setState(state=>({sessions:[...state.sessions,...convos.map(entry=>entry.session)]}));
+useExecutionStore.setState(state=>({runs:[...state.runs,...convos.flatMap(entry=>entry.run?[entry.run]:[])]}));
 `;
 const fixture = source
   .slice(source.indexOf('const fixture = `') + 17, source.indexOf('`;\nasync function applyTheme'))
@@ -133,6 +142,28 @@ try {
     page.locator('.work-sidebar-item', { hasText: 'Rename the billing' }).click(),
   );
   await step('inbox', () => sidebar.getByRole('button', { name: 'Inbox', exact: true }).click());
+  // A question is answered in place; other cards open their details.
+  await step('inbox-answer', () =>
+    main
+      .locator('.inbox-decision', { hasText: 'Which rollout' })
+      .getByRole('button', { name: 'Answer' })
+      .click(),
+  );
+  await step('inbox-details', () =>
+    main.locator('.inbox-decision').nth(2).getByRole('button', { name: 'Details' }).click(),
+  );
+  // The sidebar at scale: a project's quiet work in place, then the project collapsed.
+  await step('sidebar-more', () => page.locator('.work-sidebar-more').first().click());
+  // The pointer leaves the row: its counts by status give way to the row's actions on hover.
+  await step('sidebar-collapsed', async () => {
+    await page.getByRole('button', { name: 'Collapse Atlas', exact: true }).click();
+    await page.mouse.move(Math.round(width * 0.7), 400);
+  });
+  await page.getByRole('button', { name: 'Expand Atlas', exact: true }).click();
+  // Jumps to the next work waiting on the person.
+  await step('next-needs-you', () => page.keyboard.press('Control+Shift+U'));
+  await step('help-menu', () => button('Help and community').click());
+  await dismiss();
   await step('command-search', () => page.keyboard.press('Control+k'));
   await dismiss();
   await step('keyboard-shortcuts', () => page.keyboard.press('?'));
@@ -191,6 +222,32 @@ try {
   await step('agents-add', () => button('Add agent').click());
   await dismiss();
   await tabs('agents');
+  // Pages that share a tab are linked by a row under the heading.
+  const sectionPage = (label, name) =>
+    main.getByRole('navigation', { name: label }).getByRole('button', { name, exact: true });
+  await step('agents-tools-apps', async () => {
+    await main.getByRole('button', { name: 'Tools', exact: true }).first().click();
+    await sectionPage('Tools pages', 'Apps').click();
+  });
+  await step('agents-usage-routing', async () => {
+    await main.getByRole('button', { name: 'Usage', exact: true }).first().click();
+    await sectionPage('Usage pages', 'Routing').click();
+  });
+  // Plugins: the preview shows sample plugins, so every view has content.
+  await step('plugins-installed', () =>
+    main.getByRole('button', { name: 'Plugins' }).first().click(),
+  );
+  const pluginView = (name) =>
+    page.locator('.plugins-tabs').getByRole('button', { name, exact: false }).first();
+  await step('plugins-browse', () => pluginView('Browse').click());
+  await step('plugins-consent', () =>
+    page
+      .locator('.plugin-card', { hasText: 'format-on-save' })
+      .getByRole('button', { name: 'Review update' })
+      .click(),
+  );
+  await dismiss();
+  await step('plugins-marketplaces', () => pluginView('Marketplaces').click());
 
   // Settings: every section in its list.
   await step('settings', () => button('Settings').click());

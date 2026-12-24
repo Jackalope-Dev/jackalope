@@ -50,7 +50,9 @@ try {
     mkdirSync(path.dirname(target), { recursive: true });
     copyFileSync(source, target);
   }
-  run('gitleaks', ['dir', snapshot, '--redact', '--no-banner']);
+  // Scanned from inside the snapshot so finding paths are repository-relative and the
+  // copied .gitleaksignore applies.
+  run('gitleaks', ['dir', '.', '--redact', '--no-banner'], { cwd: snapshot });
 } finally {
   rmSync(snapshot, { recursive: true, force: true });
 }

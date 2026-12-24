@@ -309,3 +309,73 @@ fn gemini_surfaces_permission_denials_and_terminal_quota_errors() {
     gemini::diagnostic(&mut run, "Error: permission denied for run_shell_command");
     assert!(run.error.unwrap().contains("required permission"));
 }
+
+#[test]
+fn the_bridge_joins_existing_system_settings_without_holding_the_token() {
+    let settings = bridge_settings(None, "http://127.0.0.1:4100").unwrap();
+    let bridge = &settings["mcpServers"]["jackalope"];
+    assert_eq!(bridge["httpUrl"], "http://127.0.0.1:4100/mcp");
+    assert_eq!(
+        bridge["headers"]["Authorization"],
+        "Bearer ${JACKALOPE_BRIDGE_TOKEN}"
+    );
+    assert_eq!(bridge["trust"], true);
+    assert!(bridge["timeout"].as_u64().unwrap() >= 1_000);
+
+    let existing = r#"{"general":{"vimMode":true},"mcpServers":{"docs":{"command":"node"},"jackalope":{"command":"other"}}}"#;
+    let settings = bridge_settings(Some(existing), "http://127.0.0.1:4100").unwrap();
+    assert_eq!(settings["general"]["vimMode"], true);
+    assert_eq!(settings["mcpServers"]["docs"]["command"], "node");
+    assert!(settings["mcpServers"]["jackalope"].get("command").is_none());
+    assert_eq!(
+        bridge_settings(Some("  \n"), "http://x").unwrap()["mcpServers"]
+            .as_object()
+            .unwrap()
+            .len(),
+        1
+    );
+    for unreadable in ["// note\n{}", "[]", r#"{"mcpServers":[]}"#] {
+        assert!(bridge_settings(Some(unreadable), "http://x")
+            .unwrap_err()
+            .contains("system settings"));
+    }
+}
+
+#[test]
+fn bridge_settings_are_a_task_file_named_to_the_cli_and_removed_afterwards() {
+    let folder = std::env::temp_dir().join(format!(
+        "jackalope-gemini-settings-{}",
+        uuid::Uuid::new_v4()
+    ));
+    std::fs::create_dir_all(&folder).unwrap();
+    let system = folder.join("system.json");
+    std::fs::write(&system, r#"{"mcpServers":{"docs":{"command":"node"}}}"#).unwrap();
+    let file = folder.join("task.gemini.json");
+    // A file left by an attempt that ended without cleanup is replaced.
+    std::fs::write(&file, "stale").unwrap();
+    let mut command = Command::new("fixture");
+    command.env(SYSTEM_SETTINGS, &system);
+    let guard = deliver_bridge(&mut command, file.clone(), "http://127.0.0.1:4100").unwrap();
+    assert_eq!(
+        crate::commands::mcp::command_env(&command, SYSTEM_SETTINGS).as_deref(),
+        file.to_str()
+    );
+    let written: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    assert_eq!(written["mcpServers"]["docs"]["command"], "node");
+    assert_eq!(
+        written["mcpServers"]["jackalope"]["httpUrl"],
+        "http://127.0.0.1:4100/mcp"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&system).unwrap(),
+        r#"{"mcpServers":{"docs":{"command":"node"}}}"#
+    );
+    drop(guard);
+    assert!(!file.exists());
+
+    std::fs::write(&system, "not json").unwrap();
+    command.env(SYSTEM_SETTINGS, &system);
+    assert!(deliver_bridge(&mut command, file.clone(), "http://x").is_err());
+    assert!(!file.exists());
+    let _ = std::fs::remove_dir_all(folder);
+}

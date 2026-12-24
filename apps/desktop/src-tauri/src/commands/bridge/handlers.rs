@@ -3,10 +3,10 @@
 use super::{json, tools, Call, Reply, ToolError};
 use crate::commands::{
     bot_hub::BotHub,
+    click_approval,
     harness::{
-        self, AskUserInput, BrowserConfigureRequest, BrowserInspectRequest, BrowserInteractRequest,
-        BrowserNavigateRequest, BrowserScreenshotRequest, BrowserSnapshotRequest,
-        BrowserTabsRequest, ComputerVerifyInput, HumanActionInput, RecordValidationInput,
+        self, AskUserInput, BrowserConfigureRequest, BrowserInspectRequest, BrowserTabsRequest,
+        ComputerVerifyInput, HumanActionInput, RecordValidationInput,
     },
     integration,
     mcp_broker::{self, ExecuteInput, SearchInput},
@@ -173,9 +173,48 @@ pub(super) async fn desktop_control(
         super::Transport::Mcp => crate::commands::desktop_control::MCP_WAIT,
         super::Transport::Http => std::time::Duration::ZERO,
     };
-    crate::commands::desktop_control::execute(call.runtime().clone(), call.caller.run, input, wait)
-        .await
-        .map_err(ToolError::refused)
+    let (runtime, run) = (call.runtime(), call.run());
+    let execute = |input| {
+        crate::commands::desktop_control::execute(runtime.clone(), run.clone(), input, wait)
+    };
+    // A batch reports the click that stopped it; a single action is tried again once allowed.
+    let again = (input.action != "batch").then(|| input.clone());
+    click_approval::begin(&run.id);
+    let result = execute(input).await;
+    after_click_approval(
+        runtime,
+        run,
+        call.transport.question_wait(),
+        result,
+        again,
+        execute,
+    )
+    .await
+    .map_err(ToolError::refused)
+}
+
+/// Asks the person about a click the tool call refused because its control pays, sends or
+/// deletes. Once they allow it, `again` (a single action) runs; a batch reports the answer
+/// for the step that stopped it.
+async fn after_click_approval<I, F>(
+    runtime: &crate::commands::tasks::TaskRuntime,
+    run: &TaskRun,
+    wait: std::time::Duration,
+    result: Result<Value, String>,
+    again: Option<I>,
+    repeat: impl FnOnce(I) -> F,
+) -> Result<Value, String>
+where
+    F: std::future::Future<Output = Result<Value, String>>,
+{
+    match click_approval::settle(runtime, run, wait).await {
+        click_approval::Outcome::None => result,
+        click_approval::Outcome::Allowed(note) => match again {
+            Some(input) => repeat(input).await,
+            None => click_approval::report(result, note),
+        },
+        click_approval::Outcome::Refused(message) => click_approval::report(result, message),
+    }
 }
 
 pub(super) async fn device_app(
@@ -298,59 +337,73 @@ pub(super) async fn route_browser(call: &Call) -> Result<(), ToolError> {
 
 pub(super) async fn browser_navigate(
     call: Call,
-    input: BrowserNavigateRequest,
+    input: crate::commands::browser::NavigateInput,
 ) -> Result<Value, ToolError> {
-    let result = crate::commands::browser::browser_navigate(&call.run().id, &input.url)
+    let url = input.url.clone();
+    let result = crate::commands::browser::navigate_to(&call.run().id, input)
         .await
         .map_err(ToolError::refused)?;
     record(
         call.runtime(),
         &call.run().id,
         None,
-        ToolEvent::Visited(input.url),
+        ToolEvent::Visited(url),
     );
     Ok(result)
 }
 
 pub(super) async fn browser_screenshot(
     call: Call,
-    input: BrowserScreenshotRequest,
+    input: crate::commands::browser::ScreenshotInput,
 ) -> Result<Value, ToolError> {
     let workspace = std::path::PathBuf::from(&call.run().workspace);
-    let artifact = crate::commands::browser::browser_screenshot(
-        &call.run().id,
-        &workspace,
-        input.name,
-        input.url,
-    )
-    .await
-    .map_err(ToolError::refused)?;
+    let (artifact, marks) =
+        crate::commands::browser::capture_page(&call.run().id, &workspace, input)
+            .await
+            .map_err(ToolError::refused)?;
     record(
         call.runtime(),
         &call.run().id,
         None,
         ToolEvent::Screenshot(artifact.clone()),
     );
-    json(artifact)
+    let mut result = json(artifact)?;
+    if let Some(marks) = marks {
+        result["marks"] = Value::String(marks);
+    }
+    Ok(result)
 }
 
 pub(super) async fn browser_snapshot(
     call: Call,
-    input: BrowserSnapshotRequest,
+    input: crate::commands::browser::SnapshotInput,
 ) -> Result<Value, ToolError> {
-    crate::commands::browser::browser_snapshot(&call.run().id, input)
+    crate::commands::browser::snapshot(&call.run().id, input)
         .await
         .map_err(ToolError::refused)
 }
 
 pub(super) async fn browser_interact(
     call: Call,
-    input: BrowserInteractRequest,
+    input: crate::commands::browser::InteractInput,
 ) -> Result<Value, ToolError> {
-    let summary = format!("{} on {}", input.action, input.selector);
-    let result = crate::commands::browser::browser_interact(&call.run().id, input)
-        .await
-        .map_err(ToolError::refused)?;
+    let summary = input.summary();
+    let workspace = std::path::PathBuf::from(&call.run().workspace);
+    let (runtime, run) = (call.runtime(), call.run());
+    let interact = |input| crate::commands::browser::interact(&run.id, &workspace, input);
+    let again = input.action.is_some().then(|| input.clone());
+    click_approval::begin(&run.id);
+    let result = interact(input).await;
+    let result = after_click_approval(
+        runtime,
+        run,
+        call.transport.question_wait(),
+        result,
+        again,
+        interact,
+    )
+    .await
+    .map_err(ToolError::refused)?;
     record(
         call.runtime(),
         &call.run().id,
@@ -376,9 +429,12 @@ pub(super) async fn browser_inspect(
     call: Call,
     input: BrowserInspectRequest,
 ) -> Result<Value, ToolError> {
-    let value = crate::commands::browser::browser_inspect(&call.run().id, input)
-        .await
-        .map_err(ToolError::refused)?;
+    let value = if input.kind == "network" {
+        crate::commands::browser::network(&call.run().id, input.selector).await
+    } else {
+        crate::commands::browser::browser_inspect(&call.run().id, input).await
+    }
+    .map_err(ToolError::refused)?;
     record(
         call.runtime(),
         &call.run().id,

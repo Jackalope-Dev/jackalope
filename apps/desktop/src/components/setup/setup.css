@@ -1,0 +1,121 @@
+/* Setup checklists (agents, devices): one card, one row per thing, one state and one action. */
+.setup-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  overflow: hidden;
+  /* Rows stack their action by the list's own width, which is a pane beside the sidebar. */
+  container-type: inline-size;
+}
+.setup-row + .setup-row {
+  border-top: 1px solid var(--color-border-subtle);
+}
+.setup-row-main {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 10px 16px;
+}
+.setup-row-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+  color: var(--color-text-secondary);
+}
+.setup-row[data-tone="missing"] .setup-row-icon,
+.setup-row[data-tone="off"] .setup-row-icon {
+  opacity: 0.6;
+}
+.setup-row-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.setup-row-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.setup-row-title strong {
+  overflow: hidden;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.setup-row-meta {
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+.setup-row-detail {
+  overflow: hidden;
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.setup-row-action {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  /* Every row's action starts on the same line whatever its label. */
+  min-width: 200px;
+}
+.setup-row-body {
+  display: grid;
+  gap: 8px;
+  padding: 0 16px 14px 64px;
+}
+.setup-command {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 4px 4px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-sunken);
+}
+.setup-command-label {
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+.setup-command code {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.setup-command > button {
+  flex-shrink: 0;
+}
+@container (max-width: 560px) {
+  .setup-row-main {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .setup-row-action {
+    grid-column: 2 / -1;
+    justify-content: flex-start;
+    min-width: 0;
+  }
+  .setup-row-body {
+    padding-left: 16px;
+  }
+}

@@ -154,6 +154,7 @@ pub fn visible(
     height: u16,
 ) -> (Vec<Line<'static>>, usize, usize, Vec<ViewHit>) {
     let height = height as usize;
+    app.message_rows.borrow_mut().clear();
     let here: Vec<&Placed> = app
         .feed
         .iter()
@@ -227,7 +228,12 @@ pub fn visible(
     let mut parts = Vec::new();
     let mut card_at = 0;
     let mut start = 0;
+    // The part each message's own lines are, so its first row can be found.
+    let mut message_parts = Vec::with_capacity(last);
     for (index, end) in cache.ends.iter().enumerate() {
+        if index > 0 {
+            message_parts.push(parts.len());
+        }
         parts.push(cache.measured.part(start..*end));
         let here = index == last;
         if let Some(card) = card.as_ref().filter(|_| here && wraps_last) {
@@ -243,6 +249,21 @@ pub fn visible(
     }
     parts.push(cache.measured.part(start..cache.measured.lines.len()));
     parts.push(feeds[last + 1].all());
+    let mut row = 0;
+    let part_rows: Vec<usize> = parts
+        .iter()
+        .map(|part| {
+            let starts = row;
+            row += part.heights.iter().sum::<usize>();
+            starts
+        })
+        .collect();
+    app.message_rows.replace(
+        message_parts
+            .into_iter()
+            .map(|part| part_rows[part])
+            .collect(),
+    );
     let (lines, offset, bottom, top) = place(&parts);
     let hits = card
         .as_ref()

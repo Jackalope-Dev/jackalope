@@ -7,6 +7,7 @@ pub use topics::*;
 mod learning;
 pub use learning::*;
 mod rewind;
+mod title;
 
 use super::integration::IntegrationError;
 use super::{
@@ -1385,11 +1386,27 @@ impl LiveSessions {
                 .iter()
                 .filter(|message| batch.message_ids.contains(&message.id))
                 .collect();
-            if in_place::turn_in_place(&latest, &asked, previous) {
+            let answered_in_place = in_place::turn_in_place(&latest, &asked, previous);
+            if answered_in_place {
                 // A question is answered in the project folder: no worktree, setup or checks.
                 request.non_code = true;
                 request.prompt = format!("{}{}", in_place::NOTE, request.prompt);
-            } else if let Some(answered) = in_place::moved_from(&latest, &batch, &runs) {
+            } else if in_place::setup_can_wait(&latest, &asked) {
+                // The turn gets its worktree, where an edit is safe, without waiting for setup.
+                super::tasks::preparation::defer_setup(&batch.run_id);
+                if let Some(command) = request
+                    .prepare_command
+                    .as_deref()
+                    .filter(|command| previous.is_none() && !command.trim().is_empty())
+                {
+                    request.prompt =
+                        format!("{}{}", in_place::setup_waits_note(command), request.prompt);
+                }
+            }
+            let moved = (!answered_in_place)
+                .then(|| in_place::moved_from(&latest, &batch, &runs))
+                .flatten();
+            if let Some(answered) = moved {
                 // The conversation's first work turn: same agent and account, a prepared
                 // worktree, and the earlier exchange as text.
                 request.agent = answered.agent.clone();
@@ -1531,7 +1548,7 @@ fn next_batch(messages: &[SessionMessage]) -> Vec<&SessionMessage> {
 }
 
 fn batch_prompt_with(session: &LiveSession, messages: &[&SessionMessage], memory: &str) -> String {
-    let mut prompt = format!("Live session: {}\nHandle the following user messages in order as one coherent batch. Group related changes; later corrections override earlier requests. Answer questions without assuming they authorize unrelated edits. Implement requested changes fully, preserving prior session work. Do not commit, push, reset, change branches, or create another worktree. Leave cumulative changes for review. Use the existing harness for tools, checks and user questions. Report a concise result, changed behavior and actual checks; do not call a change tested merely because it was implemented.\n", session.title);
+    let mut prompt = format!("Live session: {}\nHandle these messages in order as one batch; later ones override earlier ones. A question does not authorize unrelated edits. Keep earlier work from this conversation. Do not commit, reset, change branches or create another worktree.\n", session.title);
     if let Some(persona) = &session.persona {
         prompt.push_str(&format!(
             "You are {}, a saved Jackalope bot. Follow the user's standing instructions for this bot in every batch unless a message overrides them:

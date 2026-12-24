@@ -1,6 +1,6 @@
 import { describeError } from '@jackalope/contracts/errors';
-import { Button, InlineNotice, LoadingState } from '@jackalope/ui';
-import { ArrowRight, FolderPlus } from 'lucide-react';
+import { Button, InlineNotice, SearchField } from '@jackalope/ui';
+import { ArrowRight, FolderOpen, LoaderCircle } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { invokeNative } from '../../lib/native/transport';
@@ -10,23 +10,18 @@ import { useProjectDiscoveryStore } from '../../stores/projectDiscoveryStore';
 import type { Project } from '../../stores/projectStore';
 import { RepositoryChoices } from '../projects/RepositoryChoices';
 
-/** Whether project setup should show the repositories it found instead of the folder picker. */
+/** The list is worth searching once it no longer fits a glance. */
+const SEARCH_FROM = 6;
+
+/** Whether project setup shows the repository list instead of the manual project form. */
 export function useRepositoryStep(enabled: boolean) {
-  const { status, found, dismissed } = useProjectDiscoveryStore(
-    useShallow((state) => ({
-      status: state.status,
-      found: state.candidates.length > 0,
-      dismissed: state.dismissed,
-    })),
-  );
-  if (!enabled || dismissed) return null;
-  if (status === 'idle' || status === 'scanning') return 'scanning';
-  // A failed scan says why, beside the way to choose a folder.
-  return found || status === 'failed' ? 'found' : null;
+  const dismissed = useProjectDiscoveryStore((state) => state.dismissed);
+  return enabled && !dismissed;
 }
 
 /**
- * Project setup's list of repositories found on this computer. The chosen ones are added
+ * Project setup's first screen: repositories found on this computer, filled in as the scan
+ * finishes, beside a folder picker that works from the first frame. The chosen ones are added
  * as projects with their commands detected; the first continues through setup.
  */
 export function OnboardingRepositoryStep({
@@ -41,18 +36,39 @@ export function OnboardingRepositoryStep({
   /** Continues setup with the first chosen repository, staged but not yet saved. */
   onOpened: (project: Project) => Promise<void>;
 }) {
-  const discovery = useProjectDiscoveryStore();
+  const discovery = useProjectDiscoveryStore(
+    useShallow((state) => ({
+      status: state.status,
+      candidates: state.candidates,
+      selected: state.selected,
+      error: state.error,
+      scan: state.scan,
+      toggle: state.toggle,
+      include: state.include,
+      dismiss: state.dismiss,
+    })),
+  );
   const [failures, setFailures] = useState<string[]>([]);
   const [pickError, setPickError] = useState('');
+  const [picking, setPicking] = useState(false);
+  const [query, setQuery] = useState('');
   // biome-ignore lint/correctness/useExhaustiveDependencies: scan once when setup reaches this step
   useEffect(() => {
     if (discovery.status === 'idle') void discovery.scan();
   }, []);
+  const scanning = discovery.status === 'idle' || discovery.status === 'scanning';
   const chosen = discovery.candidates
     .map((candidate) => candidate.path)
     .filter((path) => discovery.selected.includes(path));
-  const addFolder = async () => {
+  const needle = query.trim().toLowerCase();
+  const shown = needle
+    ? discovery.candidates.filter((candidate) =>
+        `${candidate.name}\n${candidate.path}`.toLowerCase().includes(needle),
+      )
+    : discovery.candidates;
+  const chooseFolder = async () => {
     setPickError('');
+    setPicking(true);
     try {
       const picked = await invokeNative<string | null>('task_pick_project');
       if (!picked) return;
@@ -65,8 +81,11 @@ export function OnboardingRepositoryStep({
         sources: [],
         recommended: false,
       });
+      setQuery('');
     } catch (cause) {
       setPickError(describeError(cause));
+    } finally {
+      setPicking(false);
     }
   };
   const add = () =>
@@ -91,40 +110,57 @@ export function OnboardingRepositoryStep({
       await onOpened(staged);
     });
 
-  if (discovery.status === 'idle' || discovery.status === 'scanning')
-    return (
-      <>
-        <LoadingState label="Looking for repositories on this computer…" />
-        <div className="onboarding-actions">
-          <Button variant="ghost" onClick={discovery.dismiss}>
-            Choose a folder or create one
-          </Button>
-        </div>
-      </>
-    );
   return (
     <>
-      <p className="onboarding-description">
-        From your Claude Code and Codex history, your code folders and recent editor windows. Choose
-        the ones to add as projects; you can add more any time.
-      </p>
-      <RepositoryChoices
-        label="Repositories to add as projects"
-        candidates={discovery.candidates}
-        selected={discovery.selected}
-        disabled={busy}
-        onToggle={discovery.toggle}
-      />
+      {discovery.candidates.length >= SEARCH_FROM && (
+        <SearchField
+          aria-label="Search repositories"
+          placeholder="Search repositories"
+          value={query}
+          onValueChange={setQuery}
+          containerClassName="onboarding-repository-search"
+        />
+      )}
+      {shown.length > 0 && (
+        <RepositoryChoices
+          label="Repositories to add as projects"
+          candidates={shown}
+          selected={discovery.selected}
+          disabled={busy}
+          onToggle={discovery.toggle}
+        />
+      )}
+      {scanning ? (
+        <p className="onboarding-repository-status" role="status">
+          <LoaderCircle className="workspace-loading-spinner" size={16} aria-hidden="true" />
+          Looking for repositories on this computer…
+        </p>
+      ) : discovery.candidates.length === 0 ? (
+        <p className="onboarding-repository-status" role="status">
+          No repositories found on this computer yet. Choose a folder to add one.
+        </p>
+      ) : shown.length === 0 ? (
+        <p className="onboarding-repository-status" role="status">
+          No repository matches “{query.trim()}”.
+        </p>
+      ) : null}
       <Button
-        variant="ghost"
-        size="sm"
-        className="onboarding-add-folder"
+        variant="outline"
+        className="onboarding-choose-folder"
         disabled={busy}
-        onClick={() => void addFolder()}
+        loading={picking}
+        loadingLabel="Opening…"
+        onClick={() => void chooseFolder()}
       >
-        <FolderPlus size={16} />
-        Add another folder…
+        <FolderOpen size={16} />
+        Choose a folder…
       </Button>
+      {!scanning && discovery.candidates.length > 0 && (
+        <p className="onboarding-note">
+          Found in your Claude Code and Codex history, code folders and recent editor windows. You
+          can add more any time.
+        </p>
+      )}
       {discovery.error && <InlineNotice tone="error">{discovery.error}</InlineNotice>}
       {pickError && <InlineNotice tone="error">{pickError}</InlineNotice>}
       {!!failures.length && (
@@ -140,9 +176,14 @@ export function OnboardingRepositoryStep({
           disabled={busy}
           onClick={discovery.dismiss}
         >
-          Choose a folder or create one
+          Create a project or paste a path
         </Button>
-        <Button disabled={busy || !chosen.length} onClick={() => void add()}>
+        <Button
+          disabled={busy || !chosen.length}
+          loading={busy}
+          loadingLabel="Adding…"
+          onClick={() => void add()}
+        >
           {chosen.length > 1 ? `Add ${chosen.length} projects` : 'Add project'}
           <ArrowRight size={16} />
         </Button>

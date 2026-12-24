@@ -1,8 +1,8 @@
 import {
   FolderSearch,
   History,
+  Inbox,
   Keyboard,
-  LayoutDashboard,
   LifeBuoy,
   type LucideIcon,
   Megaphone,
@@ -31,7 +31,10 @@ export interface CommandContext {
   focusComposer: () => void;
   setSearchOpen: (open: boolean | ((open: boolean) => boolean)) => void;
   openSettings: () => void;
-  openOverview: () => void;
+  /** Inbox: what waits on the person, what is running and how each project stands. */
+  openInbox: () => void;
+  /** Opens the next work waiting on the person, or Inbox when nothing is. */
+  openNextNeedsYou: () => void;
   /** Settings, or back to the previous view when Settings is already open. */
   toggleSettings: () => void;
   toggleSidebar: () => void;
@@ -40,7 +43,7 @@ export interface CommandContext {
 }
 
 export interface Command {
-  id: KeybindingId | 'help' | 'feedback' | 'discord' | 'importHistory' | 'findProjects';
+  id: KeybindingId | 'inbox' | 'help' | 'feedback' | 'discord' | 'importHistory' | 'findProjects';
   /** The label in command search. */
   label: (ctx: CommandContext) => string;
   icon: LucideIcon;
@@ -76,14 +79,21 @@ export const COMMANDS: readonly Command[] = [
     run: (ctx) => ctx.focusComposer(),
   },
   {
-    // Command search lists Overview as a page, so the command only carries the shortcut.
-    id: 'overview',
-    label: () => 'Open overview',
-    icon: LayoutDashboard,
-    keywords: '',
-    shortcut: 'overview',
-    hidden: true,
-    run: (ctx) => ctx.openOverview(),
+    // Inbox is not a page in the view list, so search finds it here, by what it shows.
+    id: 'inbox',
+    label: () => 'Open Inbox',
+    icon: Inbox,
+    keywords:
+      'inbox home overview dashboard needs you alerts running live status projects pull requests checks previews usage',
+    run: (ctx) => ctx.openInbox(),
+  },
+  {
+    id: 'nextNeedsYou',
+    label: () => 'Go to the next work that needs you',
+    icon: Inbox,
+    keywords: 'next needs you waiting question review attention jump unread',
+    shortcut: 'nextNeedsYou',
+    run: (ctx) => ctx.openNextNeedsYou(),
   },
   {
     id: 'terminal',

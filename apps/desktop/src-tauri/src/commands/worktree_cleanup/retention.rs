@@ -334,6 +334,7 @@ pub(super) fn run_pass(
                 continue;
             }
         };
+        release(runtime, project_path, &current.path);
         match remove_with(
             project_path,
             &current.path,

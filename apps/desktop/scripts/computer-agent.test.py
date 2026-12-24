@@ -9,6 +9,7 @@ import importlib.util
 import io
 import json
 import os
+import platform
 import subprocess
 import sys
 import tarfile
@@ -1079,6 +1080,126 @@ class Runner(unittest.TestCase):
         self.assertEqual(os.listdir(browser.directory), [])
         self.assertEqual(events[0]["screenshot"]["relativePath"], relative)
         self.assertNotIn("filePath", events[0]["screenshot"])
+
+    def test_the_browser_program_is_found_in_either_package_layout(self):
+        home = os.path.join(self.temp.name, "node_modules", "agent-browser")
+        arch = {"x86_64": "x64", "amd64": "x64", "aarch64": "arm64", "arm64": "arm64"}.get(
+            platform.machine().lower())
+        if self.agent.MACOS or not arch:
+            self.skipTest("No browser program is looked for on this system.")
+        layouts = [
+            os.path.join(home, "bin", f"agent-browser-linux-{arch}"),
+            os.path.join(os.path.dirname(home), "@agent-browser", f"cli-linux-{arch}-gnu", "bin",
+                         "agent-browser"),
+            os.path.join(home, "node_modules", "@agent-browser", f"cli-linux-{arch}-gnu", "bin",
+                         "agent-browser"),
+        ]
+        previous, self.agent.AGENT_BROWSER_HOME = self.agent.AGENT_BROWSER_HOME, home
+        try:
+            self.assertIsNone(self.agent.agent_browser())
+            # Each later layout is preferred over the ones before it.
+            for path in layouts:
+                os.makedirs(os.path.dirname(path))
+                with open(path, "w") as handle:
+                    handle.write("#!/bin/sh\n")
+                os.chmod(path, 0o755)
+                self.assertEqual(self.agent.agent_browser(), path)
+            self.assertIn("browser", self.agent.capabilities())
+        finally:
+            self.agent.AGENT_BROWSER_HOME = previous
+
+    def browser_with(self, answers, sent):
+        """A browser whose engine answers from `answers` by action and records
+        what it was sent."""
+        events = []
+
+        class Stub:
+            workspace = self.temp.name
+
+            def notify(self, event):
+                events.append(event)
+
+        browser = self.agent.Browser(Stub())
+        browser.process = object()
+
+        def send(request):
+            sent.append(request)
+            answer = answers[request["action"]]
+            return answer(request) if callable(answer) else answer
+
+        browser.send = send
+        browser.guarded = lambda target, work: work()
+        browser.page = lambda: sent.append({"action": "page"})
+        return browser, events
+
+    def test_one_action_keeps_working_and_reports_what_changed(self):
+        trees = iter(["- button \"Save\"", "- button \"Save\"\n- status \"Saved\""])
+        sent = []
+        browser, events = self.browser_with({
+            "snapshot": lambda request: {"snapshot": next(trees), "origin": "http://localhost:3000/"},
+            "click": {"observation": {"network": {"pageErrors": ["boom"]}}},
+        }, sent)
+        result = browser.interact({"action": "click", "selector": "@e1", "confirm": True})
+        self.assertEqual(sent[1], {"action": "click", "selector": "@e1", "observe": True})
+        self.assertEqual((result["ok"], result["changed"], result["url"]),
+                         (True, True, "http://localhost:3000/"))
+        self.assertIn("+ - status \"Saved\"", result["delta"])
+        self.assertIn("page error: boom", result["problems"])
+        self.assertNotIn("done", result)
+        self.assertEqual(events, [{"tool": "browser_interact", "summary": "click on @e1"}])
+        with self.assertRaises(self.agent.Failure):
+            browser.interact({"action": "evaluate", "selector": "body"})
+
+    def test_steps_run_in_order_by_role_and_name_and_stop_at_the_first_failure(self):
+        sent = []
+
+        def snapshot(request):
+            if request.get("interactive"):
+                return {"snapshot": "- textbox \"Email\"", "refs": {
+                    "e1": {"role": "textbox", "name": "Email"},
+                    "e2": {"role": "button", "name": "Save"}}}
+            return {"snapshot": "- status \"Saved\"", "origin": "http://localhost:3000/"}
+
+        browser, events = self.browser_with(
+            {"snapshot": snapshot, "fill": {}, "click": {}, "focus": {}, "press": {}}, sent)
+        steps = [{"action": "fill", "role": "textbox", "name": "email", "text": "a@example.com"},
+                 {"action": "click", "name": "Save"}]
+        result = browser.interact({"steps": steps, "expect": {"text": "saved", "role": "status"}})
+        acted = [request for request in sent if request["action"] in ("fill", "click", "page")]
+        self.assertEqual(acted, [
+            {"action": "fill", "value": "a@example.com", "selector": "@e1"},
+            # The page the first step ended on is checked before the next acts on it.
+            {"action": "page"},
+            {"action": "click", "selector": "@e2", "observe": True}])
+        self.assertEqual((result["ok"], result["done"], result["expect"]), (True, 2, "met"))
+        self.assertEqual(events[-1]["summary"], "2 steps")
+
+        result = browser.interact({"steps": [{"action": "click", "name": "Missing"}, steps[1]],
+                                   "expect": {"text": "never", "timeout_ms": 0}})
+        self.assertEqual((result["ok"], result["done"]), (False, 0))
+        self.assertTrue(result["error"].startswith("Step 1: No element named"))
+        # A failed call does not wait for its expectation.
+        self.assertNotIn("expect", result)
+
+        result = browser.interact({"action": "press", "text": "Enter",
+                                   "expect": {"gone": "Saved", "timeout_ms": 0}})
+        self.assertEqual((result["ok"], result["expect"]), (False, "not met: gone \u201cSaved\u201d"))
+
+    def test_snapshots_take_the_newer_scoping_fields(self):
+        sent = []
+        browser, _ = self.browser_with(
+            {"snapshot": {"snapshot": "x" * 500, "origin": "http://localhost:3000/"}}, sent)
+        # As before these fields existed: the whole tree.
+        self.assertFalse(browser.snapshot({})["truncated"])
+        self.assertEqual(sent[-1], {"action": "snapshot", "interactive": False})
+        result = browser.snapshot({"interactive": True, "depth": 3, "max_chars": 200, "selector": "main"})
+        self.assertEqual(sent[-1], {"action": "snapshot", "interactive": True, "selector": "main",
+                                    "maxDepth": 3})
+        self.assertEqual((len(result["snapshot"]), result["truncated"]), (200, True))
+        browser.snapshot({"interactive": True, "full": True})
+        self.assertFalse(sent[-1]["interactive"])
+        with self.assertRaises(self.agent.Failure):
+            browser.snapshot({"depth": 0})
 
     def test_screenshots_come_back_even_when_ignored(self):
         self.upload("s1", {".gitignore": b".jackalope/\n", "a.txt": b"x"})

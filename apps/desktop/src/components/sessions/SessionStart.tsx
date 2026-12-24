@@ -86,6 +86,8 @@ export interface ComposerSeed {
   /** The saved idea this replaces once the work starts. */
   ideaId?: string;
   draftKey?: string;
+  /** Send the text once it is in the composer, as first run does with the task just typed. */
+  autoSend?: boolean;
 }
 
 export function SessionStart({
@@ -239,9 +241,13 @@ export function SessionStart({
   const [treatAsCode, setTreatAsCode] = useState(false);
   const seedApplied = useRef(onSeedApplied);
   seedApplied.current = onSeedApplied;
+  /** Seeded text waiting to be sent on its own; cleared once tried, so it is sent once. */
+  const autoSend = useRef<string | null>(null);
   useEffect(() => {
     if (!seed) return;
     const incoming = seed.text.trim();
+    // Only into an empty composer: text already there is the person's to send.
+    autoSend.current = seed.autoSend && incoming && !latest.current.trim() ? incoming : null;
     if (incoming)
       setText((current) =>
         current.trim() && current.trim() !== incoming
@@ -587,6 +593,15 @@ ${incoming}`
   };
   const sendRef = useRef(send);
   sendRef.current = send;
+  // A seed marked to send starts the work as soon as its text is in place. Plan mode, a
+  // comparison, no agent to run it or no native app leave it as a draft to send by hand.
+  useEffect(() => {
+    const value = autoSend.current;
+    if (!value || text.trim() !== value) return;
+    autoSend.current = null;
+    if (planning || comparing || !chosen.length || !isTauriEnvironment()) return;
+    void sendRef.current('assess', value);
+  }, [text, planning, comparing, chosen.length]);
   // Opening one picker closes the other without moving focus back to the message.
   useComposerKeybindings(composer, {
     focus: () => input.current?.focus(),

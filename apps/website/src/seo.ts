@@ -17,6 +17,8 @@ import {
 import { type MarketingPage, marketingPages } from './marketing-content.ts';
 import { platformDownloads } from './platform-downloads.ts';
 
+const stripInlineLinks = (text: string) =>
+  text.replace(/\[([^\]]+)\]\(((?:\/(?!\/)|https:\/\/)[^)\s]*)\)/g, '$1');
 const escapeHtml = (value: string) =>
   value.replace(
     /[&<>"']/g,
@@ -219,7 +221,7 @@ export function pageHtml(
               : {}),
     },
   ];
-  if (normalized === '/') {
+  if (normalized === '/' || normalized === '/download/') {
     graph.push({
       '@type': 'SoftwareApplication',
       '@id': `${origin}/#application`,
@@ -285,7 +287,13 @@ export function pageHtml(
       })),
     });
   }
-  const faq = post?.faq ?? marketingPage?.faqs;
+  const guideFaq = guide?.sections
+    .filter((section) => section.question.trim().endsWith('?') && section.paragraphs.length > 0)
+    .map((section) => ({
+      question: section.question,
+      answer: section.paragraphs.map(stripInlineLinks).join(' '),
+    }));
+  const faq = post?.faq ?? marketingPage?.faqs ?? guideFaq;
   if (faq && faq.length >= 2) {
     graph.push({
       '@type': 'FAQPage',

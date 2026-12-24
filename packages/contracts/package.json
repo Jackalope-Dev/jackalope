@@ -13,6 +13,7 @@
     "./errors": "./src/errors.ts",
     "./links": "./src/links.ts",
     "./platform": "./src/platform.ts",
+    "./relay": "./src/relay.ts",
     "./release": "./src/release.ts",
     "./remote": "./src/remote.ts",
     "./runs": "./src/runs.ts",

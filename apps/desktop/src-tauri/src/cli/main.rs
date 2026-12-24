@@ -8,6 +8,7 @@ mod args;
 mod brand;
 mod clipboard;
 mod connection;
+mod doctor;
 mod files;
 mod git;
 #[path = "../commands/git_command.rs"]
@@ -16,6 +17,7 @@ mod git_command;
 mod history;
 mod host;
 mod merge;
+mod notify;
 mod once;
 mod planning;
 mod prefs;
@@ -44,11 +46,16 @@ USAGE
   jackalope run \"<message>\"      the same as -p
   jackalope -c, --continue       continue the latest conversation here
   jackalope -r, --resume [id]    pick a conversation to resume, or resume by id
+  jackalope board                the conversation view, opened on the board of
+                                 every open conversation (also: agents)
   jackalope ls                   list open conversations
   jackalope attach <id>          the same as --resume <id>
   jackalope stop <id>            stop the work a conversation is running
   jackalope answer <id> [reply]  show the question a conversation is waiting
                                  on, or answer it by text or option number
+  jackalope logs <id>            print a conversation's transcript
+  jackalope rm <id>              archive a conversation: it leaves the open list
+                                 and keeps its history (--yes)
   jackalope diff <id> [--stat]   print a conversation's changes since it started
   jackalope merge <id>           merge a paused conversation's work into the
                                  project branch (-m <message>, --yes)
@@ -64,6 +71,8 @@ USAGE
                                  show a swarm's rounds, or act on them; approve
                                  starts a proposed next round (--yes)
   jackalope status               show the host, this project and your agents
+  jackalope doctor               check the app, agents, Git, PATH and this
+                                 terminal, with a fix for each problem
   jackalope help                 show this message
 
 IN A CONVERSATION
@@ -87,6 +96,7 @@ RUNNING ONCE
   --stream-json                  print one JSON line per step and output as the
                                  work moves, then the result
   --timeout <seconds>            stop waiting after this long; the work continues
+  --name <title>                 title the conversation the message starts
   Exit status: 0 done, 1 failed or stopped, 2 an agent asked a question
   (answer it with jackalope attach <id>), 3 timed out.
 
@@ -145,6 +155,7 @@ fn run() -> Result<(), String> {
                 stream,
                 timeout,
                 cold_start: cli.cold_start,
+                name: cli.name,
             };
             let code = once::run(message, options).unwrap_or_else(|error| {
                 eprintln!("{error}");
@@ -166,6 +177,25 @@ fn run() -> Result<(), String> {
         }
         Command::Plans { json } => planning::list(cli.cold_start, json),
         Command::Status { json } => subcommands::status(json),
+        Command::Doctor => {
+            let code = doctor::run()?;
+            std::process::exit(code);
+        }
+        Command::Logs { id } => subcommands::logs(cli.cold_start, &id),
+        Command::Remove { id, yes } => subcommands::remove(cli.cold_start, &id, yes),
+        Command::Board => {
+            announce_repository(init)?;
+            converse(
+                cli.cold_start,
+                None,
+                false,
+                ui::Start::Board,
+                ui::NextStart {
+                    agent: None,
+                    model: None,
+                },
+            )
+        }
         Command::Stop { id } => subcommands::stop(cli.cold_start, &id),
         Command::Answer { id, text } => subcommands::answer(cli.cold_start, &id, text),
         Command::Diff { id, stat } => subcommands::diff(cli.cold_start, &id, stat),
@@ -190,7 +220,11 @@ fn run() -> Result<(), String> {
                 cli.cold_start,
                 attach,
                 resume,
-                pick,
+                if pick {
+                    ui::Start::Sessions
+                } else {
+                    ui::Start::Conversation
+                },
                 ui::NextStart { agent, model },
             )
         }
@@ -208,7 +242,7 @@ fn converse(
     preference: Option<ColdStart>,
     attach: Option<String>,
     resume: bool,
-    pick: bool,
+    start: ui::Start,
     next: ui::NextStart,
 ) -> Result<(), String> {
     if !std::io::stdout().is_terminal() {
@@ -225,5 +259,5 @@ fn converse(
         ),
         None => None,
     };
-    ui::run(connection, project, session_id, pick, next)
+    ui::run(connection, project, session_id, start, next)
 }

@@ -13,10 +13,12 @@ features such as settings sync and invitations.
 | `apps/website` | Marketing, browser account flows, static discovery output and website verification |
 | `apps/server` | Account/access services, optional ingestion and database migrations |
 | `apps/swarm` | Bring-your-own Worker that forks Artifacts repositories per agent attempt and reports cross-fork conflicts |
+| `apps/relay` | End-to-end-encrypted relay Worker between hosts and their clients (one hibernating Durable Object per host) and the push gateway; not deployed and not yet used by the desktop or phone |
+| `plugins` | Jackalope's own Claude Code marketplace, its contribution guide and the content `scripts/check-plugins.mjs` validates |
 | `packages/ui` | Browser-safe React controls shared by desktop, website and admin |
 | `packages/brand` | Shared theme, tokens, typography and character geometry |
 | `packages/knowledge` | Shared public guides, Markdown serialization and generated native help catalog |
-| `packages/contracts` | Cross-application shapes: telemetry, account and download responses, platforms, release distribution (targets, CDN URLs, installer names, R2 layout, Store links), run statuses and agent questions, and the remote companion protocol (snapshot, actions, status labels, draft keys) |
+| `packages/contracts` | Cross-application shapes: telemetry, account and download responses, platforms, release distribution (targets, CDN URLs, installer names, R2 layout, Store links), run statuses and agent questions, the remote companion protocol (snapshot, actions, status labels, draft keys), and the relay protocol with its reference implementation of both ends (`relay.ts`) |
 | `scripts/release` | Cross-application build, signing, release receipts and publication orchestration |
 | `scripts/verification` | Browser regression fixtures and local acceptance helpers |
 | `docs` | Public architecture, feature contracts, verification and release guidance |
@@ -121,6 +123,7 @@ changes must preserve both sides and old saved records.
 | computers/sync.rs, computers/artifacts.rs | How workspaces and files travel to a runner with `git-sync` and `artifacts`: Git bundles against a per-project repository on the computer, and chunked, content-addressed, resumable transfers for bundles, saved output and large bridge answers |
 | tasks/runner.rs, tasks/runner/ | The runner of every attempt: one path through prepare, start, follow, stop and collect for the local runner (the agent CLI in this device's worktree, its process ownership and persistent Claude Code sessions) and the remote runner (upload as a bundle or tar, output relay, stop and quota, and applying its changes), one record of what workspace tools did, and the recovery of changes a lost attempt left on a computer, saved as a patch and never applied |
 | knowledge.rs, monitors.rs | Project lessons/workflows, immutable task context receipts and local Git change checks |
+| plugins.rs, plugins/ | Claude Code plugins and marketplaces: bounded marketplace fetches and manifest parsing, the content hash and consent lines an install is bound to, saved install state, `--plugin-dir` launch arguments for Claude Code sessions, and skill and MCP delivery to other agents; see [plugins](PLUGINS.md) |
 | skills.rs, skills/ | Agent skills on this computer for the Skills page: personal and project skill folders, bounded reading, Git tracking and what keeps a skill local, creation, import and export, saved skill sync state, sync and conflict decisions, and the only writes of synced content, which refuse tracked files |
 | account/skill_sync.rs | Opt-in account sync of chosen skills behind settings sync consent: account binding, the per-account choice, pull, revision-checked push, device holdings and deletion |
 | outcomes.rs | Frozen task contracts, workflow step gates and snapshot-bound human acceptance |

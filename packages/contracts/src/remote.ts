@@ -9,8 +9,46 @@ export interface RemoteAction {
   sessionId?: string;
   promptId?: string;
   text?: string;
+  // The fields below exist from host API 2. An older host refuses a request that carries
+  // a field it does not know, so send them only when `isModern(snapshot)`.
+  /** The revision this client holds; an unchanged host answers `{ unchanged: true }`. */
+  since?: string;
+  /** The oldest turn this client holds, to load the page before it. */
+  before?: string;
+  agent?: string;
+  model?: string;
+  /** Names the `attach` action returned. */
+  attachments?: string[];
+  title?: string;
+  draft?: boolean;
+  planId?: string;
+  /** One image as base64, for `attach`. */
+  data?: string;
 }
 export type RemoteRequest = <T>(action: RemoteAction) => Promise<T>;
+/** One message, reply or marker of a conversation, oldest first in a detail's `turns`. */
+export interface RemoteTurn {
+  id: string;
+  /** `you`: a message sent to the agent. `reply`: an attempt's answer. `note`: a marker such as a retry. */
+  kind: 'you' | 'reply' | 'note';
+  text: string;
+  at: string;
+  /** A message waiting for the agent to pick it up. */
+  queued?: boolean;
+  /** Who sent a message that did not come from the person, such as a wake-up. */
+  from?: string;
+  /** For a reply: the attempt that wrote it and how that attempt ended. */
+  runId?: string;
+  agent?: string;
+  status?: string;
+  error?: string | null;
+}
+/** What an attempt changed in its workspace, not counting files workspace preparation wrote. */
+export interface RemoteChanges {
+  files: number;
+  added: number;
+  removed: number;
+}
 export interface RemoteTask {
   id: string;
   taskId: string;
@@ -30,6 +68,58 @@ export interface RemoteTask {
   startedAt: string;
   prompts: PendingUserPrompt[];
   activity: string[];
+  /** Set when a usage limit stopped the attempt; `resetsAt` (Unix seconds) when the provider said. */
+  limit?: { resetsAt?: number | null };
+  /** In a detail from host API 2: when the attempt ended. */
+  endedAt?: string | null;
+  /** The end of the reply the agent is writing right now. */
+  streaming?: string;
+  /** The newest turns of the conversation or task, and the cursor for the page before them. */
+  turns?: RemoteTurn[];
+  olderTurns?: string | null;
+  revision?: string;
+  /**
+   * What the ended attempt changed. Absent means unknown, never "nothing": a host before
+   * this field, work still running, a count the host has not finished, or a list row that
+   * is not waiting for review. A detail carries it for any ended attempt.
+   */
+  changes?: RemoteChanges;
+}
+/** An agent a host can start work with. `models` says its model list can be asked for. */
+export interface RemoteAgent {
+  id: string;
+  name: string;
+  ready: boolean;
+  models?: boolean;
+}
+export interface RemoteModel {
+  id: string;
+  name: string;
+  isDefault?: boolean;
+}
+/** One account allowance window as the desktop status bar shows it. */
+export interface RemoteUsage {
+  agent: string;
+  name: string;
+  status: string;
+  windows: {
+    name: string;
+    window: string;
+    usedPercent?: number | null;
+    resetsAt?: number | null;
+  }[];
+}
+/** What `mergePrepare` found; applying `planId` merges exactly these files. */
+export interface RemoteMergePlan {
+  planId: string;
+  targetBranch: string;
+  files: string[];
+  conflicts: string[];
+  commitMessage: string;
+  /** The worktree is removed after merging, as the project's commit settings ask. */
+  cleanup: boolean;
+  /** Preparing paused the conversation; a merge that does not go ahead resumes it. */
+  pausedHere: boolean;
 }
 export interface RemoteSession {
   id: string;
@@ -49,11 +139,72 @@ export interface RemoteProject {
   icon?: string;
   /** Changes when the project's icon image does; fetch it with the `projectIcons` action. */
   iconVersion?: string;
+  /** The agent new work starts with unless another is chosen. */
+  agent?: string;
 }
 export interface Snapshot {
   projects: RemoteProject[];
   tasks: RemoteTask[];
   sessions: RemoteSession[];
+  /** The host's companion API; hosts before 2 send none. */
+  api?: number;
+  /** Send back as `since`; the host answers `Unchanged` while nothing differs. */
+  revision?: string;
+  agents?: RemoteAgent[];
+}
+/** A host's answer to a `snapshot` or `detail` whose `since` is still current. */
+export interface Unchanged {
+  unchanged: true;
+  revision: string;
+}
+export const isUnchanged = (value: unknown): value is Unchanged =>
+  typeof value === 'object' && value !== null && (value as Unchanged).unchanged === true;
+
+/** Whether a host takes the API 2 fields and actions. Unknown until its first snapshot. */
+export const isModern = (snapshot: Pick<Snapshot, 'api'> | null | undefined) =>
+  (snapshot?.api ?? 1) >= 2;
+
+/**
+ * How long to wait before asking a host again. A modern host answers an unchanged poll
+ * with a few bytes, so it is asked often while something is working; an older one sends
+ * its whole list every time and keeps the original pace.
+ */
+export function pollDelay(state: { modern: boolean; working: boolean; watching?: boolean }) {
+  if (!state.modern) return 4000;
+  if (state.watching) return 1500;
+  return state.working ? 3000 : 12000;
+}
+
+/**
+ * A conversation's turns from its detail. Hosts before `turns` send one request and the
+ * latest result, which read as one message and one reply.
+ */
+export function conversationTurns(detail: RemoteTask): RemoteTurn[] {
+  if (detail.turns) return detail.turns;
+  const asked = askedText(detail);
+  const turns: RemoteTurn[] = [];
+  if (asked) turns.push({ id: `${detail.id}:ask`, kind: 'you', text: asked, at: detail.startedAt });
+  if (detail.result)
+    turns.push({
+      id: `${detail.id}:reply`,
+      kind: 'reply',
+      text: detail.result,
+      at: detail.startedAt,
+      runId: detail.id,
+      agent: detail.agent,
+      status: detail.status,
+      error: detail.error,
+    });
+  return turns;
+}
+
+/**
+ * Earlier pages a person loaded, kept in front of the newest page a refresh brings. A
+ * turn in both takes the refreshed copy; earlier turns the refresh no longer reaches stay.
+ */
+export function mergeTurns(earlier: RemoteTurn[], newest: RemoteTurn[]) {
+  const fresh = new Set(newest.map((turn) => turn.id));
+  return [...earlier.filter((turn) => !fresh.has(turn.id)), ...newest];
 }
 
 /** One row per conversation or task: the latest attempt stands for its thread. */

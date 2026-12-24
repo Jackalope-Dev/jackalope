@@ -14,11 +14,11 @@ import {
   GitFork,
   History,
   Images,
-  LayoutDashboard,
   ListTodo,
   type LucideIcon,
   MonitorSmartphone,
   Network,
+  Package,
   Plug,
   Route,
   Settings2,
@@ -27,15 +27,7 @@ import {
 } from 'lucide-react';
 import { openExternalUrl } from './native/env.ts';
 import type { SettingsCategory } from './settings-categories';
-export type ViewGroup =
-  | 'tasks'
-  | 'overview'
-  | 'library'
-  | 'bots'
-  | 'hosts'
-  | 'project'
-  | 'agents'
-  | 'settings';
+export type ViewGroup = 'tasks' | 'library' | 'bots' | 'hosts' | 'project' | 'agents' | 'settings';
 
 /**
  * Every workspace view. Shell renders each page from workspace-views.tsx, records the
@@ -75,15 +67,6 @@ export const WORKSPACE_VIEWS = [
     group: 'tasks',
     primary: true,
     feature: 'tasks',
-  },
-  {
-    id: 'overview',
-    label: 'Overview',
-    description: 'What is running, how each project stands and account usage, at a glance.',
-    icon: LayoutDashboard,
-    group: 'overview',
-    feature: 'tasks',
-    keywords: 'dashboard running live status projects pull requests checks previews usage home',
   },
   {
     id: 'library',
@@ -213,7 +196,7 @@ export const WORKSPACE_VIEWS = [
     id: 'agents',
     helper: 'agents',
     label: 'Agents',
-    description: 'Agents, accounts, tools and usage.',
+    description: 'Install and sign in to agents, and choose defaults.',
     icon: Bot,
     group: 'agents',
     primary: true,
@@ -223,7 +206,7 @@ export const WORKSPACE_VIEWS = [
     id: 'mcps',
     helper: 'mcp',
     label: 'Tools',
-    description: 'Install and configure MCP tools.',
+    description: 'MCP tools, their marketplace and connected apps.',
     icon: Plug,
     group: 'agents',
     feature: 'connections',
@@ -236,6 +219,16 @@ export const WORKSPACE_VIEWS = [
     group: 'agents',
     feature: 'agents',
     keywords: 'skill SKILL.md claude codex agents sync share export import personal project',
+  },
+  {
+    id: 'plugins',
+    label: 'Plugins',
+    description: 'Agents: install plugins and add the marketplaces that list them.',
+    icon: Package,
+    group: 'agents',
+    feature: 'agents',
+    keywords:
+      'plugin marketplace install browse hooks commands skills MCP servers claude code extensions directory',
   },
   {
     id: 'mcp-marketplace',
@@ -254,6 +247,7 @@ export const WORKSPACE_VIEWS = [
     icon: Blocks,
     group: 'agents',
     feature: 'connections',
+    within: 'mcps',
   },
   {
     id: 'routing',
@@ -263,13 +257,14 @@ export const WORKSPACE_VIEWS = [
     group: 'agents',
     feature: 'agents',
     keywords: 'decisions automatic agent model cost tokens capacity Jev TypeSafe',
+    within: 'usage',
   },
   {
     id: 'usage',
     helper: 'usage',
     label: 'Usage & quota',
     shortLabel: 'Usage',
-    description: 'Agents: account limits and recorded token usage.',
+    description: 'Agents: account limits, recorded token usage and routing.',
     icon: ChartNoAxesColumn,
     group: 'agents',
     feature: 'usage',

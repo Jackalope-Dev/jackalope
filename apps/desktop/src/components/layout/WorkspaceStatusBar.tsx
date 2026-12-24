@@ -1,20 +1,10 @@
 import { describeError } from '@jackalope/contracts/errors';
 import { isActive } from '@jackalope/contracts/runs';
-import { DiscordIcon, Tooltip } from '@jackalope/ui';
-import {
-  ListTodo,
-  Megaphone,
-  Monitor,
-  MonitorSmartphone,
-  PauseCircle,
-  SquareTerminal,
-} from 'lucide-react';
-import { useRef, useState } from 'react';
+import { ListTodo, Monitor, MonitorSmartphone, PauseCircle, SquareTerminal } from 'lucide-react';
+import { useState } from 'react';
 import { navigateWorkspace, useAppEvent } from '../../lib/app-events';
 import { setWakeUpsPaused, useBotHubStore } from '../../lib/bot-hub';
 import { openCliTerminal } from '../../lib/cli-terminal';
-import { DISCORD_URL } from '../../lib/community';
-import { openExternalUrl } from '../../lib/native/env';
 import { selectWork, useWorkspaceWork } from '../../lib/work-selection';
 import { useExecutionStore } from '../../stores/executionStore';
 import { useHostContextStore } from '../../stores/hostContextStore';
@@ -37,7 +27,6 @@ export function WorkspaceStatusBar({
   const wakeUpsPaused = useBotHubStore((state) => state.paused);
   const [terminalError, setTerminalError] = useState('');
   const [feedbackOpen, setFeedbackOpen] = useState(false);
-  const feedbackButton = useRef<HTMLButtonElement>(null);
   // The Help menu and command search open feedback through this event.
   useAppEvent('open-feedback', () => setFeedbackOpen(true));
   const navCollapsed = useWorkViewStore((state) => state.navCollapsed);
@@ -115,33 +104,13 @@ export function WorkspaceStatusBar({
           <span className="statusbar-label">Devices</span>
         </button>
       )}
-      <Tooltip side="top" content="Community and help on Discord">
-        <button
-          type="button"
-          className="statusbar-icon"
-          aria-label="Join the Jackalope Discord"
-          onClick={() => void openExternalUrl(DISCORD_URL)}
-        >
-          <DiscordIcon size={15} aria-hidden="true" />
-        </button>
-      </Tooltip>
-      <Tooltip side="top" content="Send feedback">
-        <button
-          ref={feedbackButton}
-          type="button"
-          className="statusbar-icon"
-          aria-label="Send feedback"
-          onClick={() => setFeedbackOpen(true)}
-        >
-          <Megaphone size={15} aria-hidden="true" />
-        </button>
-      </Tooltip>
+      {/* Feedback opens from the title bar's Help menu and command search. */}
       <FeedbackDialog
         open={feedbackOpen}
         onOpenChange={setFeedbackOpen}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          feedbackButton.current?.focus();
+          document.getElementById('workspace-content')?.focus();
         }}
       />
       <Companion compact onSearch={onSearch} onSettings={onSettings} />

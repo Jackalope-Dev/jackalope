@@ -163,9 +163,28 @@ fn common_dir(path: &Path) -> Result<PathBuf, String> {
     )?)
 }
 
+/// The attempt's work: its workspace files, with those that preparation left untouched as
+/// its base has them.
 pub(super) fn snapshot(
     run: &TaskRun,
     directory: &Path,
+) -> Result<IntegrationSource, IntegrationError> {
+    snapshot_without(run, directory, &run.prepared_files)
+}
+
+/// The workspace's files exactly as they are, including what preparation left, for saving
+/// and restoring the workspace itself.
+pub(super) fn files_snapshot(
+    run: &TaskRun,
+    directory: &Path,
+) -> Result<IntegrationSource, IntegrationError> {
+    snapshot_without(run, directory, &[])
+}
+
+fn snapshot_without(
+    run: &TaskRun,
+    directory: &Path,
+    prepared: &[super::tasks::PreparedFile],
 ) -> Result<IntegrationSource, IntegrationError> {
     let workspace = canonical(&run.workspace)?;
     let head = repo::git(&workspace, &["rev-parse", "HEAD"], Snapshot)?;
@@ -186,6 +205,7 @@ pub(super) fn snapshot(
         Snapshot,
         |index| {
             index.git(&["add", "--all", "--", "."])?;
+            super::tasks::prepared_files::set_aside(index, &run.base_head, prepared)?;
             index.git(&["write-tree"])
         },
     )?;
@@ -804,6 +824,14 @@ pub(in crate::commands) fn apply(
     Ok(plan)
 }
 
+/// Stops the warm agent processes in a merged plan's source worktrees, which would keep
+/// Windows from deleting those folders.
+fn release_sources(runtime: &TaskRuntime, plan: &IntegrationPlan) {
+    for source in &plan.sources {
+        super::worktree_cleanup::release(runtime, &plan.project_path, &source.workspace);
+    }
+}
+
 fn cleanup_sources(
     directory: &Path,
     runs: &[TaskRun],
@@ -1224,6 +1252,7 @@ pub async fn integration_apply(
                     save(&directory, &plan)?;
                 }
                 if plan.cleanup_requested {
+                    release_sources(&runtime, &plan);
                     cleanup_sources(&directory, &runs, &mut plan)?;
                 }
                 return Ok(plan);
@@ -1250,6 +1279,7 @@ pub async fn integration_apply(
                 }
                 let mut plan = apply(&directory, &runs, &plan_id)?;
                 if plan.cleanup_requested {
+                    release_sources(&runtime, &plan);
                     cleanup_sources(&directory, &runs, &mut plan)?;
                 }
                 Ok(plan)
@@ -1397,6 +1427,47 @@ mod tests {
                 let _ = fs::remove_dir_all(&self.root);
             }
         }
+    }
+
+    #[test]
+    fn a_snapshot_leaves_out_what_workspace_preparation_wrote_until_it_is_edited() {
+        use crate::commands::tasks::prepared_files;
+        let f = Fixture::new();
+        let mut run = f.run(31, "feature.txt", "the change\n");
+        let workspace = PathBuf::from(&run.workspace);
+        let before = prepared_files::tree(&workspace, &f.plans).unwrap();
+        fs::write(
+            workspace.join("package-lock.json"),
+            "{\"lockfileVersion\": 3}\n",
+        )
+        .unwrap();
+        run.prepared_files =
+            prepared_files::capture(&workspace, &f.base, &before, &[], &f.plans).unwrap();
+        let listed = |tree: &str| {
+            repo::git(
+                &f.project,
+                &["ls-tree", "-r", "--name-only", tree],
+                Snapshot,
+            )
+            .unwrap()
+        };
+        assert_eq!(
+            listed(&workspace_tree(&run, &f.plans).unwrap()),
+            "feature.txt\nshared.txt"
+        );
+        // Saving the workspace itself, as rewind does, still keeps every file.
+        let files = files_snapshot(&run, &f.plans)
+            .map_err(String::from)
+            .unwrap();
+        assert_eq!(
+            listed(&files.tree),
+            "feature.txt\npackage-lock.json\nshared.txt"
+        );
+        fs::write(workspace.join("package-lock.json"), "{\"edited\": true}\n").unwrap();
+        assert_eq!(
+            listed(&workspace_tree(&run, &f.plans).unwrap()),
+            "feature.txt\npackage-lock.json\nshared.txt"
+        );
     }
 
     #[test]

@@ -1,0 +1,8 @@
+{
+  "name": "browser-verify",
+  "version": "1.1.0",
+  "description": "Checks a web change in the browser: open the page, exercise the change and capture what it looks like.",
+  "author": { "name": "Jackalope" },
+  "license": "Apache-2.0",
+  "keywords": ["browser", "screenshots", "accessibility"]
+}

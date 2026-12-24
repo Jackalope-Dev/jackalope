@@ -147,6 +147,7 @@ export function FeedbackForm({
             />
           </FormField>
           <SettingRow
+            className="px-0"
             title="Include task outcome counts"
             description="Preview before sending"
             controlId={`${id}-include`}
