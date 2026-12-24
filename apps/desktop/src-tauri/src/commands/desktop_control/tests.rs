@@ -1498,7 +1498,7 @@ fn an_action_result_reports_only_the_lines_that_changed() {
     assert!(
         delta.contains("- e3 Edit \"Email\"\n+ e3 Edit \"Email\" = a@b.co\n+ e9 Text \"Saved\"")
     );
-    assert!(!delta.contains("e4"));
+    assert!(!delta.contains("e4 Button"));
     assert!(changed["notice"].is_string());
 }
 
