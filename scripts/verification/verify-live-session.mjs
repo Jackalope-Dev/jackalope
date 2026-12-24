@@ -45,6 +45,7 @@ window.__TAURI_INTERNALS__ = { transformCallback:()=>0, metadata:{currentWindow:
  case 'task_strategy_assess': return {id:'fixture-assessment',sourceHead:'base',strategy:'single',parallelAvailable:false,reason:'This fixture continues with one lead.',createdAt:new Date().toISOString(),cached:false,decision:{version:1,kind:'task_strategy',requestedMode:'deterministic',provider:'local_rules',policyRevision:1,modelCallAttempted:false,usage:{input:0,output:0,cacheRead:0,cacheWrite:0,reported:true}}};
  case 'task_strategy_history': return [];
  case 'task_strategy_cancel': return;
+ case 'task_mark_reviewed': f.run({status:'reviewed'});return;
  case 'task_usefulness': if(args.useful!==undefined)rating={useful:args.useful,reviewMinutes:args.reviewMinutes};return rating;
  case 'task_review_progress': if(args.seenTree)seen=true;return {tree:'tree',diff:seen?'':patch,files:seen?[]:['src/search.tsx'],viewedAt:seen?'2026-09-16T12:00:00Z':null,note:seen?'Changes since your saved review position.':'All current changes.'};
  case 'integration_plans': return plan?[plan]:[];
@@ -90,6 +91,7 @@ window.__TAURI_INTERNALS__ = { transformCallback:()=>0, metadata:{currentWindow:
  case 'task_preview_inspect_cancel': return;
 
  case 'task_effort_levels': return ['low','medium','high'];
+ case 'task_change_stats': return {run:{files:1,added:1,removed:1}};
  case 'project_files_list': return ['src/search.tsx','docs/guide.md'];
  case 'prompt_attachment_save': return 'C:/Projects/atlas/.jackalope/attachments/pasted.txt';
  case 'task_side_question': return {text:'Search results use a two-column grid.',model:null};
@@ -140,8 +142,8 @@ try {
   );
   await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.getByRole('heading', { name: 'Search walkthrough' }).waitFor();
-  // Conversation details start open beside the work.
-  assert.equal(await page.locator('.live-status').getAttribute('aria-expanded'), 'true');
+  // The header states where the conversation stands; it is text, not a control.
+  await page.locator('.live-status').first().waitFor();
   await page.getByRole('button', { name: 'Conversation options', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Pause queue', exact: true }).waitFor();
   await page.getByRole('menuitem', { name: 'Stop work', exact: true }).waitFor();
@@ -330,7 +332,6 @@ try {
     }),
   );
   await page.getByRole('button', { name: 'Review and merge', exact: true }).click();
-  await page.getByRole('tab', { name: /^Changes/ }).click();
   await page.getByRole('navigation', { name: 'Changed files', exact: true }).waitFor();
   const calls = await page.evaluate(() => window.sessionFixture.calls.map((c) => c.command));
   assert.ok(calls.lastIndexOf('live_session_action') < calls.lastIndexOf('live_session_review'));
@@ -345,7 +346,7 @@ try {
   const previewPanel = await page.locator('.live-work').boundingBox();
   assert.equal(previewPanel.x, reviewPanel.x, 'Preview retains review alignment');
   assert.equal(previewPanel.width, reviewPanel.width, 'Preview retains the full review width');
-  await page.getByRole('button', { name: 'Activity', exact: true }).click();
+  await page.getByRole('button', { name: 'Conversation', exact: true }).click();
   await page.evaluate(() => window.sessionFixture.run({ verificationError: 'Check failed' }));
   await page
     .locator('.live-message')
@@ -360,7 +361,7 @@ try {
       sessions: [{ ...s, paused: false, messages: [s.messages[0]] }],
     });
   });
-  await page.getByRole('button', { name: '1 queued', exact: true }).waitFor();
+  await page.locator('.live-status').filter({ hasText: '1 queued' }).first().waitFor();
   await page.goto(url, { waitUntil: 'domcontentloaded' });
   await input.fill('Use the simpler search layout.');
   await page.evaluate(() => {
@@ -401,7 +402,6 @@ try {
   assert.equal(await input.inputValue(), 'Preserve this if stopping fails.');
   await page.evaluate(() => window.sessionFixture.run({ status: 'review' }));
   await input.fill('x'.repeat(11990));
-  assert.equal(await page.locator('.live-status').getAttribute('aria-expanded'), 'true');
   await page.getByRole('button', { name: 'Preview', exact: true }).click();
   assert.equal(
     await page.getByRole('textbox', { name: 'What should change?', exact: true }).count(),
@@ -423,6 +423,7 @@ try {
   await page.getByRole('button', { name: 'Add evidence to follow-up', exact: true }).click();
   await page
     .getByText('Send or shorten your follow-up before adding more feedback.', { exact: false })
+    .locator('visible=true')
     .first()
     .waitFor();
   assert.equal((await input.inputValue()).length, 11990);
@@ -636,7 +637,6 @@ try {
     });
   });
   await page.getByRole('button', { name: 'Review and merge', exact: true }).click();
-  await page.getByRole('tab', { name: /^Changes/ }).click();
   await page.getByRole('button', { name: 'More review actions', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Changes since last review', exact: true }).click();
   await page.getByRole('button', { name: 'Changes since my last review' }).click();
@@ -650,14 +650,13 @@ try {
   await page.getByRole('button', { name: 'Useful result', exact: true }).click();
   await page.getByText('Your rating is saved.', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
-  // The Merge view prepares the merge as it opens.
-  await page.getByRole('tab', { name: 'Merge', exact: true }).click();
+  // Review prepares the merge as it opens; the merge sits above the changes.
   await page.getByRole('button', { name: 'Merge into main and clean up', exact: true }).waitFor();
   await page.screenshot({ path: `${output}/review-1280-dark.png` });
   await page.getByRole('button', { name: 'Merge into main and clean up', exact: true }).click();
-  await page.getByText('Integrated into main', { exact: true }).waitFor();
+  await page.getByText('Merged into main', { exact: false }).first().waitFor();
   assert.equal(await input.isDisabled(), true);
-  await page.getByRole('button', { name: 'Activity', exact: true }).click();
+  await page.getByRole('button', { name: 'Conversation', exact: true }).click();
   await page.getByRole('button', { name: 'Continue in a new chat', exact: true }).click();
   assert.ok(
     await page.evaluate(() =>

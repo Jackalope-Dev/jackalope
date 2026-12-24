@@ -103,10 +103,21 @@ The companion asks a computer only for what its snapshot says it supports. A hos
 reports `api` 2 or later takes change-aware polling (`since`), conversation turns, agent
 and model choice, photos (`/api/attach`), retry, merging and pull requests; a host without
 `api` refuses unknown fields, so it gets the original requests and none of those controls.
+A task row or detail may carry `changes` (`files`, `added`, `removed`): what the ended
+attempt changed, without files workspace preparation left untouched. The host counts off
+the request path, for the 50 newest list rows waiting for review and for any ended
+attempt's detail, re-reads a count every two minutes while it is asked for, and a newly
+counted row changes the snapshot `revision`. A missing `changes` means unknown, never
+nothing (an older host, running work, a count not finished, or a row not waiting for
+review); zero files is a real answer, and the companion then offers no review. A one-tap
+answer is held on the phone for four seconds with Undo before it is sent, and the page's
+viewport tag asks Android to resize content for the keyboard while `keyboard.ts` handles
+WebViews that shrink only the visual viewport.
 Keep both paths working when changing `packages/contracts/src/remote.ts` or the host's
 `commands/remote/api.rs`. For layout and flow without a device, run
 `node scripts/verification/capture-mobile.mjs` against the companion dev server; its
-fixtures include one host of each kind. Pure companion logic has node tests in
+fixtures include one host of each kind, and it repeats a shorter walk at narrow, short and
+tall sizes and at larger text (`--only <name>` runs one). Pure companion logic has node tests in
 apps/mobile/scripts.
 
 TestFlight builds sign with the team in tauri.conf.json and an App Store Connect API key kept

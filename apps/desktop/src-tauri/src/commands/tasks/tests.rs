@@ -1358,6 +1358,10 @@ process.stdin.on('end', () => {
         .position(|arg| arg == "--append-system-prompt")
         .expect("system instructions flag");
     assert_eq!(args[flag + 1], super::prompt::lean_preamble().trim_end());
+    // Claude Code's own question tool has nobody to answer it here.
+    assert!(args
+        .windows(2)
+        .any(|pair| pair == ["--disallowedTools", "AskUserQuestion"]));
     let delivered = std::fs::read_to_string(folder.join("input.txt")).unwrap();
     assert!(!delivered.contains("Jackalope task context:"));
     assert!(delivered.trim_end().ends_with("Fixture only"));

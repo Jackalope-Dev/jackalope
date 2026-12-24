@@ -3,6 +3,7 @@
 use super::{json, tools, Call, Reply, ToolError};
 use crate::commands::{
     bot_hub::BotHub,
+    click_approval,
     harness::{
         self, AskUserInput, BrowserConfigureRequest, BrowserInspectRequest, BrowserTabsRequest,
         ComputerVerifyInput, HumanActionInput, RecordValidationInput,
@@ -172,9 +173,48 @@ pub(super) async fn desktop_control(
         super::Transport::Mcp => crate::commands::desktop_control::MCP_WAIT,
         super::Transport::Http => std::time::Duration::ZERO,
     };
-    crate::commands::desktop_control::execute(call.runtime().clone(), call.caller.run, input, wait)
-        .await
-        .map_err(ToolError::refused)
+    let (runtime, run) = (call.runtime(), call.run());
+    let execute = |input| {
+        crate::commands::desktop_control::execute(runtime.clone(), run.clone(), input, wait)
+    };
+    // A batch reports the click that stopped it; a single action is tried again once allowed.
+    let again = (input.action != "batch").then(|| input.clone());
+    click_approval::begin(&run.id);
+    let result = execute(input).await;
+    after_click_approval(
+        runtime,
+        run,
+        call.transport.question_wait(),
+        result,
+        again,
+        execute,
+    )
+    .await
+    .map_err(ToolError::refused)
+}
+
+/// Asks the person about a click the tool call refused because its control pays, sends or
+/// deletes. Once they allow it, `again` (a single action) runs; a batch reports the answer
+/// for the step that stopped it.
+async fn after_click_approval<I, F>(
+    runtime: &crate::commands::tasks::TaskRuntime,
+    run: &TaskRun,
+    wait: std::time::Duration,
+    result: Result<Value, String>,
+    again: Option<I>,
+    repeat: impl FnOnce(I) -> F,
+) -> Result<Value, String>
+where
+    F: std::future::Future<Output = Result<Value, String>>,
+{
+    match click_approval::settle(runtime, run, wait).await {
+        click_approval::Outcome::None => result,
+        click_approval::Outcome::Allowed(note) => match again {
+            Some(input) => repeat(input).await,
+            None => click_approval::report(result, note),
+        },
+        click_approval::Outcome::Refused(message) => click_approval::report(result, message),
+    }
 }
 
 pub(super) async fn device_app(
@@ -349,9 +389,21 @@ pub(super) async fn browser_interact(
 ) -> Result<Value, ToolError> {
     let summary = input.summary();
     let workspace = std::path::PathBuf::from(&call.run().workspace);
-    let result = crate::commands::browser::interact(&call.run().id, &workspace, input)
-        .await
-        .map_err(ToolError::refused)?;
+    let (runtime, run) = (call.runtime(), call.run());
+    let interact = |input| crate::commands::browser::interact(&run.id, &workspace, input);
+    let again = input.action.is_some().then(|| input.clone());
+    click_approval::begin(&run.id);
+    let result = interact(input).await;
+    let result = after_click_approval(
+        runtime,
+        run,
+        call.transport.question_wait(),
+        result,
+        again,
+        interact,
+    )
+    .await
+    .map_err(ToolError::refused)?;
     record(
         call.runtime(),
         &call.run().id,

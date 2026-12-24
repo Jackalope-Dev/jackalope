@@ -1,5 +1,7 @@
+import type { RemoteChanges } from '@jackalope/contracts/remote';
 import type { Review as ReviewData } from '@jackalope/contracts/runs';
-import { ChevronRight, FileDiff } from 'lucide-react';
+import { Button } from '@jackalope/ui';
+import { ChevronRight } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { type DiffFile, diffTotals, reviewFiles, splitPath } from './diff';
 
@@ -27,7 +29,7 @@ function FileCard({
   const { name, folder } = splitPath(file.path);
   const status = statusLabels[file.status];
   return (
-    <li className="mobile-diff-file mobile-glass" id={`diff-${file.path}`}>
+    <li className="mobile-diff-file">
       <button type="button" className="mobile-diff-head" aria-expanded={open} onClick={onToggle}>
         <ChevronRight size={18} aria-hidden="true" className="mobile-diff-chevron" />
         <span className="mobile-diff-name">
@@ -70,31 +72,31 @@ function FileCard({
   );
 }
 
-/** Changes few enough to read at once start open. */
-const OPEN_FILES = 3;
-const OPEN_LINES = 120;
-
 /**
- * A finished attempt's changes: what changed in one line, then each file as a card that
- * opens to its lines.
+ * A finished attempt's changes: the totals first, then every file as a row of one list
+ * that opens to its lines. Files start closed so the whole change fits one screen. The
+ * computer's own line counts lead when they cover the same files: a preview leaves out the
+ * lines of files it has no patch for.
  */
-export function Review({ review }: { review: ReviewData }) {
+export function Review({ review, changes }: { review: ReviewData; changes?: RemoteChanges }) {
   const files = useMemo(() => reviewFiles(review.files, review.diff), [review]);
-  const totals = diffTotals(files);
-  const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set());
-  const small = files.length <= OPEN_FILES && totals.additions + totals.deletions <= OPEN_LINES;
-  const isOpen = (file: DiffFile) => toggled.has(file.path) !== small;
+  const parsed = diffTotals(files);
+  const totals =
+    changes?.files === parsed.files
+      ? { ...parsed, additions: changes.added, deletions: changes.removed }
+      : parsed;
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const toggle = (path: string) =>
-    setToggled((current) => {
+    setOpen((current) => {
       const next = new Set(current);
       if (!next.delete(path)) next.add(path);
       return next;
     });
+  const all = files.length > 0 && files.every((file) => open.has(file.path));
   if (!files.length)
     return (
       <div className="mobile-review">
-        <p className="mobile-diff-summary mobile-glass">
-          <FileDiff size={18} aria-hidden="true" />
+        <p className="mobile-diff-summary">
           <strong>No files changed</strong>
         </p>
         {review.note && <p className="mobile-note">{review.note}</p>}
@@ -102,20 +104,27 @@ export function Review({ review }: { review: ReviewData }) {
     );
   return (
     <div className="mobile-review">
-      <p className="mobile-diff-summary mobile-glass">
-        <FileDiff size={18} aria-hidden="true" />
+      <div className="mobile-diff-summary">
         <strong>
           {totals.files} file{totals.files === 1 ? '' : 's'} changed
         </strong>
         <Counts additions={totals.additions} deletions={totals.deletions} />
-      </p>
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-pressed={all}
+          onClick={() => setOpen(new Set(all ? [] : files.map((file) => file.path)))}
+        >
+          {all ? 'Collapse all' : 'Expand all'}
+        </Button>
+      </div>
       {review.note && <p className="mobile-note">{review.note}</p>}
-      <ul className="mobile-diff-files">
+      <ul className="mobile-diff-files mobile-card mobile-glass">
         {files.map((file) => (
           <FileCard
             key={file.path}
             file={file}
-            open={isOpen(file)}
+            open={open.has(file.path)}
             onToggle={() => toggle(file.path)}
           />
         ))}

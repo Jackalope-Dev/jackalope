@@ -688,7 +688,7 @@ async fn handle(request: Request, app: &AppHandle) -> Result<Response, String> {
             draft,
         } => {
             let run = reviewable_run(app, &session_id)?;
-            let changes = super::commit_review::git_working_changes(
+            let changes = super::commit_review::working_changes(
                 run.project_path.clone(),
                 run.workspace.clone(),
             )

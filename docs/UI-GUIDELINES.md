@@ -30,9 +30,10 @@ inferred guess.
 
 ## Navigation and copy
 
-The title bar holds Back and Forward (beside the app name) and command search, the sidebar navigates projects and their work, and
+The title bar holds Back and Forward (beside the app name), command search and the Help menu (help, Discord, feedback, keyboard shortcuts), the sidebar navigates projects and their work, and
 the status bar shows the focused project's branch and activity; its branch menu switches
-and creates branches. Peer workspace views use
+and creates branches. The status bar holds state and tools for the focused work, not links
+to community or feedback. Peer workspace views use
 WorkspacePage for gutters and scrolling,
 WorkspaceHeading for the page title and actions, WorkspaceSectionHeading for
 section titles, and WorkspaceSubnavigation for peer tabs. Keep page headers in
@@ -66,7 +67,17 @@ A page or conversation header is one block with a single divider beneath it; sta
 bars share its surface instead of adding rules. Keep one primary action visible and
 group secondary actions such as pause, stop and reopen in an options menu. Link to more
 of a list with `NoticeRow` (quiet surface, info icon, arrow), not an underlined inline
-link. Conversations put the person's messages on the right as tinted bubbles and
+link. A heading action that only leads to Review steps aside while Review is open, so the
+view never shows two primary buttons. Inbox lists each decision as one compact card (who
+asks, the call clamped to two lines, one action in a shared-width column), so every card
+is the same height at a given width; Details opens the full call, its evidence and risk in
+place. A card's action names what the click does for that state, from the one mapping in
+`lib/catch-up.ts`. A question is answered on its card with the conversation's own question
+component, and a card that is resolved folds out of the list. Inbox also carries what is
+running, how each project stands and accounts near a limit; there is no separate overview
+page. Agent replies keep prose to a reading measure
+while code and tables use the bubble's width, and headings inside a reply are sized as
+section labels. Conversations put the person's messages on the right as tinted bubbles and
 replies on the left beside the speaker's character, with agent Markdown rendered.
 
 The board lays the work stages out as lanes on a sunken surface with cards on the raised
@@ -79,9 +90,9 @@ Draft) rather than giving it its own place. Say "conversation" in copy, never "c
 
 Task titles should be short objectives, with original instructions in task details under Activity.
 Results lead with output. Review gives the changed-file browser the full content
-width, with separate Changes, Checks and Merge views. Put approval and optional
-review actions in a toolbar above the diff; never in a competing side panel. The Merge
-view holds only what decides the merge; receipts such as saved context belong with task
+width on one surface, below readiness and checks. Put approval and optional
+review actions in the readiness bar; never in a competing side panel. The readiness
+section holds only what decides the merge; receipts such as saved context belong with task
 details, and saving a lesson sits under More.
 File review markers are optional tracking, not acceptance or merge gates. Task, planned-task
 and conversation review reuse `ResultReview`; file navigation and diffs reuse `ChangedFiles`.
@@ -187,9 +198,14 @@ and size inputs to what they hold, such as a short code.
 
 Controls use the shared `--control-height` (36px) and `--control-height-compact` (32px)
 for menu rows, segments and dense navigation; coarse pointers raise both to 44px. The sidebar
-leads with Inbox (work across projects that needs the person), Overview (what is running
-and how each project stands) and Library (files work created), then favorite projects and work as tiles, then project folders and the projects
-outside them, each project with its pinned work, folders, live work and an "N more" link to the rest, then Setup (Bots, Agents) and Settings. Prefer
+leads with Inbox alone (work across projects that needs the person, with the key that jumps
+to the next one while any waits), then favorite projects and work as tiles, then project folders and the projects
+outside them, each project with its pinned work, folders, live work and an "N more" row that brings the quiet rest into the list in place, then the pages visited now and then (Library, Bots, Agents) and Settings.
+A sidebar title wraps to two lines before it truncates, row actions lie over the row's end
+instead of moving the title, and a collapsed project shows its counts by status (needs
+you, to review, running). Open work has no tab strip: the sidebar is the list, and the
+open-work shortcuts follow its order. A sidebar row that waits on the person ends in
+a mark whose shape names why: a question, a result to review or a problem. Prefer
 compact layouts that keep this in view over extra padding. Native
 window chrome can follow platform sizing. Dialogs retain viewport space and scroll on
 small windows. Respect reduced motion, including preference changes while open.
@@ -249,7 +265,10 @@ Keep task project, agent, model, account, workspace, context and tool choices
 inspectable. Preserve manual selections when applying inferred defaults.
 Scope and permissions belong beside the action they authorize.
 
-Review shows the patch, checks, attribution and editable commit message before
+Review is one scrolling surface with no tabs inside it, shared by tasks, conversations
+and planned tasks through `ResultReview`: a readiness header (files changed, checks,
+merge target and the merge or pull request action), checks collapsed unless they fail,
+then the patch. It shows the patch, checks, attribution and editable commit message before
 integration. Make worktree removal explicit. Cleanup failure must retain its
 receipt and recovery path without implying that a successful merge failed.
 Never infer success from a fixture or agent-reported status alone.

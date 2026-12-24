@@ -1,4 +1,5 @@
 mod api;
+mod change_counts;
 mod client;
 mod pairing;
 pub mod projects;
@@ -113,6 +114,8 @@ struct Inner {
 pub struct RemoteAccess {
     inner: Arc<Mutex<Inner>>,
     gate: Arc<tokio::sync::Mutex<()>>,
+    /// What ended attempts changed, counted for companions' work lists.
+    changes: Arc<change_counts::ChangeCounts>,
     path: PathBuf,
     runtime: TaskRuntime,
     coordinator: Coordinator,
@@ -201,6 +204,7 @@ impl RemoteAccess {
                 relay: relay::Runtime::new(relay::configured(&app)),
             })),
             gate: Arc::new(tokio::sync::Mutex::new(())),
+            changes: Default::default(),
             path,
             runtime,
             coordinator,

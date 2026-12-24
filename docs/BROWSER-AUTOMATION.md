@@ -54,8 +54,11 @@ or a `role` to be present (on one line when both are given), `gone` text to be a
 and `url` to be part of the address, and reports `expect: "met"` or `ok: false`.
 
 Clicking a control whose label announces a payment, sending or publishing, or deleting
-on a page outside this machine is refused until the call sets `confirm: true`, which an
-agent does only after the person approved. Loopback and file pages are exempt.
+on a page outside this machine asks the person first: "Allow once" lets that one click
+through and "Deny" refuses it. A single action waits for the answer and then runs; a
+`steps` call stops at the click and reports the answer, so the agent sends the click
+and the steps after it again. Nothing the agent sends approves its own click, and a
+project that auto-approves agent requests still asks. Loopback and file pages are exempt.
 
 Page text in results sits between `<<<untrusted <nonce>` and `<nonce> untrusted>>>`
 markers with a nonce made for that call, and the result carries a one-line notice that

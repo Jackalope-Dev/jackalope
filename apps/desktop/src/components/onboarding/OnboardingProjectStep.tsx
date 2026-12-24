@@ -1,5 +1,5 @@
 import { Button, InlineNotice, Input, SegmentedControl } from '@jackalope/ui';
-import { ArrowRight, Cloud, FolderOpen, FolderPlus } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Cloud, FolderOpen, FolderPlus } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import {
   type ArtifactsStatus,
@@ -24,6 +24,7 @@ export function OnboardingProjectStep({
   clearError,
   errorNotice,
   onOpened,
+  onBack,
 }: {
   initialPath: string;
   pendingProject: Project | null;
@@ -35,6 +36,8 @@ export function OnboardingProjectStep({
   errorNotice: ReactNode;
   /** Called with the provisional project; `created` is true for a new folder. */
   onOpened: (project: Project, created: boolean) => Promise<void>;
+  /** Returns to the repositories found on this computer, when that list is available. */
+  onBack?: () => void;
 }) {
   const [path, setPath] = useState(initialPath);
   const [projectMode, setProjectMode] = useState<'existing' | 'new' | 'artifacts'>('existing');
@@ -258,6 +261,7 @@ export function OnboardingProjectStep({
                 id="onboarding-path"
                 className="task-input"
                 placeholder="Paste a repository path"
+                autoFocus
                 value={path}
                 required
                 disabled={!desktop || busy}
@@ -283,6 +287,18 @@ export function OnboardingProjectStep({
         )}
         {!needsConnection && errorNotice}
         <div className="onboarding-actions">
+          {onBack && (
+            <Button
+              type="button"
+              variant="ghost"
+              className="onboarding-actions-start"
+              disabled={busy}
+              onClick={onBack}
+            >
+              <ArrowLeft size={16} />
+              Repositories on this computer
+            </Button>
+          )}
           <Button
             type="submit"
             disabled={

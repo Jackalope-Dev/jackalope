@@ -397,7 +397,7 @@ export function MergeReview({
         <InlineNotice tone="warning">
           {unconfirmed.length > 1
             ? 'Some selected tasks have outcomes to confirm. Open each one and confirm them before merging.'
-            : 'Confirm this result’s outcomes before merging: open Checks, or choose Approve work under Changes.'}
+            : 'Confirm this result’s outcomes before merging: open Checks below, or choose Approve work.'}
         </InlineNotice>
       )}
       <ActionError error={error} />

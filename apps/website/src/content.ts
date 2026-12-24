@@ -322,7 +322,7 @@ export const posts: BlogPost[] = [
       {
         title: '04. Read, check, then decide.',
         paragraphs: [
-          'Open Review and inspect Changes, Checks, and Merge. Read the patch and actual command output, then try the changed behavior. File markers track your place; Approve work records outcome acceptance for the current snapshot. Preparing and applying a merge is a separate action. Changed files need fresh review and checks.',
+          'Open Review and inspect its readiness, checks and changes on one page. Read the patch and actual command output, then try the changed behavior. File markers track your place; Approve work records outcome acceptance for the current snapshot. Preparing and applying a merge is a separate action. Changed files need fresh review and checks.',
           'Ask for another iteration when necessary. Review the combined result before integrating work from multiple tasks. Each task can pass on its own while the combination still needs attention.',
         ],
       },

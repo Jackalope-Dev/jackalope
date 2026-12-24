@@ -1,24 +1,28 @@
 import { flushSync } from 'react-dom';
 
 type ViewTransitionDocument = Document & {
-  startViewTransition?: (update: () => void) => unknown;
+  startViewTransition?: (update: () => void) => { finished: Promise<unknown> };
 };
+
+/** Deeper screens enter from the right and leave to it; peers cross-fade. */
+export type Direction = 'forward' | 'back' | 'fade';
 
 /**
  * Moves between screens. Where the WebView supports view transitions and motion is
- * allowed, the tapped element grows into the next screen (which carries the same
- * `view-transition-name` in CSS); otherwise the screen simply changes. The update itself
- * never waits on the animation.
+ * allowed, the old screen slides out as the next slides in along the direction of travel
+ * (the animation is in mobile.css, keyed on `data-nav`); otherwise the screen simply
+ * changes. The update itself never waits on the animation.
  */
-export function moveTo(update: () => void, from?: HTMLElement | null) {
+export function moveTo(update: () => void, direction: Direction = 'fade') {
   const doc = document as ViewTransitionDocument;
   if (!doc.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
     update();
     return;
   }
-  if (from) from.style.viewTransitionName = 'mobile-focus';
-  doc.startViewTransition(() => {
-    if (from) from.style.viewTransitionName = '';
-    flushSync(update);
-  });
+  const root = document.documentElement;
+  root.dataset.nav = direction;
+  const done = () => {
+    if (root.dataset.nav === direction) delete root.dataset.nav;
+  };
+  doc.startViewTransition(() => flushSync(update)).finished.then(done, done);
 }

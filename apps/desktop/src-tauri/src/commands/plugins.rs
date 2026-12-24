@@ -168,6 +168,8 @@ pub struct MarketplaceView {
     pub skipped: usize,
     /// Jackalope's own directory.
     pub own: bool,
+    /// A folder on this computer, read in place.
+    pub local: bool,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -247,6 +249,9 @@ pub struct Overview {
 
 /// The folder holding a marketplace's `.claude-plugin/marketplace.json`.
 fn catalog_root(paths: &Paths, name: &str, marketplace: &Marketplace) -> PathBuf {
+    if let Some(folder) = &marketplace.folder {
+        return folder.clone();
+    }
     let mut root = paths.marketplace(name);
     for part in marketplace
         .source
@@ -278,10 +283,14 @@ fn local_inventory(
     let PluginSource::Relative(path) = &entry.source else {
         return Err("The plugin is not kept inside its marketplace.".into());
     };
-    if matches!(marketplace.source, Source::Url { .. }) {
+    if marketplace.folder.is_none() && matches!(marketplace.source, Source::Url { .. }) {
         return Err(LINK_ONLY.into());
     }
     let directory = manifest::resolve_inside(root, path)?;
+    // A local folder changes in place, so it is read every time.
+    if marketplace.folder.is_some() {
+        return manifest::read_inventory(&directory, Some(&entry.raw));
+    }
     cached(
         format!(
             "market:{name}:{}:{}",
@@ -478,7 +487,7 @@ fn overview(context: &Context) -> Overview {
         };
         marketplaces.push(MarketplaceView {
             name: name.clone(),
-            source: marketplace.source.label(),
+            source: marketplace.label(),
             owner: catalog.as_ref().map(|catalog| catalog.owner.clone()),
             description: catalog
                 .as_ref()
@@ -490,6 +499,7 @@ fn overview(context: &Context) -> Overview {
             skipped: catalog.as_ref().map_or(0, |catalog| catalog.skipped),
             own: name == store::DEFAULT_MARKETPLACE
                 && marketplace.source == Source::default_marketplace(),
+            local: marketplace.folder.is_some(),
         });
         if let Some(catalog) = catalog {
             for entry in &catalog.plugins {
@@ -568,7 +578,14 @@ fn overview(context: &Context) -> Overview {
         installs,
         claude_marketplaces: claude_marketplaces(&state),
         support: super::agents::builtin()
-            .map(|agent| projection::support(&agent.id, &agent.name, &agent.capabilities.direct))
+            .map(|agent| {
+                projection::support(
+                    &agent.id,
+                    &agent.name,
+                    agent.shared_skills,
+                    &agent.capabilities.direct,
+                )
+            })
             .collect(),
     }
 }
@@ -653,6 +670,7 @@ fn keep_marketplace(
         fetched.catalog.name,
         Marketplace {
             source,
+            folder: None,
             commit: fetched.commit,
             fetched_at: Some(now()),
             error: None,
@@ -683,7 +701,7 @@ fn refresh_one(
         Ok(fetched) => {
             let _ = fetch::remove_tree(&fetched.staging);
             format!(
-                "This marketplace now calls itself {}. Remove it and add it again.",
+                "This marketplace now calls itself {}. {RENAMED}",
                 fetched.catalog.name
             )
         }
@@ -691,6 +709,98 @@ fn refresh_one(
     };
     if let Some(marketplace) = state.marketplaces.get_mut(name) {
         marketplace.error = Some(problem);
+    }
+    store::save(&context.paths, &state)
+}
+
+const RENAMED: &str = "Remove it and add it again.";
+
+/// The folder an absolute path names, for a marketplace kept on this computer.
+/// `~/` stands for the home folder.
+fn local_folder(text: &str) -> Option<PathBuf> {
+    let text = text.trim().trim_matches('"');
+    if text.contains('\0') {
+        return None;
+    }
+    if let Some(rest) = text.strip_prefix("~/") {
+        return super::platform::home_dir().map(|home| home.join(rest));
+    }
+    let path = Path::new(text);
+    path.is_absolute().then(|| path.to_path_buf())
+}
+
+/// Adds a folder on this computer as a marketplace that is read in place:
+/// nothing is copied until a plugin from it is installed. A folder that uses
+/// the name of Jackalope's own marketplace stands in for it until removed.
+fn add_local(context: &Context, folder: &Path) -> Result<String, String> {
+    let folder = dunce::canonicalize(folder)
+        .ok()
+        .filter(|folder| folder.is_dir())
+        .ok_or("That folder does not exist on this computer.")?;
+    let catalog = read_catalog(&folder)?;
+    manifest::allowed_marketplace_name(&catalog.name, false)?;
+    let _guard = lock();
+    let mut state = store::load(&context.paths);
+    if state
+        .marketplaces
+        .values()
+        .any(|marketplace| marketplace.folder.as_deref() == Some(folder.as_path()))
+    {
+        return Err("That marketplace is already added.".into());
+    }
+    let replaces_default = match state.marketplaces.get(&catalog.name) {
+        Some(existing)
+            if catalog.name == store::DEFAULT_MARKETPLACE
+                && existing.folder.is_none()
+                && existing.source == Source::default_marketplace() =>
+        {
+            true
+        }
+        Some(_) => {
+            return Err(format!(
+                "A marketplace named {} is already added. Remove it to add this one.",
+                catalog.name
+            ))
+        }
+        None => false,
+    };
+    state
+        .marketplaces
+        .insert(catalog.name.clone(), Marketplace::local(folder, now()));
+    store::save(&context.paths, &state)?;
+    if replaces_default {
+        let _ = fetch::remove_tree(&context.paths.marketplace(&catalog.name));
+    }
+    Ok(catalog.name)
+}
+
+/// Reads a local marketplace's catalog again and records whether it still loads.
+fn refresh_local(context: &Context, name: &str, folder: &Path) -> Result<(), String> {
+    let outcome = read_catalog(folder).and_then(|catalog| {
+        if catalog.name == name {
+            Ok(())
+        } else {
+            Err(format!(
+                "This marketplace now calls itself {}. {RENAMED}",
+                catalog.name
+            ))
+        }
+    });
+    let _guard = lock();
+    let mut state = store::load(&context.paths);
+    let Some(marketplace) = state
+        .marketplaces
+        .get_mut(name)
+        .filter(|marketplace| marketplace.folder.as_deref() == Some(folder))
+    else {
+        return Ok(());
+    };
+    match outcome {
+        Ok(()) => {
+            marketplace.fetched_at = Some(now());
+            marketplace.error = None;
+        }
+        Err(error) => marketplace.error = Some(error),
     }
     store::save(&context.paths, &state)
 }
@@ -732,7 +842,9 @@ struct Materialized {
 fn materialize(paths: &Paths, located: &Located, reuse: bool) -> Result<Materialized, String> {
     let (remote, sparse, reference, sha) = match &located.entry.source {
         PluginSource::Relative(path) => {
-            if matches!(located.listing.source, Source::Url { .. }) {
+            if located.listing.folder.is_none()
+                && matches!(located.listing.source, Source::Url { .. })
+            {
                 return Err(LINK_ONLY.into());
             }
             return Ok(Materialized {
@@ -853,8 +965,8 @@ pub struct Detail {
 
 fn origin(located: &Located) -> String {
     match &located.entry.source {
-        PluginSource::Relative(path) if path.is_empty() => located.listing.source.label(),
-        PluginSource::Relative(path) => format!("{} · {path}", located.listing.source.label()),
+        PluginSource::Relative(path) if path.is_empty() => located.listing.label(),
+        PluginSource::Relative(path) => format!("{} · {path}", located.listing.label()),
         source => source.label(),
     }
 }
@@ -1117,6 +1229,13 @@ pub async fn plugins_marketplace_add(
     request: AddRequest,
 ) -> Result<Overview, String> {
     let context = Context::new(&runtime);
+    if let Some(folder) = local_folder(&request.source) {
+        return blocking(move || {
+            add_local(&context, &folder)?;
+            Ok(overview(&context))
+        })
+        .await;
+    }
     let source = parse_source(&request)?;
     let body = catalog_body(&source).await?;
     blocking(move || {
@@ -1151,15 +1270,19 @@ pub async fn plugins_marketplace_refresh(
     name: Option<String>,
 ) -> Result<Overview, String> {
     let context = Context::new(&runtime);
-    let targets: Vec<(String, Source)> = store::load(&context.paths)
+    let targets: Vec<(String, Marketplace)> = store::load(&context.paths)
         .marketplaces
         .into_iter()
         .filter(|(known, _)| name.as_ref().is_none_or(|name| name == known))
-        .map(|(known, marketplace)| (known, marketplace.source))
         .collect();
-    for (known, source) in targets {
-        let body = catalog_body(&source).await;
+    for (known, marketplace) in targets {
         let context = context.clone();
+        if let Some(folder) = marketplace.folder {
+            blocking(move || refresh_local(&context, &known, &folder)).await?;
+            continue;
+        }
+        let source = marketplace.source;
+        let body = catalog_body(&source).await;
         blocking(move || refresh_one(&context, &known, source, body)).await?;
     }
     blocking(move || Ok(overview(&context))).await
@@ -1176,13 +1299,17 @@ pub async fn plugins_marketplace_remove(
     blocking(move || {
         let _guard = lock();
         let mut state = store::load(&context.paths);
-        if !manifest::valid_id(&name) || state.marketplaces.remove(&name).is_none() {
+        if !manifest::valid_id(&name) {
             return Err(NOT_ADDED.into());
         }
-        if name == store::DEFAULT_MARKETPLACE {
+        let removed = state.marketplaces.remove(&name).ok_or(NOT_ADDED)?;
+        // Removing a local stand-in leaves the choice about Jackalope's own
+        // marketplace as it was, so the default comes back unless it was removed.
+        if name == store::DEFAULT_MARKETPLACE && removed.folder.is_none() {
             state.default_removed = true;
         }
         store::save(&context.paths, &state)?;
+        // A local marketplace has no copy here; its own folder is never touched.
         let _ = fetch::remove_tree(&context.paths.marketplace(&name));
         Ok(overview(&context))
     })
@@ -1215,7 +1342,7 @@ pub async fn plugins_inspect(
         Ok(Detail {
             plugin,
             marketplace,
-            marketplace_source: located.listing.source.label(),
+            marketplace_source: located.listing.label(),
             origin: origin(&located),
             commit: files.commit,
             pinned: located.entry.source.pinned(),

@@ -1,8 +1,15 @@
 import { describeError } from '@jackalope/contracts/errors';
 import type { PendingUserPrompt } from '@jackalope/contracts/runs';
 import { Badge, Button, Checkbox, InlineNotice, Textarea } from '@jackalope/ui';
-import { Check, ExternalLink, Hand, MessageCircleQuestion, ShieldQuestion } from 'lucide-react';
-import { type ReactNode, useRef, useState } from 'react';
+import {
+  Check,
+  ExternalLink,
+  Hand,
+  MessageCircleQuestion,
+  ShieldQuestion,
+  Undo2,
+} from 'lucide-react';
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react';
 import {
   HUMAN_DECLINED,
   HUMAN_DONE,
@@ -12,7 +19,9 @@ import {
   opensOnPhone,
   questionShape,
   shownAnswer,
+  UNDO_MS,
 } from './answers';
+import { haptic } from './haptics';
 
 const humanKinds = {
   secret: 'Add a secret',
@@ -28,14 +37,12 @@ function Option({
   label,
   recommended,
   primary,
-  sending,
   disabled,
   onChoose,
 }: {
   label: string;
   recommended?: boolean;
   primary?: boolean;
-  sending: boolean;
   disabled: boolean;
   onChoose: () => void;
 }) {
@@ -43,10 +50,9 @@ function Option({
     <Button
       type="button"
       variant={primary ? 'primary' : 'outline'}
+      size="lg"
       className="mobile-option"
       disabled={disabled}
-      loading={sending}
-      loadingLabel="Sending…"
       onClick={onChoose}
     >
       <span className="mobile-option-label">{label}</span>
@@ -59,6 +65,8 @@ function Option({
  * A question from an agent, answerable in one or two taps: a choice sends on tap, a
  * permission request is Allow or Deny, several choices send together, and a step only the
  * person can take is marked done or declined. Questions an agent answered show read-only.
+ * A one-tap answer waits a few seconds on this phone with Undo beside it, because the
+ * computer cannot take an answer back; leaving the screen sends it at once.
  */
 export function Question({
   prompt,
@@ -78,16 +86,20 @@ export function Question({
   const [writing, setWriting] = useState(false);
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const inFlight = useRef(false);
+  // A one-tap answer on its way: held for the undo window, then sending.
+  const [held, setHeld] = useState<{ value: string; key: string } | null>(null);
+  const [picked, setPicked] = useState('');
   const answered = prompt.status === 'answered' || sent !== null;
-  const locked = !active || answered || sending !== null;
+  const locked = !active || answered || sending !== null || held !== null;
   const respond = async (value: string, key = value) => {
-    if (locked || inFlight.current || !value.trim()) return;
+    if (!active || answered || inFlight.current || !value.trim()) return;
     inFlight.current = true;
     setSending(key);
     setError('');
     try {
       await onAnswer(value);
       setSent(value);
+      haptic('success');
     } catch (cause) {
       setError(describeError(cause));
     } finally {
@@ -95,6 +107,42 @@ export function Question({
       setSending(null);
     }
   };
+  const send = useRef(respond);
+  send.current = respond;
+  const choose = (value: string, shown = value, key = value) => {
+    if (locked) return;
+    haptic();
+    setPicked(shown);
+    setHeld({ value, key });
+  };
+  useEffect(() => {
+    if (!held) return;
+    const go = () => {
+      setHeld(null);
+      void send.current(held.value, held.key);
+    };
+    const timer = setTimeout(go, UNDO_MS);
+    // A backgrounded WebView may never run the timer, so the answer goes before it hides.
+    const hide = () => {
+      if (document.visibilityState !== 'hidden') return;
+      clearTimeout(timer);
+      go();
+    };
+    document.addEventListener('visibilitychange', hide);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', hide);
+    };
+  }, [held]);
+  const leaving = useRef({ held, onAnswer });
+  leaving.current = { held, onAnswer };
+  useEffect(
+    () => () => {
+      const { held: unsent, onAnswer: answer } = leaving.current;
+      if (unsent) void answer(unsent.value).catch(() => {});
+    },
+    [],
+  );
   const action = prompt.humanAction;
   const Mark =
     shape.kind === 'human'
@@ -151,6 +199,35 @@ export function Question({
     );
   } else if (!active) {
     body = <p className="mobile-note">This attempt ended before the question was answered.</p>;
+  } else if (held || (sending !== null && sending !== 'text' && sending !== 'multi')) {
+    body = (
+      <div className="mobile-question-held" role="status">
+        <span className="mobile-question-held-text">
+          <small>{held ? 'Sending in a moment' : 'Sending…'}</small>
+          {picked}
+        </span>
+        {held && (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              haptic();
+              setHeld(null);
+            }}
+          >
+            <Undo2 size={16} aria-hidden="true" />
+            Undo
+          </Button>
+        )}
+        {held && (
+          <span
+            className="mobile-question-held-bar"
+            style={{ '--undo': `${UNDO_MS}ms` } as CSSProperties}
+            aria-hidden="true"
+          />
+        )}
+      </div>
+    );
   } else if (shape.kind === 'human' && action) {
     const steps = instructionSteps(action.instructions);
     body = (
@@ -198,16 +275,14 @@ export function Question({
         <div className="mobile-question-pair">
           <Option
             label="Decline"
-            sending={sending === HUMAN_DECLINED}
             disabled={locked}
-            onChoose={() => void respond(humanAnswer(HUMAN_DECLINED, text), HUMAN_DECLINED)}
+            onChoose={() => choose(humanAnswer(HUMAN_DECLINED, text), 'Decline', HUMAN_DECLINED)}
           />
           <Option
             label="Done"
             primary
-            sending={sending === HUMAN_DONE}
             disabled={locked}
-            onChoose={() => void respond(humanAnswer(HUMAN_DONE, text), HUMAN_DONE)}
+            onChoose={() => choose(humanAnswer(HUMAN_DONE, text), 'Done', HUMAN_DONE)}
           />
         </div>
         {!writing && (
@@ -232,26 +307,18 @@ export function Question({
         <div className="mobile-question-pair">
           <Option
             label={shape.kind === 'permission' ? 'Deny' : deny}
-            sending={sending === deny}
             disabled={locked}
-            onChoose={() => void respond(deny)}
+            onChoose={() => choose(deny)}
           />
           <Option
             label={shape.kind === 'permission' ? (more.length ? allow : 'Allow') : allow}
             primary
-            sending={sending === allow}
             disabled={locked}
-            onChoose={() => void respond(allow)}
+            onChoose={() => choose(allow)}
           />
         </div>
         {more.map((option) => (
-          <Option
-            key={option}
-            label={option}
-            sending={sending === option}
-            disabled={locked}
-            onChoose={() => void respond(option)}
-          />
+          <Option key={option} label={option} disabled={locked} onChoose={() => choose(option)} />
         ))}
       </>
     );
@@ -303,9 +370,8 @@ export function Question({
             label={option}
             recommended={option === prompt.recommended}
             primary={option === prompt.recommended}
-            sending={sending === option}
             disabled={locked}
-            onChoose={() => void respond(option)}
+            onChoose={() => choose(option)}
           />
         ))}
         {shape.other &&

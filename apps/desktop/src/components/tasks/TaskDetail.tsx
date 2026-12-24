@@ -295,6 +295,9 @@ export function TaskDetail({
     }
   };
   const primaryAction = () => inspect(decision.section);
+  // Review carries its own approve and merge actions, so a heading action that only leads
+  // there steps aside while Review is open.
+  const leadsToReview = ['changes', 'integrate', 'verify', 'delivery'].includes(decision.section);
 
   useEffect(() => {
     if (tab !== 'activity' || !detailsOpen || !isLatest || connections !== null) return;
@@ -530,7 +533,7 @@ export function TaskDetail({
               />
               <StopInterrupted run={run} disabled={acting || submitting} onStopped={refresh} />
             </>
-          ) : !active && isLatest ? (
+          ) : !active && isLatest && !(tab === 'changes' && leadsToReview) ? (
             <Button
               disabled={acting || submitting}
               loading={acting}
@@ -677,9 +680,6 @@ export function TaskDetail({
             action={
               active ? (
                 <div className="task-detail-utilities">
-                  {!!pending.length && (
-                    <Button onClick={() => inspect('question')}>Answer question</Button>
-                  )}
                   <SplitTaskButton
                     run={run}
                     onResult={(message, failed) => (failed ? setError : setNotice)(message)}

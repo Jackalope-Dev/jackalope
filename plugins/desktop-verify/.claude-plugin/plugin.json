@@ -1,0 +1,8 @@
+{
+  "name": "desktop-verify",
+  "version": "1.0.0",
+  "description": "Checks a change to a native app in its real window with desktop control: ask for the window, act on it, confirm the result and capture it.",
+  "author": { "name": "Jackalope" },
+  "license": "Apache-2.0",
+  "keywords": ["desktop", "native", "screenshots"]
+}

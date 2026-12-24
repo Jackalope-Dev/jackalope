@@ -1,6 +1,8 @@
 {
   "name": "jackalope",
-  "owner": { "name": "Jackalope" },
+  "owner": {
+    "name": "Jackalope"
+  },
   "metadata": {
     "description": "Plugins the Jackalope team maintains and reviews."
   },
@@ -9,28 +11,122 @@
       "name": "review-checklist",
       "source": "./review-checklist",
       "description": "A review pass that checks a change against its request, its tests and its risk before it is called done.",
-      "version": "1.0.0",
-      "author": { "name": "Jackalope" },
+      "version": "1.1.0",
+      "author": {
+        "name": "Jackalope"
+      },
       "category": "Quality",
       "keywords": ["review", "checklist", "quality"]
+    },
+    {
+      "name": "pr-ready",
+      "source": "./pr-ready",
+      "description": "Gets a branch ready to merge: checks run, the diff read, a clear commit message and a pull request description a reviewer can act on.",
+      "version": "1.0.0",
+      "author": {
+        "name": "Jackalope"
+      },
+      "category": "Quality",
+      "keywords": ["pull-request", "review", "git"]
+    },
+    {
+      "name": "bug-hunt",
+      "source": "./bug-hunt",
+      "description": "A debugging discipline: reproduce the bug, isolate its cause, fix that cause and leave a test that fails without the fix.",
+      "version": "1.0.0",
+      "author": {
+        "name": "Jackalope"
+      },
+      "category": "Debugging",
+      "keywords": ["debugging", "bugs", "tests"]
+    },
+    {
+      "name": "test-writer",
+      "source": "./test-writer",
+      "description": "Writes focused tests in the project's own framework and style, and proves each one can fail.",
+      "version": "1.0.0",
+      "author": {
+        "name": "Jackalope"
+      },
+      "category": "Testing",
+      "keywords": ["tests", "testing", "quality"]
     },
     {
       "name": "browser-verify",
       "source": "./browser-verify",
       "description": "Checks a web change in the browser: open the page, exercise the change and capture what it looks like.",
-      "version": "1.0.0",
-      "author": { "name": "Jackalope" },
-      "category": "Quality",
+      "version": "1.1.0",
+      "author": {
+        "name": "Jackalope"
+      },
+      "category": "Verification",
       "keywords": ["browser", "screenshots", "accessibility"]
+    },
+    {
+      "name": "desktop-verify",
+      "source": "./desktop-verify",
+      "description": "Checks a change to a native app in its real window with desktop control: ask for the window, act on it, confirm the result and capture it.",
+      "version": "1.0.0",
+      "author": {
+        "name": "Jackalope"
+      },
+      "category": "Verification",
+      "keywords": ["desktop", "native", "screenshots"]
+    },
+    {
+      "name": "security-review",
+      "source": "./security-review",
+      "description": "Reviews a diff for injection, leaked secrets, missing authorization, unsafe deserialization and other ways untrusted input reaches something that matters.",
+      "version": "1.0.0",
+      "author": {
+        "name": "Jackalope"
+      },
+      "category": "Security",
+      "keywords": ["security", "review", "audit"]
+    },
+    {
+      "name": "dependency-update",
+      "source": "./dependency-update",
+      "description": "Upgrades dependencies safely: one at a time, with the changelog read, the lockfile kept in step and the project's checks run.",
+      "version": "1.0.0",
+      "author": {
+        "name": "Jackalope"
+      },
+      "category": "Maintenance",
+      "keywords": ["dependencies", "upgrades", "maintenance"]
+    },
+    {
+      "name": "docs-sync",
+      "source": "./docs-sync",
+      "description": "Keeps documentation true after a code change: finds every place that describes what changed and updates it in the same change.",
+      "version": "1.0.0",
+      "author": {
+        "name": "Jackalope"
+      },
+      "category": "Writing",
+      "keywords": ["documentation", "docs", "maintenance"]
     },
     {
       "name": "release-notes",
       "source": "./release-notes",
       "description": "Writes release notes from merged work, grouped for the people who read them.",
       "version": "1.0.0",
-      "author": { "name": "Jackalope" },
+      "author": {
+        "name": "Jackalope"
+      },
       "category": "Writing",
       "keywords": ["release", "changelog", "notes"]
+    },
+    {
+      "name": "onboarding-map",
+      "source": "./onboarding-map",
+      "description": "Maps an unfamiliar repository: what it is, how to run and check it, where things live and where to start reading.",
+      "version": "1.0.0",
+      "author": {
+        "name": "Jackalope"
+      },
+      "category": "Exploration",
+      "keywords": ["onboarding", "architecture", "exploration"]
     }
   ]
 }

@@ -1,0 +1,13 @@
+{
+  "name": "example-plugin",
+  "source": "./example-plugin",
+  "description": "A template that shows every part of a plugin: a skill, a command, an agent, a hook and an MCP server. Copy it to start your own.",
+  "version": "1.0.0",
+  "author": { "name": "Jackalope" },
+  "category": "Examples",
+  "keywords": ["example", "template"],
+  "runs": [
+    "hook SessionStart: echo \"example-plugin is loaded. Replace this hook or delete hooks/hooks.json.\"",
+    "mcp example: replace-with-your-server-command --stdio"
+  ]
+}

@@ -205,6 +205,7 @@ export function TaskDelivery({
         )}
         {!(pullRequest && isOpenPullRequest(pullRequest)) &&
           !onTarget &&
+          !integrated &&
           host?.capabilities.create !== false && (
             <CreatePullRequest
               run={run}

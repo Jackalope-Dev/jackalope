@@ -5,8 +5,8 @@ one to every agent that can use it. It defines no package format of its own.
 
 - A plugin is a folder with `.claude-plugin/plugin.json` and the standard plugin
   folders: skills, commands, agents, hooks and MCP servers.
-- A marketplace is a `.claude-plugin/marketplace.json` in a Git repository or at an
-  HTTPS link.
+- A marketplace is a `.claude-plugin/marketplace.json` in a Git repository, at an
+  HTTPS link or in a folder on this computer.
 - `.jackalope-plugin/plugin.json` is reserved for Jackalope-only additions to a
   plugin. Nothing reads it yet; do not use the name for anything else.
 
@@ -28,6 +28,25 @@ HTTPS without following redirects, up to 2 MB. A failed refresh keeps the last g
 copy and shows the reason. The page refreshes marketplaces older than a day when it
 opens. Names Claude Code reserves are refused, and Anthropic's names load only from
 `github.com/anthropics`.
+
+### Local folders
+
+A marketplace can also be a folder on this computer: paste its full path (or `~/…`) in
+Add marketplace, or use **Choose folder…**. The folder must hold
+`.claude-plugin/marketplace.json`. Jackalope reads it where it is and copies nothing for
+the listing; the marketplace shows a Local folder badge and its path, and Refresh reads
+the catalog again. Plugins kept inside it are read on every look, so an edit shows in
+Browse and in the consent sheet without a commit or a push, and an installed copy that
+differs offers an update. Installing copies the plugin into the cache under its content
+hash and goes through the same consent sheet, size limits and path checks as a fetched
+plugin; a plugin folder that is a link out of the marketplace folder is refused, and
+links inside a plugin are skipped. Removing the marketplace never touches the folder.
+
+A local folder whose catalog is named `jackalope` stands in for Jackalope's own
+marketplace while it is added, so the repository's `plugins` folder can be tested as it
+is; removing it brings the built-in one back. Any other name that is already added is
+refused. Saved state marks a local marketplace with a `folder` path; stores written
+before it load unchanged.
 
 ## Untrusted content
 
@@ -85,13 +104,41 @@ translated for other agents.
 
 ## The directory in this repository
 
-`plugins/` is the marketplace Jackalope ships with. `plugins/CONTRIBUTING.md` covers
-submissions, and `node scripts/check-plugins.mjs` validates the folder
-(`node --test scripts/check-plugins.test.mjs` covers the validator).
+`plugins/` is the marketplace Jackalope ships with; its
+[README](../plugins/README.md) is the catalogue. The default plugins hold instructions
+only (skills, and commands that point at them), so installing one runs nothing:
+
+| Plugin | Skill | Command |
+| --- | --- | --- |
+| `review-checklist` | Check a change against its request, tests and risk | |
+| `pr-ready` | Checks, diff, commit message and pull request description | `/pr-ready:pr-ready` |
+| `bug-hunt` | Reproduce, isolate, fix the cause, add a regression test | |
+| `test-writer` | Focused tests in the project's framework, each shown to fail | |
+| `browser-verify` | Exercise a web change with the [browser tools](BROWSER-AUTOMATION.md) | |
+| `desktop-verify` | Check a native app with [desktop control](DESKTOP-CONTROL.md) | |
+| `security-review` | Trace untrusted input to sinks in a diff | `/security-review:security-review` |
+| `dependency-update` | One upgrade at a time, with the changelog read | |
+| `docs-sync` | Correct documentation a code change makes false | |
+| `release-notes` | Release notes from merged work | `/release-notes:release-notes` |
+| `onboarding-map` | A one-page map of an unfamiliar repository | `/onboarding-map:map` |
+
+`plugins/example-plugin` is a template with every part (skill, command, agent, hook,
+MCP server). It is deliberately not listed in `marketplace.json`, because its hook and
+server are placeholders; its entry lives in its own `marketplace-entry.json`.
+
+[plugins/CONTRIBUTING.md](../plugins/CONTRIBUTING.md) covers submissions.
+`node scripts/check-plugins.mjs` validates the folder and runs in `pnpm verify`
+(`node --test scripts/check-plugins.test.mjs` covers the validator). It checks the
+marketplace and each manifest against the plugin format, skill, command and agent
+front matter, file types and sizes, relative links, and that every hook, MCP server
+and script is declared under the entry's `runs`. It refuses install scripts, hooks
+that reach the network, encoded or hidden text, commands a skill would run while
+loading, and anything that runs in a plugin published by Jackalope.
 
 ## Verification
 
 Native tests in `commands/plugins/tests.rs` cover marketplace and manifest parsing
 (valid, malformed and hostile paths), the content hash, consent changes, launch
-arguments and delivery planning. The browser preview has no native side and shows
-sample plugins.
+arguments, delivery planning and local-folder marketplaces (read in place, refresh,
+the stand-in for the built-in name, links out of the folder, older saved state). The
+browser preview has no native side and shows the eleven default plugins as samples.

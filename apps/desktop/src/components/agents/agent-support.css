@@ -1,0 +1,53 @@
+/* An agent's capability record: what works in full, then partial and missing with reasons. */
+.agent-support {
+  display: grid;
+  gap: 16px;
+  font-size: var(--text-sm);
+}
+.agent-support-group {
+  display: grid;
+  gap: 8px;
+}
+.agent-support-group h4 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+.agent-support-group[data-state="full"] h4 svg {
+  color: var(--color-success);
+}
+.agent-support-group[data-state="partial"] h4 svg {
+  color: var(--color-warning);
+}
+.agent-support-group ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: 6px 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.agent-support-group:not([data-state="full"]) ul {
+  grid-template-columns: minmax(0, 1fr);
+}
+.agent-support-group li {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.agent-support-group:not([data-state="full"]) li {
+  grid-template-columns: minmax(0, 220px) minmax(0, 1fr);
+  gap: 2px 16px;
+}
+.agent-support-note {
+  color: var(--color-text-secondary);
+}
+@container (max-width: 560px) {
+  .agent-support-group:not([data-state="full"]) li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -206,7 +206,8 @@ if [ "$browser" = chrome ]; then
 fi
 id bot >/dev/null 2>&1 || useradd --create-home --shell /bin/bash bot
 npm install --global --no-fund --no-audit {npm}
-chmod 0755 /usr/local/lib/node_modules/agent-browser/bin/agent-browser-linux-* 2>/dev/null || true
+chmod 0755 /usr/local/lib/node_modules/agent-browser/node_modules/@agent-browser/cli-linux-*/bin/agent-browser \
+  /usr/local/lib/node_modules/agent-browser/bin/agent-browser-linux-* 2>/dev/null || true
 decode() {{ base64 -d > "$1.tmp" && mv "$1.tmp" "$1"; }}
 decode /opt/jackalope/agent.py <<'JACKALOPE_AGENT'
 {agent}

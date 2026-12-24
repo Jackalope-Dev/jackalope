@@ -656,6 +656,7 @@ export function LiveSessionView({
       />
     );
   };
+  const withComposer = tab === 'conversation' || tab === 'changes' || tab === 'preview';
   return (
     <section
       className={`live-session${detached ? ' live-session-detached' : ''}`}
@@ -898,7 +899,12 @@ export function LiveSessionView({
             }}
             items={[
               { id: 'conversation', label: 'Conversation' },
-              { id: 'changes', label: 'Review' },
+              {
+                id: 'changes',
+                label: 'Review',
+                // Changed files still to merge, so the tab says whether there is anything to review.
+                count: !integrated && latestChanges?.files ? latestChanges.files : undefined,
+              },
               ...(simple
                 ? []
                 : [
@@ -915,7 +921,13 @@ export function LiveSessionView({
         </div>
       )}
       <div className="live-columns">
-        <div className="live-conversation" hidden={tab !== 'conversation'}>
+        {/* Review and Preview keep the composer under them: a follow-up is the usual next
+            step when either finds a problem. Only the transcript steps aside. */}
+        <div
+          className="live-conversation"
+          hidden={!withComposer}
+          data-composer-only={(withComposer && tab !== 'conversation') || undefined}
+        >
           {!collapsed && (
             <Transcript
               handle={transcript}
@@ -1008,7 +1020,16 @@ export function LiveSessionView({
           <SessionComposer
             key={session.id}
             session={session}
-            onSent={() => {
+            onSent={async () => {
+              // A follow-up sent from Review returns to the conversation and lets the
+              // queue Review paused run again.
+              if (tab !== 'conversation') {
+                setTab('conversation');
+                if (pausedForReview.current) {
+                  pausedForReview.current = false;
+                  await sessionCommand('action', { id: session.id, action: 'resume' });
+                }
+              }
               transcript.current?.scrollToLatest();
               return refresh();
             }}
@@ -1210,6 +1231,17 @@ const SessionMessageRow = memo(function SessionMessageRow({
   const markFormatted = useCallback(() => {
     if (runId) actions.current.formatted.add(runId);
   }, [actions, runId]);
+  const receipt = message.canceled
+    ? 'Canceled'
+    : run
+      ? isActive(run)
+        ? 'Working'
+        : sessionRunNeedsAttention(run)
+          ? 'Needs attention'
+          : ''
+      : batchFailed
+        ? 'Needs attention'
+        : 'Queued';
   return (
     <>
       <article
@@ -1229,17 +1261,7 @@ const SessionMessageRow = memo(function SessionMessageRow({
         )}
         <p data-find-part={searchable ? 0 : undefined}>{message.text}</p>
         <div className="live-receipt">
-          {message.canceled
-            ? 'Canceled'
-            : run
-              ? isActive(run)
-                ? 'Working'
-                : sessionRunNeedsAttention(run)
-                  ? 'Needs attention'
-                  : ''
-              : batchFailed
-                ? 'Needs attention'
-                : 'Queued'}
+          {receipt && <span>{receipt}</span>}
           {!message.runId && !message.canceled && (
             <button
               type="button"

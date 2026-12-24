@@ -1,0 +1,8 @@
+{
+  "name": "dependency-update",
+  "version": "1.0.0",
+  "description": "Upgrades dependencies safely: one at a time, with the changelog read, the lockfile kept in step and the project's checks run.",
+  "author": { "name": "Jackalope" },
+  "license": "Apache-2.0",
+  "keywords": ["dependencies", "upgrades", "maintenance"]
+}

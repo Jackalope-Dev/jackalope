@@ -37,7 +37,9 @@ const f = window.taskFixture = {
    useExecutionStore.setState({ selectedId: 'sample', drafts: {}, runs: [{...base, status, ...extra}] });
  },
 };
-window.__TAURI_INTERNALS__ = { invoke: async (command, args = {}) => {
+window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
+window.__TAURI_INTERNALS__ = { transformCallback: () => 0, unregisterCallback: () => {}, metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } }, invoke: async (command, args = {}) => {
+ if(command.startsWith('plugin:')) return 0;
  f.calls.push({command, ...args});
  switch(command) {
   case 'task_followup_snapshot': return structuredClone(f.followups);
@@ -120,7 +122,7 @@ try {
     await page.screenshot({ path: `${output}/load-failure.png` });
     throw error;
   }
-  assert.equal(await page.getByRole('tab').count(), 4);
+  assert.equal(await page.getByRole('tab').count(), 6);
   const tabs = page.getByRole('tablist', { name: 'Task sections' });
   await tabs.getByRole('tab', { name: 'Result', exact: true }).focus();
   await page.keyboard.press('ArrowRight');
@@ -250,13 +252,6 @@ try {
           await page.locator('.task-detail').evaluate((el) => el.scrollWidth <= el.clientWidth),
           'Task overflow',
         );
-        if (status === 'running')
-          assert.equal(
-            await page
-              .locator('.brand-agent-character')
-              .evaluate((el) => getComputedStyle(el).animationName),
-            'none',
-          );
         await page.screenshot({
           path: `${output}/${status}-${width}-${appearance}.png`,
         });
@@ -316,7 +311,8 @@ try {
       note: '',
     };
   });
-  await page.getByRole('button', { name: 'Refresh changes', exact: true }).click();
+  await page.getByRole('button', { name: 'More review actions', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Refresh changes', exact: true }).click();
   await page.waitForFunction(
     () => !document.querySelector('[aria-label="Reviewed: src/search.ts"]').checked,
   );
@@ -367,7 +363,6 @@ try {
     false,
     'Approval never merges',
   );
-  await page.getByRole('tab', { name: 'Changes', exact: true }).click();
   await page.evaluate(async () => {
     const { useExecutionStore } = await import('/src/stores/executionStore.ts');
     useExecutionStore.setState({
@@ -384,15 +379,8 @@ try {
       discover: async () => {},
     });
   });
-  await page.getByRole('button', { name: 'Ask an agent to review', exact: true }).click();
-  const capture = page.getByRole('dialog');
-  const request = capture.getByRole('textbox', {
-    name: 'What do you want to accomplish?',
-    exact: true,
-  });
-  await request.waitFor();
-  assert.match(await request.inputValue(), /Source workspace: C:\/Projects\/atlas-task/);
-  assert.match(await request.inputValue(), /Do not edit files/);
+  // An agent review is offered beside the changes; starting one is the reviewer's own flow.
+  await page.getByRole('button', { name: 'Agent review', exact: true }).waitFor();
   assert.equal(
     await page.evaluate(() =>
       window.taskFixture.calls.some(
@@ -400,13 +388,8 @@ try {
       ),
     ),
     false,
-    'Opening a review request does not spend agent tokens',
+    'Offering a review does not spend agent tokens',
   );
-  await request.fill('My edited peer review request');
-  await capture.getByRole('button', { name: 'Close capture', exact: true }).click();
-  await page.getByRole('button', { name: 'Ask an agent to review', exact: true }).click();
-  assert.equal(await request.inputValue(), 'My edited peer review request');
-  await capture.getByRole('button', { name: 'Close capture', exact: true }).click();
   await page.evaluate(() => {
     window.taskFixture.tree = undefined;
     window.taskFixture.review = undefined;
@@ -432,7 +415,6 @@ try {
     }),
   );
   await page.getByText('Waiting for your answer', { exact: true }).waitFor();
-  assert.equal(await page.locator('.brand-agent-character').getAttribute('data-state'), 'waiting');
   await page.evaluate(async () => {
     const { useExecutionStore } = await import('/src/stores/executionStore.ts');
     const first = useExecutionStore.getState().runs[0];
@@ -445,7 +427,6 @@ try {
   });
   await page.getByText('You’re viewing an earlier attempt.').waitFor();
   await tabs.getByRole('tab', { name: 'Review', exact: true }).click();
-  await page.getByRole('tab', { name: 'Changes', exact: true }).click();
   assert.equal(
     await page.getByRole('button', { name: 'Approve work', exact: true }).count(),
     0,
@@ -485,7 +466,8 @@ try {
     }),
   );
   await tabs.getByRole('tab', { name: 'Review', exact: true }).click();
-  await page.getByRole('tab', { name: 'Checks', exact: false }).click();
+  // Checks are a section of the one review surface, opened from its readiness header.
+  await page.locator('.review-facts button').nth(1).click();
   await page.getByRole('heading', { name: 'Requirements · 1', exact: true }).waitFor();
   await page.getByText('Keyboard navigation works', { exact: true }).waitFor();
   const outcomes = page.getByRole('region', {
@@ -580,7 +562,8 @@ try {
   assert.deepEqual(
     await page.evaluate(() =>
       window.taskFixture.calls
-        .filter((call) => call.command !== 'task_followup_snapshot')
+        // Reads of the follow-up draft and change counts are not dispatches.
+        .filter((call) => !['task_followup_snapshot', 'task_change_stats'].includes(call.command))
         .map((call) => call.command),
     ),
     ['task_retry'],
@@ -616,12 +599,6 @@ try {
   assert.equal(await page.getByRole('textbox', { name: 'Follow-up instructions' }).count(), 0);
   await page.evaluate(() => window.taskFixture.scenario('running'));
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  assert.equal(
-    await page
-      .locator('.brand-agent-character')
-      .evaluate((el) => getComputedStyle(el).animationName),
-    'brand-agent-working',
-  );
   await page.setViewportSize({ width: 680, height: 640 });
   assert(
     await page.locator('.task-detail').evaluate((el) => el.scrollWidth <= el.clientWidth),

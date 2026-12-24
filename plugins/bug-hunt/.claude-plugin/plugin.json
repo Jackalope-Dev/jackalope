@@ -1,0 +1,8 @@
+{
+  "name": "bug-hunt",
+  "version": "1.0.0",
+  "description": "A debugging discipline: reproduce the bug, isolate its cause, fix that cause and leave a test that fails without the fix.",
+  "author": { "name": "Jackalope" },
+  "license": "Apache-2.0",
+  "keywords": ["debugging", "bugs", "tests"]
+}

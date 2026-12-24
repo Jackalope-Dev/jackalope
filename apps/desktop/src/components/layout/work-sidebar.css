@@ -135,27 +135,24 @@
   white-space: nowrap;
 }
 
-/* Row options and close sit together at the row's end, shown on hover or keyboard focus;
-   the title makes room for them only then. */
+/* Row options and close sit together at the row's end, shown on hover or keyboard focus.
+   They lie over the row's end on a plate of the sidebar's surface instead of pushing the
+   title aside, so a wrapped title never reflows under the pointer. */
 .work-sidebar-actions {
   position: absolute;
   top: 50%;
   right: 4px;
   display: flex;
   gap: 2px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  box-shadow: -6px 0 6px var(--color-surface);
   opacity: 0;
   transform: translateY(-50%);
-  transition: opacity 120ms ease;
+  transition: opacity var(--motion-fast) var(--ease-out);
 }
 .work-sidebar-row:is(:hover, :focus-within, :has([data-state="open"])) > .work-sidebar-actions {
   opacity: 1;
-}
-.work-sidebar-row:is(:hover, :focus-within, :has([data-state="open"])) > .work-sidebar-item {
-  padding-right: 34px;
-}
-.work-sidebar-row[data-actions="2"]:is(:hover, :focus-within, :has([data-state="open"]))
-  > .work-sidebar-item {
-  padding-right: 60px;
 }
 .work-sidebar-actions .work-sidebar-close {
   position: static;

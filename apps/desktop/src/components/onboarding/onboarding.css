@@ -250,13 +250,37 @@
 .onboarding-actions > .onboarding-actions-start {
   margin-right: auto;
 }
-.onboarding-add-folder {
+.onboarding-repository-search {
+  margin-bottom: 12px;
+}
+.onboarding-choose-folder {
   align-self: flex-start;
-  margin-top: 8px;
+  width: fit-content;
+  margin: 8px 0 0 10px;
+}
+.onboarding-repository-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 10px;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
 }
 .onboarding-runner-list {
   display: grid;
-  gap: 16px;
+  gap: 10px;
+}
+.onboarding-runner .setup-status {
+  margin-left: auto;
+}
+.onboarding-more-agents {
+  margin-top: 16px;
+}
+.onboarding-more-agents .ui-disclosure-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
 }
 .onboarding-agent-account {
   display: grid;
@@ -287,7 +311,7 @@
   gap: 8px;
 }
 .onboarding-local-agent {
-  margin: 16px 0 0 0;
+  margin: 0;
 }
 .onboarding-agent-choice {
   display: flex;
@@ -358,27 +382,6 @@
   margin-top: 0;
   margin-bottom: 8px;
 }
-.onboarding-command-box {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  background: var(--color-surface-sunken);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-xs);
-  padding: 4px 8px;
-}
-.onboarding-command-box code {
-  flex: 1;
-  min-width: 0;
-  font-size: 12px;
-  font-family: monospace;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-.onboarding-command-box > button {
-  flex-shrink: 0;
-}
 .onboarding-install-run {
   display: grid;
   gap: 8px;
@@ -398,26 +401,17 @@
   overflow-wrap: anywhere;
 }
 .onboarding-install-catalog {
-  margin-top: 16px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  padding: 12px;
-  background: var(--color-surface-elevated);
-}
-.onboarding-install-catalog summary {
-  cursor: pointer;
-  font-size: var(--text-sm);
-  font-weight: 500;
-  color: var(--color-text-secondary);
-  user-select: none;
+  min-width: 0;
 }
 .onboarding-catalog-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 10px;
   margin-top: 12px;
 }
 .onboarding-catalog-card {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
@@ -1017,7 +1011,11 @@ html[data-window-glass] .onboarding-actions {
   }
 }
 .onboarding-install-catalog .onboarding-note {
-  margin-top: 12px;
+  margin-top: 0;
+}
+.onboarding-catalog-card .onboarding-install-run,
+.onboarding-catalog-card > .setup-command {
+  margin-top: auto;
 }
 .onboarding-detected-keys {
   display: grid;

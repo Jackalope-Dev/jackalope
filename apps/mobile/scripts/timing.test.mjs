@@ -13,6 +13,7 @@ import {
   PULL_THRESHOLD,
   pullDistance,
   resetLabel,
+  turnRuns,
   turnTime,
   usageRows,
 } from '../src/timing.ts';
@@ -128,4 +129,24 @@ test('earlier pages stay in front of a refreshed newest page without repeats', (
       ['d', 'd'],
     ],
   );
+});
+
+test('turns from one sender within minutes read as one run', () => {
+  const at = (minute) => `2026-11-01T10:${String(minute).padStart(2, '0')}:00Z`;
+  const runs = turnRuns([
+    { kind: 'you', at: at(0) },
+    { kind: 'you', at: at(1) },
+    { kind: 'reply', agent: 'claude', at: at(2) },
+    { kind: 'note', at: at(3) },
+    { kind: 'reply', agent: 'claude', at: at(4) },
+    { kind: 'reply', agent: 'codex', at: at(5) },
+    { kind: 'you', at: at(6) },
+    { kind: 'you', at: at(30) },
+    { kind: 'you', at: at(31), queued: true },
+  ]);
+  assert.deepEqual(
+    runs.map((run) => `${run.first ? 'F' : '-'}${run.last ? 'L' : '-'}`),
+    ['F-', '-L', 'FL', 'FL', 'FL', 'FL', 'FL', 'FL', 'FL'],
+  );
+  assert.deepEqual(turnRuns([]), []);
 });

@@ -43,6 +43,12 @@ export interface RemoteTurn {
   status?: string;
   error?: string | null;
 }
+/** What an attempt changed in its workspace, not counting files workspace preparation wrote. */
+export interface RemoteChanges {
+  files: number;
+  added: number;
+  removed: number;
+}
 export interface RemoteTask {
   id: string;
   taskId: string;
@@ -72,6 +78,12 @@ export interface RemoteTask {
   turns?: RemoteTurn[];
   olderTurns?: string | null;
   revision?: string;
+  /**
+   * What the ended attempt changed. Absent means unknown, never "nothing": a host before
+   * this field, work still running, a count the host has not finished, or a list row that
+   * is not waiting for review. A detail carries it for any ended attempt.
+   */
+  changes?: RemoteChanges;
 }
 /** An agent a host can start work with. `models` says its model list can be asked for. */
 export interface RemoteAgent {

@@ -15,6 +15,9 @@ const CONFIRM_NO = 'No, adjust';
 export const HUMAN_DONE = 'Done';
 export const HUMAN_DECLINED = 'Declined';
 
+/** How long a one-tap answer waits on the phone, with Undo, before it is sent. */
+export const UNDO_MS = 4000;
+
 const ALLOWS = /^(allow|approve|accept|grant|yes)\b/i;
 const DENIES = /^(deny|reject|decline|block|refuse|no)\b/i;
 

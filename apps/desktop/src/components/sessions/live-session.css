@@ -128,6 +128,14 @@
   min-width: 0;
   min-height: 0;
 }
+/* Under Review and Preview only the composer shows, below the pane. */
+.live-conversation[data-composer-only] {
+  flex: none;
+  order: 1;
+}
+.live-conversation[data-composer-only] > :not(:last-child) {
+  display: none;
+}
 .live-transcript {
   overflow: auto;
   /* Wide conversations keep a readable, centered column. */
@@ -250,6 +258,19 @@
 }
 .live-reply .task-markdown {
   font-size: var(--text-sm);
+}
+/* Prose keeps a reading measure while code and tables use the bubble's full width, and an
+   agent's headings read as section labels in the conversation rather than page titles. */
+.live-reply .task-markdown :is(p, ul, ol, blockquote) {
+  max-width: 62ch;
+}
+.live-reply .task-markdown :is(h1, h2) {
+  font-size: var(--text-lg);
+  line-height: var(--text-lg--line-height);
+}
+.live-reply .task-markdown h3 {
+  font-size: var(--text-base);
+  line-height: var(--text-base--line-height);
 }
 /* Review lives in the conversation, after the reply that changed files. */
 .live-review-cta {

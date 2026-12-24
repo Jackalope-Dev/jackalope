@@ -1,7 +1,7 @@
 //! Compact per-task change counts for work lists, without loading full diffs.
 
 use super::repo::{self, Policy};
-use super::tasks::{prepared_files, PreparedFile, TaskRuntime};
+use super::tasks::{prepared_files, PreparedFile, TaskRun, TaskRuntime};
 use serde::Serialize;
 use std::{collections::HashMap, path::Path};
 use tauri::State;
@@ -89,6 +89,22 @@ pub(super) fn ended_in_place(workspace: &str, project: &str, ended: Option<&str>
     same.then_some(ended)
 }
 
+/// What an attempt changed, or `None` when that cannot be read or is not the attempt's
+/// own. `run` must be a full record: a summary carries no prepared files.
+pub(super) fn for_run(run: &TaskRun) -> Option<ChangeStats> {
+    // Non-code work reads a checkout it shares with the person; its edits are theirs.
+    if run.non_code {
+        return None;
+    }
+    let workspace = Path::new(&run.workspace);
+    // Omitted rather than counting later work in the shared checkout as the attempt's.
+    let ended = ended_in_place(&run.workspace, &run.project_path, run.ended_at.as_deref());
+    if ended.is_some_and(|ended| moved_since(workspace, &run.base_head, ended)) {
+        return None;
+    }
+    stats(workspace, &run.base_head, &run.prepared_files)
+}
+
 macro_rules! tauri_commands {
     ($next:ident $finish:ident [$($done:tt)*] $($rest:tt)*) => {
         $next!($finish [$($done)*
@@ -112,20 +128,7 @@ pub async fn task_change_stats(
         .collect();
     tauri::async_runtime::spawn_blocking(move || {
         runs.into_iter()
-            .filter_map(|run| {
-                // Non-code work reads a checkout it shares with the person; its edits are theirs.
-                if run.non_code {
-                    return None;
-                }
-                let workspace = Path::new(&run.workspace);
-                // Omitted rather than counting later work in the shared checkout as the attempt's.
-                let ended =
-                    ended_in_place(&run.workspace, &run.project_path, run.ended_at.as_deref());
-                if ended.is_some_and(|ended| moved_since(workspace, &run.base_head, ended)) {
-                    return None;
-                }
-                stats(workspace, &run.base_head, &run.prepared_files).map(|stats| (run.id, stats))
-            })
+            .filter_map(|run| for_run(&run).map(|stats| (run.id, stats)))
             .collect()
     })
     .await

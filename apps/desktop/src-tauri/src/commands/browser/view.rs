@@ -533,15 +533,6 @@ pub(crate) fn consequence(label: &str) -> Option<&'static str> {
         .map(|(kind, _)| *kind)
 }
 
-/// What an agent is told when it acts on a control that pays, sends or deletes
-/// without having confirmed it.
-pub(crate) fn unconfirmed(label: &str, kind: &str) -> String {
-    format!(
-        "\u{201c}{}\u{201d} looks like {kind}. Repeat the call with confirm set to true only if the person asked for exactly this; otherwise ask them first.",
-        label.trim().chars().take(80).collect::<String>()
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -697,7 +688,6 @@ mod tests {
         ] {
             assert_eq!(consequence(routine), None, "{routine}");
         }
-        assert!(unconfirmed("Place order", "a payment").contains("confirm"));
     }
 
     #[test]

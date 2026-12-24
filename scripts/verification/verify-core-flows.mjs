@@ -16,6 +16,7 @@ import {useProjectStore} from '/src/stores/projectStore.ts';
 import {useLiveSessionStore} from '/src/stores/liveSessionStore.ts';
 import {useWorkViewStore} from '/src/stores/workViewStore.ts';
 import {useReferralStore} from '/src/stores/referralStore.ts';
+import {useAccountStore} from '/src/stores/accountStore.ts';
 import {useCompanionStore} from '/src/stores/companionStore.ts';
 import {applyThemeTokens,DEFAULT_THEME} from '/node_modules/@jackalope/brand/src/theme.ts';
 import '/src/index.css';
@@ -29,7 +30,7 @@ const f=window.coreFixture={calls:[],preview:null,feedback:'',handoff:'',theme:a
 f.theme('dark');
 const referrals={limit:5,remaining:3,accepted:2,downloaded:1,connected:1,shareUrl:'https://example.test/invite',invites:[]};
 useReferralStore.setState({referrals,load:async()=>{}});
-f.passes=remaining=>useReferralStore.setState({referrals:remaining===null?null:{...referrals,remaining}});
+f.passes=remaining=>{useAccountStore.setState({status:{state:'connected',email:'person@example.test',userCode:null,expiresAt:null},load:async()=>useAccountStore.getState().status});useReferralStore.setState({referrals:remaining===null?null:{...referrals,remaining}});};
 f.notices=count=>useCompanionStore.setState({readIds:[],sources:{fixture:Array.from({length:count},(_,index)=>({id:'notice-'+index,title:'Review fixture result',detail:'Fixture only',kind:'attention'}))}});
 const mode=new URLSearchParams(location.search).get('mode');
 if(mode) window.__TAURI_INTERNALS__={invoke:async(command,args={})=>{
@@ -95,13 +96,14 @@ try {
   await page.getByRole('button', { name: 'Settings', exact: true }).first().click();
   await page.getByRole('button', { name: 'Invitations', exact: true }).click();
   await page.getByRole('heading', { name: 'Invitations', exact: true }).waitFor();
-  // The fixture has no native account, which clears passes; restore them to check the page.
+  // Invitations belong to an account. The fixture has none, which also clears passes, so
+  // it connects one and restores them to check the page.
   await page.evaluate(() => window.coreFixture.passes(3));
   await page.getByText('of 5 Instant Access Passes available', { exact: true }).waitFor();
-  await page
-    .getByRole('navigation', { name: 'Workspace', exact: true })
-    .getByRole('button', { name: 'Inbox', exact: true })
-    .click();
+  // A project in the sidebar opens its Work page, here widened to every project.
+  await page.locator('.project-tree-name').filter({ hasText: 'Atlas' }).click();
+  await page.locator('.work-header-switch').click();
+  await page.getByRole('menuitemradio', { name: 'All projects', exact: true }).click();
   await page.getByRole('heading', { name: 'Work', exact: true }).waitFor();
   // Work that needs the person counts too, so fixture notices add to that baseline.
   await page.evaluate(() => window.coreFixture.notices(0));
@@ -116,11 +118,12 @@ try {
       .filter({ hasText: total > 99 ? '99+' : String(total) })
       .waitFor();
     const badge = await page.locator('.companion-badge').boundingBox();
-    assert.equal(badge.width, badge.height, 'Notification badge must stay circular');
+    // In the status bar the badge is a pill: one height, growing sideways with its digits.
+    assert.equal(badge.height, 13, 'Notification badge keeps one height');
+    assert.ok(badge.width >= badge.height, 'Notification badge is never narrower than tall');
   }
   await page.evaluate(() => window.coreFixture.notices(0));
-  // Work leads with existing work; New work opens the composer above it.
-  assert.equal(await page.getByRole('textbox', { name: 'Message', exact: true }).count(), 0);
+  // The Work page leads with the composer; New work brings it up from anywhere.
   await page.getByRole('button', { name: 'New work', exact: true }).first().click();
   const message = page.getByRole('textbox', { name: 'Message', exact: true });
   await message.waitFor();
@@ -148,11 +151,14 @@ try {
   await page.setViewportSize({ width: 1280, height: 840 });
   // Work opened from the sidebar lists every project.
   await page.locator('.work-item').filter({ hasText: 'Improve billing' }).waitFor();
-  // Inbox opens on what needs the person; clearing that filter shows the rest.
-  // Pressed from the keyboard: the list is still settling after the resize above, and a
-  // pointer click aimed at the button's old position would miss it.
-  await page.getByRole('button', { name: 'Clear filters', exact: true }).focus();
-  await page.keyboard.press('Enter');
+  // A filter left on the list is cleared so the rest shows. Pressed from the keyboard: the
+  // list is still settling after the resize above, and a pointer click aimed at the
+  // button's old position would miss it.
+  const clear = page.getByRole('button', { name: 'Clear filters', exact: true });
+  if (await clear.count()) {
+    await clear.focus();
+    await page.keyboard.press('Enter');
+  }
   await page.locator('.work-item').filter({ hasText: 'Live keyboard exploration' }).waitFor();
   const rows = page.locator('.work-item');
   await rows.first().focus();

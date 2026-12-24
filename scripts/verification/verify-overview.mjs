@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
 
-// Renders the real Shell with fixture stores and checks Inbox's Running now rail and the
+// Renders the real Shell with fixture stores and checks what Inbox took over from the
 // Overview page: a conversation finished 41 days ago with an unsent message is not listed
-// as running, rail headings line up with Needs you, overflow points at Overview, and
-// Overview lists live work, project status, accounts near their limits and recent results.
+// as running, rail headings line up with Needs you, the rest of the running work opens in
+// place, each project's status is listed, and accounts near their limits are alerts.
 // Fixtures never prove that native tasks, previews or account readers produced this state.
 const url = process.env.JACKALOPE_PREVIEW_URL || 'http://127.0.0.1:5291';
 const output = 'output/playwright/overview';
@@ -181,26 +181,10 @@ try {
     await rail.scrollIntoViewIfNeeded();
     await shots('inbox-running');
 
-    // Overflow points at Overview.
+    // The rest of the running work opens in place.
     await rail.getByRole('button', { name: /more running/ }).click();
-    await page.getByRole('heading', { level: 1, name: 'Overview' }).waitFor();
-    await page.getByRole('button', { name: 'Inbox', exact: true }).click();
-    await rail.waitFor();
-
-    // The keyboard shortcut opens Overview from anywhere.
-    await page.keyboard.press(`${mod}+Shift+O`);
-    await page.getByRole('heading', { level: 1, name: 'Overview' }).waitFor();
-    assert.equal(
-      await page
-        .getByRole('button', { name: 'Overview', exact: true })
-        .getAttribute('aria-current'),
-      'page',
-    );
-    const running = page.locator('section[aria-labelledby="overview-running"]');
-    const live = await running.locator('.live-row').allInnerTexts();
-    assert.ok(!live.some((row) => row.includes('Always allow')), 'Overview agrees with Inbox');
-    assert.ok(live[0].includes('Add a refund approval step'), 'work waiting on you leads');
-    assert.ok(live[0].includes('Waiting on you'));
+    const live = await rail.locator('.live-row').allInnerTexts();
+    assert.equal(live.length, 6, 'every running item is listed once expanded');
     assert.ok(
       live.some((row) => row.includes('Agent review')),
       'agent reviews are listed',
@@ -210,19 +194,12 @@ try {
       'checks are listed',
     );
     assert.ok(
-      live.some((row) => row.includes('Planned task · 2 workers')),
-      'a planned task shows its busy workers',
-    );
-    assert.ok(
       live.some((row) => row.includes('Nightly dependency audit')),
       'scheduled runs name their schedule',
     );
-    assert.ok(
-      live.some((row) => row.includes('gpt-5.2-codex')),
-      'rows show the model',
-    );
 
-    const cards = page.locator('.overview-project');
+    // How each project stands, the ones that need the person first.
+    const cards = page.locator('section[aria-labelledby="inbox-projects"] .overview-project');
     assert.deepEqual(
       await cards.locator('.overview-project-name').allInnerTexts(),
       ['Orbit', 'Atlas', 'perm-trial'],
@@ -233,56 +210,51 @@ try {
     assert.match(orbit, /#42 PR checks running · 2 of 6 checks running/);
     assert.match(orbit, /Checks failed · pnpm test/);
     assert.match(orbit, /develop/);
+    assert.match(orbit, /3 need you/);
     const atlas = await cards.nth(1).innerText();
     assert.match(atlas, /Preview on port 61234/);
     assert.match(atlas, /2 drafts/);
-    assert.match(orbit, /3 need you/);
     assert.match(await cards.nth(2).innerText(), /Nothing open/);
-    const usage = await page.locator('.overview-usage').innerText();
-    assert.match(usage, /Codex/);
-    assert.match(usage, /Limit reached/);
-    assert.match(usage, /12% remaining/);
-    assert.match(
-      usage,
-      /Usage limit reached\s*Resets /,
-      'limits from recent work show their reset',
-    );
-    const finished = await page.locator('.overview-finished').innerText();
-    assert.match(finished, /Fix the dark mode toggle flicker\s*Merged · Atlas/);
-    await shots('overview');
-    await page.locator('section[aria-labelledby="overview-projects"]').scrollIntoViewIfNeeded();
-    await shots('overview-projects');
-    if (width < 1280) {
-      await page.locator('section[aria-labelledby="overview-usage"]').scrollIntoViewIfNeeded();
-      await shots('overview-usage');
-    }
-    await page.locator('.overview-page').evaluate((node) => node.scrollTo(0, 0));
+    await cards.first().scrollIntoViewIfNeeded();
+    await shots('inbox-projects');
 
-    // Keyboard: the page's action leads, then the running rows in order.
-    await page.getByRole('button', { name: 'New work' }).last().focus();
+    // Accounts near a limit are alerts, and a limit that stopped work is a call to make.
+    const alerts = await page.locator('section[aria-labelledby="inbox-alerts"]').innerText();
+    assert.match(alerts, /Codex allowance/);
+    assert.match(alerts, /12% remaining/);
+    assert.match(await page.locator('.inbox-decisions').innerText(), /limit/i);
+
+    // Every decision card is the same height, and its action shows focus.
+    const heights = await page
+      .locator('.inbox-decision')
+      .evaluateAll((nodes) => nodes.map((node) => Math.round(node.getBoundingClientRect().height)));
+    assert.equal(new Set(heights).size, 1, `decision cards share one height (${heights})`);
+    await page.locator('.inbox-decision-action').first().focus();
     await page.keyboard.press('Tab');
-    assert.match(
-      await page.evaluate(() => document.activeElement?.textContent ?? ''),
-      /Add a refund approval step/,
+    assert.ok(
+      await page.evaluate(() => {
+        const style = getComputedStyle(document.activeElement);
+        return (
+          document.activeElement.closest('.inbox-decision') &&
+          (style.outlineStyle !== 'none' || style.boxShadow !== 'none')
+        );
+      }),
+      'focus is visible on a card action',
     );
-    assert.notEqual(
-      await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle),
-      'none',
-      'focus is visible',
-    );
-    await page.keyboard.press('Enter');
-    await page.waitForFunction(() => window.overviewFixture.selected() === 'refunds');
 
-    // A new person without projects gets a start, not an empty dashboard.
+    // The retired Overview shortcut does nothing, and command search finds Inbox by that name.
+    await page.keyboard.press(`${mod}+Shift+O`);
+    assert.equal(await page.getByRole('heading', { level: 1, name: 'Overview' }).count(), 0);
+
+    // With no projects there is nothing to list, and the page says nothing waits.
     await page.evaluate(() => window.overviewFixture.empty());
-    await page.getByRole('button', { name: 'Overview', exact: true }).click();
-    await page.getByRole('heading', { name: 'Add a project to get started' }).waitFor();
-    await shots('overview-empty');
+    await page.getByRole('heading', { name: 'Nothing waiting on you' }).waitFor();
+    await shots('inbox-empty');
 
     assert.deepEqual(errors, []);
     await context.close();
   }
-  console.log(`Overview checks passed; screenshots in ${output}`);
+  console.log(`Inbox overview checks passed; screenshots in ${output}`);
 } finally {
   await browser.close();
 }

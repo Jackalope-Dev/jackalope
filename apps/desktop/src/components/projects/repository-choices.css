@@ -31,7 +31,10 @@
   min-width: 0;
 }
 .repository-choice-name strong {
+  overflow: hidden;
   font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .repository-choice-name span {
   overflow: hidden;

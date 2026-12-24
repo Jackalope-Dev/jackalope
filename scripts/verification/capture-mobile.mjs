@@ -5,8 +5,10 @@ import { chromium } from 'playwright-core';
 // Walks the phone companion screen by screen against fixture computers and saves a
 // screenshot of each. It asserts nothing: the native layer (pairing, the camera, requests
 // to a computer) is replaced by a stand-in, so this shows layout and flow only.
+// The full walk runs on a 393 by 852 phone; a shorter walk then repeats on a narrow phone
+// (320 wide), a short one, a tall one and at 120% text size, each under its own prefix.
 // Needs the companion dev server (`pnpm --filter @jackalope/mobile dev`, port 5174).
-//   node scripts/verification/capture-mobile.mjs [--theme light] [--empty]
+//   node scripts/verification/capture-mobile.mjs [--theme light] [--empty] [--only narrow]
 const url = process.env.JACKALOPE_MOBILE_URL ?? 'http://127.0.0.1:5174';
 const flag = (name) => process.argv.includes(`--${name}`);
 const option = (name, fallback) => {
@@ -130,6 +132,24 @@ function standIn(empty) {
         ),
         turn('m2', 'you', 'Yes, stream it. Keep the column order.', 20),
         reply('export2:reply', result, 2),
+        reply(
+          'export3:reply',
+          [
+            'The writer now looks like this:',
+            '',
+            '```ts',
+            'for await (const row of rows) {',
+            // biome-ignore lint/suspicious/noTemplateCurlyInString: source text inside a fixture reply
+            '  out.write(`${toCsv(row)}\\n`); // one row at a time, so memory stays flat however large the account is',
+            '}',
+            '```',
+            '',
+            '| Rows | Before | After |',
+            '| --- | --- | --- |',
+            '| 50,000 | 41 s, 1.9 GB | 6 s, 80 MB |',
+          ].join('\n'),
+          2,
+        ),
         turn('m3', 'you', 'Also add a header row.', 1, { queued: true }),
       ],
     },
@@ -187,6 +207,7 @@ function standIn(empty) {
         }),
         task('export', 'Export reports as CSV', 'review', {
           result,
+          changes: { files: 3, added: 9, removed: 2 },
           agent: 'claude',
           startedAt: ago(42),
         }),
@@ -200,6 +221,31 @@ function standIn(empty) {
           startedAt: ago(3),
         }),
         task('cart', 'Fix the cart total', 'reviewed', { result: 'Fixed.', startedAt: ago(600) }),
+        ...[
+          'Add an empty state to the invoices list',
+          'Speed up the nightly report job',
+          'Explain how the ledger rounds half cents and where that is tested',
+          'Tidy the onboarding copy',
+          'Upgrade the date library',
+          'Cache the exchange rates',
+          'Fix the flaky checkout test',
+          'Document the export format',
+        ].map((title, index) =>
+          task(`done${index}`, title, index === 6 ? 'stopped' : 'reviewed', {
+            result: 'Done.',
+            agent: index % 2 ? 'claude' : 'codex',
+            projectId: index % 3 ? 'atlas' : 'orbit',
+            projectName: index % 3 ? 'Atlas' : 'Orbit',
+            startedAt: ago(900 + index * 700),
+          }),
+        ),
+        task('stale', 'Choose a queue for the webhook retries', 'review', {
+          result: 'Two options are written up.',
+          // The host counted nothing, so this result offers no review.
+          changes: { files: 0, added: 0, removed: 0 },
+          agent: 'claude',
+          startedAt: ago(60 * 24 * 9),
+        }),
         task('search', 'Make search easier with a keyboard', 'failed', {
           error: 'The agent stopped: usage limit reached.',
           limit: { resetsAt: Math.floor(Date.now() / 1000) + 3 * 3600 },
@@ -293,9 +339,15 @@ function standIn(empty) {
   ];
   // Requests the app sent, so a capture can show what an older host was (not) asked.
   window.__requests = [];
+  // Computers a capture has switched off; they fail the way an unreachable one does.
+  window.__offline = new Set();
   const answer = (host, action) => {
     const snapshot = snapshots[host];
     if (!snapshot) throw new Error('That computer is not paired.');
+    if (window.__offline.has(host))
+      throw new Error(
+        'The host is unreachable. Work continues there; reconnect to check whether your last action completed.',
+      );
     window.__requests.push({ host, ...action, data: action.data ? '…' : undefined });
     if (
       !snapshot.api &&
@@ -356,6 +408,11 @@ function standIn(empty) {
     invoke: async (command, args) => {
       if (command === 'companion_hosts') return hosts;
       if (command === 'companion_request') return answer(args.host, args.action);
+      if (command === 'companion_forget') {
+        const index = hosts.findIndex((host) => host.id === args.host);
+        if (index >= 0) hosts.splice(index, 1);
+        return null;
+      }
       if (command === 'companion_pair') {
         const host = hosts[0] ?? { id: 'studio', origin: '', label: 'Studio PC' };
         // A relay offer pairs through the relay and comes back with the code to compare.
@@ -375,57 +432,135 @@ const browser = await chromium.launch({
 });
 const shots = [];
 const skipped = [];
-try {
+const relayLink = `jackalope://pair#p=${'A'.repeat(40)}`;
+
+/**
+ * One walk through the app at a viewport and text size. `prefix` names its files; the
+ * full walk visits every state, a short one the screens whose layout depends on size.
+ */
+async function walk({ prefix = '', viewport, fontScale = 1, short = false }) {
   const context = await browser.newContext({
-    viewport: { width: 393, height: 852 },
+    viewport,
     deviceScaleFactor: 2,
     hasTouch: true,
     isMobile: true,
     colorScheme: theme === 'light' ? 'light' : 'dark',
     reducedMotion: 'reduce',
+    permissions: ['clipboard-read', 'clipboard-write'],
   });
   const page = await context.newPage();
   page.setDefaultTimeout(6000);
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.addInitScript(standIn, flag('empty'));
+  if (fontScale !== 1)
+    await page.addInitScript((scale) => {
+      document.addEventListener('DOMContentLoaded', () => {
+        document.documentElement.style.fontSize = `${scale * 100}%`;
+      });
+    }, fontScale);
   await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 120000 });
   await page.locator('.mobile-screen').waitFor({ timeout: 60000 });
   await page.waitForTimeout(800);
 
+  let count = 0;
   const shot = async (name, options = {}) => {
     await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(400);
-    const file = `${String(shots.length + 1).padStart(2, '0')}-${name}.png`;
+    count += 1;
+    const file = `${prefix}${String(count).padStart(2, '0')}-${name}.png`;
     await page.screenshot({ path: path.join(output, file), ...options });
     shots.push(file);
+    // A page wider than its viewport means something pushed the layout sideways.
+    const wide = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    if (wide > 1) skipped.push(`${file}: the page scrolls sideways by ${wide}px`);
   };
   const step = async (name, action, options) => {
     try {
       await action();
       await shot(name, options);
     } catch (error) {
-      skipped.push(`${name}: ${String(error.message).split('\n')[0]}`);
+      skipped.push(`${prefix}${name}: ${String(error.message).split('\n')[0]}`);
     }
   };
   const back = () => page.getByRole('button', { name: 'Back' }).first().click();
+  const open = (title) => page.getByText(title).first().click();
+  const button = (name) => page.getByRole('button', { name }).first();
+  const full = { fullPage: true };
 
   if (flag('empty')) {
     await shot('pairing');
-    await step('pairing-manual', () => page.locator('summary').first().click());
-    await step('pairing-relay-link', () =>
-      page.getByLabel("Computer's address").fill(`jackalope://pair#p=${'A'.repeat(40)}`),
-    );
+    await step('pairing-paste-other', async () => {
+      await page.evaluate(() => navigator.clipboard.writeText('not a pairing link'));
+      await button('Paste pairing link').click();
+    });
+    await step('pairing-relay-link', () => page.getByLabel("Computer's address").fill(relayLink));
     await step('pairing-verify', () =>
       page.getByRole('button', { name: 'Connect', exact: true }).click(),
     );
-    await step('pairing-verified', () => page.getByRole('button', { name: 'Continue' }).click());
-  } else {
-    const open = (title) => page.getByText(title).first().click();
-    const button = (name) => page.getByRole('button', { name }).first();
-    const full = { fullPage: true };
+    if (!short) {
+      await step('pairing-mismatch', () => button('They don’t match').click());
+      await step('pairing-paste-link', async () => {
+        await page.evaluate((link) => navigator.clipboard.writeText(link), relayLink);
+        await button('Paste pairing link').click();
+      });
+    }
+    await step('pairing-verified', () => button('They match').click());
+  } else if (short) {
     await shot('work');
     await shot('work-full', full);
+    await step('question', () => open('Rename the billing module'));
+    await step('question-held', () => button(/Keep an alias/).click());
+    await step('question-back', async () => {
+      await button('Undo').click();
+      await back();
+    });
+    await step('question-shapes', () => open('Set up the staging deploy'), full);
+    await back();
+    await step('conversation', () => open('Export reports as CSV'));
+    await step('conversation-typing', () =>
+      page
+        .getByRole('textbox', { name: 'Reply' })
+        .fill(
+          'The header row is missing in this export.\nPlease add one, keep the column order,\nand say which test covers it.',
+        ),
+    );
+    await step('review', () => button(/^Review (changes|and merge)$/).click());
+    await step('review-open', () => button('Expand all').click(), full);
+    await step('merge-confirm', () => button('Merge').click());
+    await page.keyboard.press('Escape');
+    await back();
+    await back();
+    await step('working', () => open('Migrate the price table'));
+    await step('working-steps', () => page.locator('.mobile-strip-main').click());
+    await back();
+    await step('failed', () => open('Make search easier with a keyboard'));
+    await back();
+    await step('new-work', () => button('New work').click());
+    await back();
+    await step('offline', async () => {
+      await page.evaluate(() => {
+        window.__offline.add('laptop');
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      await page.locator('.mobile-offline').waitFor();
+    });
+    await step('computers', () => button('Manage computers').click());
+    await step('pair-another', () => button(/Pair/).click());
+  } else {
+    await shot('work');
+    await shot('work-full', full);
+    await step('work-scrolled', () => page.evaluate(() => window.scrollTo(0, 420)));
+    await step(
+      'work-all-recent',
+      async () => {
+        await button(/^Show \d+ more$/).click();
+        await page.evaluate(() => window.scrollTo(0, 0));
+      },
+      full,
+    );
     const touch = (type, y) =>
       page.evaluate(
         ([kind, clientY]) =>
@@ -449,7 +584,12 @@ try {
     await step('settings-closed', () => button('Done').click());
 
     await step('question', () => open('Rename the billing module'));
-    await step('question-answered', () => button(/Keep an alias/).click());
+    await step('question-held', () => button(/Keep an alias/).click());
+    await step('question-undone', () => button('Undo').click());
+    await step('question-sent', async () => {
+      await button(/Keep an alias/).click();
+      await page.locator('.mobile-question[data-answered]').waitFor({ timeout: 8000 });
+    });
     await step('question-back', back);
     await step('question-shapes', () => open('Set up the staging deploy'), full);
     await step('question-shapes-back', back);
@@ -477,9 +617,16 @@ try {
         .fill('The header row is missing in this export.');
       await page.locator('.mobile-photo').waitFor();
     });
+    await step('composer-grown', () =>
+      page
+        .getByRole('textbox', { name: 'Reply' })
+        .fill(
+          Array.from({ length: 12 }, (_, line) => `Line ${line + 1} of a long reply.`).join('\n'),
+        ),
+    );
     await step('review', () => button(/^Review (changes|and merge)$/).click());
-    await step('review-full', async () => {}, full);
-    await step('review-collapsed', () => page.locator('.mobile-diff-head').first().click());
+    await step('review-file-open', () => page.locator('.mobile-diff-head').first().click());
+    await step('review-all-open', () => button('Expand all').click(), full);
     await step('merge-confirm', () => button('Merge').click());
     await step('merge-done', () => button(/^Merge into/).click());
     await step('merge-closed', () => button('Done').click());
@@ -493,8 +640,11 @@ try {
     });
 
     await step('working', () => open('Migrate the price table'));
+    await step('working-steps', () => page.locator('.mobile-strip-main').click());
     await step('working-back', back);
     await step('failed', () => open('Make search easier with a keyboard'));
+    await step('failed-options', () => button('Options').click());
+    await page.keyboard.press('Escape');
     await step('failed-back', back);
 
     await step('new-work', () => button('New work').click());
@@ -509,8 +659,18 @@ try {
     await step('new-work-back', back);
     await step('one-computer', () => button(/^Laptop/).click());
     await step('older-host', () => open('Draft the release notes'));
+    await step('older-host-offline', async () => {
+      await page.evaluate(() => window.__offline.add('laptop'));
+      await page.locator('.mobile-dock .inline-notice').waitFor({ timeout: 9000 });
+    });
     await step('older-host-back', back);
+    await step('offline', async () => {
+      await button('All').click();
+      await page.locator('.mobile-offline').waitFor({ timeout: 9000 });
+    });
     await step('computers', () => button('Manage computers').click());
+    await step('computer-remove', () => button(/^Remove Laptop/).click());
+    await page.keyboard.press('Escape');
     await step('pair-another', () => button(/Pair/).click());
     const refused = await page.evaluate(
       () =>
@@ -524,7 +684,20 @@ try {
     );
     process.stdout.write(`Requests to the older host carrying new fields: ${refused}\n`);
   }
-  if (errors.length) skipped.push(...errors.map((message) => `page error: ${message}`));
+  if (errors.length) skipped.push(...errors.map((message) => `${prefix}page error: ${message}`));
+  await context.close();
+}
+
+const walks = [
+  { viewport: { width: 393, height: 852 } },
+  { prefix: 'narrow-', viewport: { width: 320, height: 568 }, short: true },
+  { prefix: 'short-', viewport: { width: 393, height: 520 }, short: true },
+  { prefix: 'tall-', viewport: { width: 430, height: 932 }, short: true },
+  { prefix: 'large-text-', viewport: { width: 393, height: 852 }, fontScale: 1.2, short: true },
+];
+const only = option('only', '');
+try {
+  for (const each of walks) if (!only || (each.prefix ?? 'full-') === `${only}-`) await walk(each);
 } finally {
   await browser.close();
 }

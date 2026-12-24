@@ -539,11 +539,11 @@ mod tests {
         for command in [None, Some(""), Some("   ")] {
             assert!(verification_instructions(command, "claude").is_empty());
         }
-        for adapter in ["kimi", "acp"] {
+        for adapter in ["kimi", "acp", "gemini"] {
             let instructions = verification_instructions(Some(command), adapter);
             assert!(instructions.contains("Jackalope computer_verify with {}"));
         }
-        for adapter in ["grok", "antigravity", "gemini"] {
+        for adapter in ["grok", "antigravity"] {
             let instructions = verification_instructions(Some(command), adapter);
             assert!(instructions.contains("POST /v1/computer/verify with {}"));
             assert!(instructions.contains("POST /v1/computer/output with {}"));

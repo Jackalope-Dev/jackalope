@@ -7,6 +7,7 @@
 
 use serde::{de, Deserialize, Serialize};
 use std::{
+    collections::BTreeMap,
     fmt,
     path::{Path, PathBuf},
     sync::OnceLock,
@@ -59,6 +60,85 @@ pub struct Capabilities {
     pub capacity: bool,
 }
 
+/// One thing Jackalope can do with an agent. `features` in the catalog gives
+/// every agent a [`Level`] for each, so the app and the terminal say the same
+/// thing about what an agent gets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Feature {
+    /// Starting a task and showing its activity as it runs.
+    Launch,
+    /// Continuing the agent's own saved conversation on a follow-up.
+    Resume,
+    /// Keeping a process warm between turns of one conversation.
+    WarmSessions,
+    ModelChoice,
+    Effort,
+    /// Pasted images, saved in the workspace and named in the prompt.
+    Images,
+    /// Questions to the person through Jackalope.
+    Questions,
+    /// Asking the person before a tool runs.
+    PermissionPrompts,
+    /// Jackalope's own tools: coordination, browser, desktop and device control.
+    BridgeTools,
+    /// The person's tool connections.
+    Connections,
+    Skills,
+    Plugins,
+    /// Project instructions and context files in the launch prompt.
+    Instructions,
+    Usage,
+    ContextWindow,
+    /// Returning the conversation and files to an earlier turn.
+    Rewind,
+    /// Planning without edits, enforced by the CLI.
+    PlanMode,
+    SideQuestions,
+    /// Listing conversations started outside Jackalope.
+    HistoryImport,
+    /// Checking the sign-in before a task starts.
+    SignInCheck,
+    /// Installing the CLI from the app.
+    Install,
+}
+
+impl Feature {
+    pub const ALL: [Feature; 21] = [
+        Feature::Launch,
+        Feature::Resume,
+        Feature::WarmSessions,
+        Feature::ModelChoice,
+        Feature::Effort,
+        Feature::Images,
+        Feature::Questions,
+        Feature::PermissionPrompts,
+        Feature::BridgeTools,
+        Feature::Connections,
+        Feature::Skills,
+        Feature::Plugins,
+        Feature::Instructions,
+        Feature::Usage,
+        Feature::ContextWindow,
+        Feature::Rewind,
+        Feature::PlanMode,
+        Feature::SideQuestions,
+        Feature::HistoryImport,
+        Feature::SignInCheck,
+        Feature::Install,
+    ];
+}
+
+/// How much of a [`Feature`] an agent gets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Level {
+    Full,
+    /// Some of it; the agent's `featureNotes` entry says what is missing.
+    Partial,
+    None,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentSpec {
@@ -100,6 +180,14 @@ pub struct AgentSpec {
     mcp_config: Option<String>,
     /// Whether the agent can sign in to an HTTP connection interactively.
     pub mcp_sign_in: bool,
+    /// Whether the agent reads the personal `~/.agents/skills` folder, where
+    /// Jackalope copies a plugin's skills.
+    pub shared_skills: bool,
+    /// The command that updates the agent's CLI, as its own documentation gives it.
+    pub update_command: Option<String>,
+    features: BTreeMap<Feature, Level>,
+    /// What is missing, for every feature that is not [`Level::Full`].
+    feature_notes: BTreeMap<Feature, String>,
     #[serde(flatten)]
     pub capabilities: Capabilities,
 }
@@ -217,6 +305,15 @@ impl AgentSpec {
         self.capabilities.bridge
     }
 
+    pub fn feature(&self, feature: Feature) -> Level {
+        self.features.get(&feature).copied().unwrap_or(Level::None)
+    }
+
+    /// What the agent lacks of `feature`; none when it has all of it.
+    pub fn feature_note(&self, feature: Feature) -> Option<&str> {
+        self.feature_notes.get(&feature).map(String::as_str)
+    }
+
     pub fn has_mcp_config(&self) -> bool {
         self.mcp_config.is_some()
     }
@@ -265,6 +362,86 @@ mod tests {
             names(all().iter().filter(|agent| agent.remote), "and"),
             "Codex and Claude Code"
         );
+    }
+
+    #[test]
+    fn every_agent_states_every_feature_and_explains_what_is_missing() {
+        for agent in all() {
+            assert_eq!(agent.features.len(), Feature::ALL.len(), "{}", agent.id);
+            for feature in Feature::ALL {
+                assert!(
+                    agent.features.contains_key(&feature),
+                    "{} {feature:?}",
+                    agent.id
+                );
+                assert_eq!(
+                    agent.feature(feature) == Level::Full,
+                    agent.feature_note(feature).is_none(),
+                    "{} {feature:?}",
+                    agent.id
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn features_match_what_the_adapters_do() {
+        use crate::commands::plugins::projection::{support, Delivery};
+        for agent in all() {
+            let id = agent.id.as_str();
+            let has = |feature| agent.feature(feature) != Level::None;
+            assert_eq!(
+                agent.feature(Feature::BridgeTools) == Level::Partial,
+                agent.bridge() == Bridge::Http || id == "codex",
+                "{id}"
+            );
+            assert_eq!(
+                agent.feature(Feature::Connections) == Level::Full,
+                agent.capabilities.direct.iter().any(|kind| kind == "sse"),
+                "{id}"
+            );
+            assert_eq!(has(Feature::SideQuestions), agent.side_questions, "{id}");
+            assert_eq!(has(Feature::Install), agent.npm_package.is_some(), "{id}");
+            assert_eq!(
+                agent.feature(Feature::Launch) == Level::Full,
+                id != "gemini",
+                "{id}"
+            );
+            // OpenCode follows the task approach through its own model variants.
+            assert_eq!(
+                has(Feature::Effort),
+                id == "opencode"
+                    || !crate::commands::tasks::effort::choosable(id, None, &[]).is_empty(),
+                "{id}"
+            );
+            let plugins = support(
+                id,
+                &agent.name,
+                agent.shared_skills,
+                &agent.capabilities.direct,
+            );
+            assert_eq!(
+                has(Feature::Plugins),
+                is_builtin(id)
+                    && (plugins.skills != Delivery::No || plugins.mcp_servers != Delivery::No),
+                "{id}"
+            );
+            assert!(
+                agent.update_command.is_none() || agent.binary.is_some(),
+                "{id}"
+            );
+        }
+        for id in ["claude", "codex"] {
+            let agent = find(id).unwrap();
+            for feature in [
+                Feature::Rewind,
+                Feature::HistoryImport,
+                Feature::ContextWindow,
+            ] {
+                assert_eq!(agent.feature(feature), Level::Full, "{id} {feature:?}");
+            }
+        }
+        assert!(!find("claude").unwrap().shared_skills);
     }
 
     #[test]

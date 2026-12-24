@@ -456,7 +456,7 @@ fn claude_code_loads_the_enabled_plugins_that_cover_the_project() {
 #[test]
 fn each_agent_gets_the_parts_it_supports() {
     let direct = vec!["stdio".to_string(), "http".to_string()];
-    let claude = projection::support("claude", "Claude Code", &direct);
+    let claude = projection::support("claude", "Claude Code", false, &direct);
     assert_eq!(
         [
             claude.skills,
@@ -467,16 +467,23 @@ fn each_agent_gets_the_parts_it_supports() {
         ],
         [Delivery::Native; 5]
     );
-    let codex = projection::support("codex", "Codex", &direct);
+    let codex = projection::support("codex", "Codex", true, &direct);
     assert_eq!(codex.skills, Delivery::Jackalope);
     assert_eq!(codex.mcp_servers, Delivery::Jackalope);
     assert_eq!(
         [codex.commands, codex.agents, codex.hooks],
         [Delivery::No; 3]
     );
-    let gemini = projection::support("gemini", "Gemini", &[]);
-    assert_eq!(gemini.skills, Delivery::No);
+    // Gemini CLI reads the shared skills folder and takes no direct connection.
+    let gemini = projection::support("gemini", "Gemini", true, &[]);
+    assert_eq!(gemini.skills, Delivery::Jackalope);
     assert_eq!(gemini.mcp_servers, Delivery::No);
+    let antigravity = projection::support("antigravity", "Antigravity", false, &[]);
+    assert_eq!(antigravity.skills, Delivery::No);
+    for agent in crate::commands::agents::builtin() {
+        let reads = ["codex", "grok", "kimi", "opencode", "gemini"].contains(&agent.id.as_str());
+        assert_eq!(agent.shared_skills, reads, "{}", agent.id);
+    }
 }
 
 #[test]
@@ -667,4 +674,187 @@ fn a_marketplace_is_added_by_repository_git_address_or_link() {
         path: Some("../up".into()),
     })
     .is_err());
+}
+
+fn local_context(data: &Path) -> super::Context {
+    super::Context {
+        paths: super::store::Paths::new(data),
+        projects: vec![],
+    }
+}
+
+/// A marketplace folder holding one plugin, `fixture`, plus any `extra` entries.
+fn local_marketplace(root: &Path, name: &str, extra: &[(&str, &str)]) {
+    let mut plugins = vec![json!({
+        "name": "fixture",
+        "source": "./fixture",
+        "description": "A fixture plugin."
+    })];
+    for (plugin, source) in extra {
+        plugins.push(json!({ "name": plugin, "source": source }));
+    }
+    write(
+        &root.join(".claude-plugin/marketplace.json"),
+        &json!({ "name": name, "owner": { "name": "Fixture" }, "plugins": plugins }).to_string(),
+    );
+    plugin(&root.join("fixture"));
+}
+
+#[test]
+fn only_an_absolute_path_names_a_local_marketplace() {
+    let folder = Folder::new();
+    assert_eq!(
+        super::local_folder(&format!(" {} ", folder.0.display())),
+        Some(folder.0.clone())
+    );
+    for remote in [
+        "acme/tools",
+        "./plugins",
+        "plugins",
+        "https://example.com/marketplace.json",
+        "git@gitlab.com:acme/tools.git",
+    ] {
+        assert_eq!(super::local_folder(remote), None, "{remote}");
+    }
+}
+
+#[test]
+fn a_folder_on_this_computer_is_a_marketplace_read_in_place() {
+    let folder = Folder::new();
+    let market = folder.0.join("work");
+    local_marketplace(&market, "fixtures", &[]);
+    let context = local_context(&folder.0.join("data"));
+
+    assert_eq!(super::add_local(&context, &market), Ok("fixtures".into()));
+    assert!(super::add_local(&context, &market).is_err());
+    assert!(super::add_local(&context, &folder.0.join("missing")).is_err());
+    // The listing is read where it is: nothing is copied into the app data folder.
+    assert!(!context.paths.marketplace("fixtures").exists());
+
+    let view = super::overview(&context);
+    let listed = view
+        .marketplaces
+        .iter()
+        .find(|marketplace| marketplace.name == "fixtures")
+        .unwrap();
+    assert!(listed.local);
+    assert_eq!(listed.source, market.display().to_string());
+    assert_eq!(listed.error, None);
+    let card = view
+        .plugins
+        .iter()
+        .find(|card| card.id == "fixture@fixtures")
+        .unwrap();
+    assert_eq!(card.unavailable, None);
+    assert_eq!(card.counts.as_ref().map(|counts| counts.skills), Some(1));
+
+    // Installing reads the same folder, and an edit shows without a refresh.
+    let (_, files, before) = super::examine(&context, "fixtures", "fixture", true).unwrap();
+    assert_eq!(files.directory, market.join("fixture"));
+    assert_eq!(files.commit, None);
+    write(
+        &market.join("fixture/skills/second/SKILL.md"),
+        "---\nname: second\ndescription: Use second.\n---\n\nSecond.\n",
+    );
+    let (_, files, after) = super::examine(&context, "fixtures", "fixture", true).unwrap();
+    assert_ne!(before.hash, after.hash);
+    assert_eq!(after.skills.len(), 2);
+
+    // The installed copy is made the way a fetched plugin's is.
+    let copy = folder.0.join("copy");
+    copy_tree(&files.directory, &walk(&files.directory).unwrap(), &copy).unwrap();
+    assert!(copy.join("skills/second/SKILL.md").is_file());
+    assert!(market.join("fixture/skills/second/SKILL.md").is_file());
+}
+
+#[test]
+fn refreshing_a_local_marketplace_reads_its_folder_again() {
+    let folder = Folder::new();
+    let market = folder.0.join("work");
+    local_marketplace(&market, "fixtures", &[]);
+    let context = local_context(&folder.0.join("data"));
+    super::add_local(&context, &market).unwrap();
+
+    local_marketplace(&market, "fixtures", &[("second", "./fixture")]);
+    super::refresh_local(&context, "fixtures", &market).unwrap();
+    let view = super::overview(&context);
+    assert_eq!(view.plugins.len(), 2);
+    assert_eq!(view.marketplaces[0].error, None);
+
+    local_marketplace(&market, "renamed", &[]);
+    super::refresh_local(&context, "fixtures", &market).unwrap();
+    let error = super::overview(&context).marketplaces[0].error.clone();
+    assert!(error.is_some_and(|error| error.contains("renamed")));
+
+    local_marketplace(&market, "fixtures", &[]);
+    super::refresh_local(&context, "fixtures", &market).unwrap();
+    assert_eq!(super::overview(&context).marketplaces[0].error, None);
+}
+
+#[test]
+fn a_local_folder_stands_in_for_jackalopes_marketplace_but_not_for_another() {
+    let folder = Folder::new();
+    let context = local_context(&folder.0.join("data"));
+    let own = folder.0.join("own");
+    local_marketplace(&own, super::store::DEFAULT_MARKETPLACE, &[]);
+    super::add_local(&context, &own).unwrap();
+    let state = super::store::load(&context.paths);
+    assert_eq!(
+        state.marketplaces[super::store::DEFAULT_MARKETPLACE].folder,
+        Some(own)
+    );
+    assert!(!state.default_removed);
+
+    let other = folder.0.join("other");
+    local_marketplace(&other, super::store::DEFAULT_MARKETPLACE, &[]);
+    assert!(super::add_local(&context, &other).is_err());
+
+    let reserved = folder.0.join("reserved");
+    local_marketplace(&reserved, "claude-plugins-official", &[]);
+    assert!(super::add_local(&context, &reserved).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_local_marketplace_does_not_follow_links_out_of_its_folder() {
+    let folder = Folder::new();
+    let market = folder.0.join("work");
+    local_marketplace(&market, "fixtures", &[("linked", "./linked")]);
+    plugin(&folder.0.join("outside"));
+    std::os::unix::fs::symlink(folder.0.join("outside"), market.join("linked")).unwrap();
+    let context = local_context(&folder.0.join("data"));
+    super::add_local(&context, &market).unwrap();
+
+    let view = super::overview(&context);
+    let card = view
+        .plugins
+        .iter()
+        .find(|card| card.id == "linked@fixtures")
+        .unwrap();
+    assert!(card.unavailable.is_some());
+    assert!(super::examine(&context, "fixtures", "linked", true).is_err());
+}
+
+#[test]
+fn a_store_saved_before_local_marketplaces_still_loads() {
+    let state: super::store::State = serde_json::from_value(json!({
+        "marketplaces": {
+            "acme": {
+                "source": { "kind": "github", "repo": "acme/tools" },
+                "commit": "abc",
+                "fetchedAt": "2026-01-01T00:00:00Z"
+            }
+        },
+        "installs": []
+    }))
+    .unwrap();
+    assert_eq!(state.marketplaces["acme"].folder, None);
+    let saved = serde_json::to_value(&state).unwrap();
+    assert!(saved["marketplaces"]["acme"].get("folder").is_none());
+
+    let local = super::store::Marketplace::local(PathBuf::from("/work/plugins"), "now".into());
+    let read: super::store::Marketplace =
+        serde_json::from_value(serde_json::to_value(&local).unwrap()).unwrap();
+    assert_eq!(read.folder, local.folder);
+    assert_eq!(read.label(), local.label());
 }

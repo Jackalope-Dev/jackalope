@@ -1,4 +1,5 @@
 import { SegmentedControl } from '@jackalope/ui';
+import type { ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAgentScopeStore } from '../../stores/agentScopeStore';
 import { useActiveProject } from '../../stores/projectStore';
@@ -10,7 +11,7 @@ import { WorkspacePage } from '../ui/WorkspacePage';
  * Agents → Routing (formerly Settings → Decisions). It shares the Agents page's scope, so a
  * project's routing override is edited here for the active project.
  */
-export function RoutingPage() {
+export function RoutingPage({ subnav }: { subnav?: ReactNode }) {
   const project = useActiveProject();
   const { scope, setScope } = useAgentScopeStore(
     useShallow((s) => ({ scope: s.scope, setScope: s.setScope })),
@@ -22,6 +23,7 @@ export function RoutingPage() {
         title="Routing"
         description="How Jackalope picks an agent and model for each task."
       />
+      {subnav}
       {project && (
         <SegmentedControl
           label="Apply routing to"
