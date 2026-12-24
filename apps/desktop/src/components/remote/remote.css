@@ -34,6 +34,23 @@
   align-self: stretch;
   text-align: left;
 }
+.remote-pair-direct {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  text-align: center;
+}
+.remote-relay {
+  display: grid;
+  gap: 0.75rem;
+}
+.remote-relay-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+}
 .remote-pair-code {
   display: grid;
   gap: 0.5rem;

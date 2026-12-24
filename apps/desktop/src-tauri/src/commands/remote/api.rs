@@ -28,7 +28,7 @@ pub(super) fn router(service: RemoteAccess) -> Router {
             post(attach).layer(DefaultBodyLimit::max(ATTACH_BODY_LIMIT)),
         )
         .fallback(get(asset))
-        .layer(DefaultBodyLimit::max(32_000))
+        .layer(DefaultBodyLimit::max(REQUEST_BODY_LIMIT))
         .layer(middleware::from_fn_with_state(service.clone(), boundary))
         .with_state(service)
 }
@@ -195,6 +195,7 @@ const APP_ACTIONS: [&str; 5] = [
     "models",
     "usage",
 ];
+const REQUEST_BODY_LIMIT: usize = 32_000;
 const ATTACH_BODY_LIMIT: usize = 6_000_000;
 const ATTACH_BYTES: usize = 4 * 1024 * 1024;
 const MESSAGE_ATTACHMENTS: usize = 4;
@@ -593,7 +594,7 @@ async fn request(
 /// A one-time phone pairing code for a paired computer to show its person, so their phone
 /// pairs with this host directly. Allowed only when this host's owner turned invitations on,
 /// only for a device that paired as a computer (not one that was itself invited), and only
-/// while this host has an HTTPS address a phone can reach. The phone gets the same projects
+/// while a phone can reach this host: through the relay or at an HTTPS address. The phone gets the same projects
 /// every paired device gets, and is revoked with the computer that invited it.
 pub(super) fn invite_phone(inner: &mut Inner, device: &Device) -> Result<Value, String> {
     let host = crate::commands::system::device_name();
@@ -607,7 +608,7 @@ pub(super) fn invite_phone(inner: &mut Inner, device: &Device) -> Result<Value, 
             "Only a computer paired with {host} can invite a phone. Remove {host} here and pair it again to update this computer's pairing."
         ));
     }
-    if inner.config.public_origin.is_empty() {
+    if inner.config.public_origin.is_empty() && !inner.relay.ready() {
         return Ok(json!({"needsHttps":true,"computer":host}));
     }
     let mut reply = new_pairing(
@@ -619,6 +620,90 @@ pub(super) fn invite_phone(inner: &mut Inner, device: &Device) -> Result<Value, 
     )?;
     reply["computer"] = json!(host);
     Ok(reply)
+}
+/// One request from a relay client, answered by the HTTP routes' own handlers so both
+/// transports share one authorization: the same pairing attempts, device tokens, project
+/// scopes and body limits. The session rules around it (deadlines, concurrency, repeated
+/// refusals) come from what each answer proved about the client.
+pub(super) async fn relay_request(
+    service: RemoteAccess,
+    incoming: jackalope_relay::HostRequest,
+) -> jackalope_relay::HostReply {
+    use jackalope_relay::{HostReply, Outcome};
+    let refuse = |status: StatusCode, message: &str| HostReply {
+        status: status.as_u16(),
+        body: json!({"error": message}),
+        outcome: Outcome::Neutral,
+    };
+    if !service.inner.lock().unwrap().config.enabled {
+        return refuse(
+            StatusCode::FORBIDDEN,
+            "This host is not available from that address.",
+        );
+    }
+    let path = incoming.path.as_str();
+    let limit = match path {
+        ATTACH_ROUTE => ATTACH_BODY_LIMIT,
+        PAIR_ROUTE | REQUEST_ROUTE => REQUEST_BODY_LIMIT,
+        _ => return refuse(StatusCode::NOT_FOUND, "Not found."),
+    };
+    if serde_json::to_vec(&incoming.body).map_or(true, |body| body.len() > limit) {
+        return refuse(StatusCode::PAYLOAD_TOO_LARGE, "The request is too large.");
+    }
+    let mut headers = HeaderMap::new();
+    if let Some(value) = incoming
+        .token
+        .as_deref()
+        .and_then(|token| format!("Bearer {token}").parse().ok())
+    {
+        headers.insert(header::AUTHORIZATION, value);
+    }
+    let malformed = || {
+        refuse(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "The request is not one this host understands.",
+        )
+    };
+    let pairing = path == PAIR_ROUTE;
+    let response = if pairing {
+        match serde_json::from_value(incoming.body) {
+            Ok(body) => pair(State(service.clone()), Json(body)).await,
+            Err(_) => return malformed(),
+        }
+    } else {
+        let Ok(action) = serde_json::from_value::<Action>(incoming.body) else {
+            return malformed();
+        };
+        if path == ATTACH_ROUTE {
+            attach(State(service.clone()), headers, Json(action)).await
+        } else {
+            request(State(service.clone()), headers, Json(action)).await
+        }
+    };
+    let status = response.status();
+    let body = axum::body::to_bytes(response.into_body(), super::pairing::RESPONSE_LIMIT)
+        .await
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+        .unwrap_or(Value::Null);
+    // Pairing proves itself with the code; the other routes answer 401 exactly when the
+    // device token is not a paired device's.
+    let outcome = match (pairing, status) {
+        (true, status) if status.is_success() => Outcome::Authenticated,
+        (true, StatusCode::FORBIDDEN) | (false, StatusCode::UNAUTHORIZED) => Outcome::Rejected,
+        (true, _) => Outcome::Neutral,
+        (false, _) => Outcome::Authenticated,
+    };
+    if pairing && status.is_success() {
+        if let Some(id) = body["id"].as_str() {
+            super::relay::paired(&service, id, &incoming.short_code);
+        }
+    }
+    HostReply {
+        status: status.as_u16(),
+        body,
+        outcome,
+    }
 }
 /// A response as it leaves this host, with credentials masked. Project icons
 /// are images; every other response may carry what an agent wrote.
@@ -1175,6 +1260,7 @@ mod tests {
                 error: None,
                 stop: None,
                 listener: None,
+                relay: Default::default(),
             })),
             gate: Arc::new(tokio::sync::Mutex::new(())),
             path: directory.join("remote.bin"),
@@ -1247,6 +1333,161 @@ mod tests {
     }
     #[cfg(windows)]
     #[tokio::test]
+    async fn relay_requests_get_the_http_routes_authorization_and_limits() {
+        use jackalope_relay::{HostRequest, Outcome};
+        let directory =
+            std::env::temp_dir().join(format!("jackalope-remote-test-{}", Uuid::new_v4()));
+        let runtime = TaskRuntime::new(directory.join("history")).unwrap();
+        let coordinator =
+            Coordinator::new(directory.join("coordination"), runtime.clone()).unwrap();
+        let sessions = LiveSessions::new(
+            directory.join("sessions.json"),
+            runtime.clone(),
+            coordinator.clone(),
+        );
+        let template: RunRequest = serde_json::from_value(json!({"id":"template","projectId":"allowed","projectName":"Visible project","projectPath":"C:/fixture","agent":"codex","prompt":"","isolated":true})).unwrap();
+        let code = secret();
+        let pending = |attempts| Pairing {
+            hash: hash(&code),
+            short: String::new(),
+            expires: Instant::now() + Duration::from_secs(300),
+            attempts,
+            invited_by: None,
+        };
+        let service = RemoteAccess {
+            inner: Arc::new(Mutex::new(Inner {
+                config: Config {
+                    enabled: true,
+                    port: 9472,
+                    projects: vec![template],
+                    ..Default::default()
+                },
+                pairing: Some(pending(0)),
+                error: None,
+                stop: None,
+                listener: None,
+                relay: Default::default(),
+            })),
+            gate: Arc::new(tokio::sync::Mutex::new(())),
+            path: directory.join("remote.bin"),
+            runtime,
+            coordinator,
+            sessions,
+            assets: Arc::new(|_| None),
+            app: None,
+        };
+        let send = |path: &str, token: Option<&str>, body: Value| {
+            relay_request(
+                service.clone(),
+                HostRequest {
+                    client_id: 1,
+                    short_code: "123456".into(),
+                    path: path.into(),
+                    token: token.map(Into::into),
+                    body,
+                },
+            )
+        };
+        let unpaired = send(REQUEST_ROUTE, None, json!({"action":"snapshot"})).await;
+        assert_eq!(
+            (unpaired.status, unpaired.outcome),
+            (401, Outcome::Rejected)
+        );
+        let guessed = send(
+            PAIR_ROUTE,
+            None,
+            json!({"code":"00000-00000","name":"Phone"}),
+        )
+        .await;
+        assert_eq!((guessed.status, guessed.outcome), (403, Outcome::Rejected));
+        assert_eq!(
+            service
+                .inner
+                .lock()
+                .unwrap()
+                .pairing
+                .as_ref()
+                .unwrap()
+                .attempts,
+            1,
+            "a relay guess counts against the pairing like an HTTP one"
+        );
+        let paired = send(PAIR_ROUTE, None, json!({"code":code,"name":"Phone"})).await;
+        assert_eq!(
+            (paired.status, paired.outcome),
+            (200, Outcome::Authenticated)
+        );
+        let token = paired.body["token"].as_str().unwrap().to_owned();
+        let status = service.status().unwrap();
+        assert!(status["relay"].is_null(), "no relay is configured here");
+        let again = send(PAIR_ROUTE, None, json!({"code":code,"name":"Phone"})).await;
+        assert_eq!(again.status, 403, "the code pairs once");
+        let snapshot = send(REQUEST_ROUTE, Some(&token), json!({"action":"snapshot"})).await;
+        assert_eq!(
+            (snapshot.status, snapshot.outcome),
+            (200, Outcome::Authenticated)
+        );
+        assert_eq!(snapshot.body["projects"].as_array().unwrap().len(), 1);
+        assert!(!snapshot.body.to_string().contains("projectPath"));
+        let shell = send(
+            REQUEST_ROUTE,
+            Some(&token),
+            json!({"action":"shell","text":"echo no"}),
+        )
+        .await;
+        assert_eq!((shell.status, shell.outcome), (400, Outcome::Authenticated));
+        let large = send(
+            REQUEST_ROUTE,
+            Some(&token),
+            json!({"action":"start","text":"x".repeat(33_000)}),
+        )
+        .await;
+        assert_eq!((large.status, large.outcome), (413, Outcome::Neutral));
+        let unknown = send(
+            REQUEST_ROUTE,
+            Some(&token),
+            json!({"action":"snapshot","extra":1}),
+        )
+        .await;
+        assert_eq!(unknown.status, 422);
+        let stranger = send(
+            ATTACH_ROUTE,
+            Some("not-a-token"),
+            json!({"action":"attach"}),
+        )
+        .await;
+        assert_eq!(
+            (stranger.status, stranger.outcome),
+            (401, Outcome::Rejected)
+        );
+        let photo = send(
+            ATTACH_ROUTE,
+            Some(&token),
+            json!({"action":"attach","projectId":"allowed","data":"bm90IGFuIGltYWdl"}),
+        )
+        .await;
+        assert_eq!((photo.status, photo.outcome), (400, Outcome::Authenticated));
+        let asset = send("/index.html", Some(&token), Value::Null).await;
+        assert_eq!(
+            asset.status, 404,
+            "only the three API routes exist on the relay"
+        );
+        service.inner.lock().unwrap().config.devices.clear();
+        let revoked = send(REQUEST_ROUTE, Some(&token), json!({"action":"snapshot"})).await;
+        assert_eq!((revoked.status, revoked.outcome), (401, Outcome::Rejected));
+        service.inner.lock().unwrap().config.enabled = false;
+        let off = send(PAIR_ROUTE, None, json!({"code":code,"name":"Phone"})).await;
+        assert_eq!(off.status, 403);
+        drop(service);
+        assert!(directory
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .starts_with("jackalope-remote-test-"));
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+    #[cfg(windows)]
+    #[tokio::test]
     async fn pairing_authorization_revocation_and_body_limits_use_the_real_http_boundary() {
         let directory =
             std::env::temp_dir().join(format!("jackalope-remote-test-{}", Uuid::new_v4()));
@@ -1283,6 +1524,7 @@ mod tests {
                 error: None,
                 stop: None,
                 listener: None,
+                relay: Default::default(),
             })),
             gate: Arc::new(tokio::sync::Mutex::new(())),
             path: directory.join("remote.bin"),

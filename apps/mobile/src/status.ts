@@ -130,7 +130,9 @@ const UNREACHABLE = 'The host is unreachable';
  * available beside this.
  */
 export function connectionState(error: string) {
-  return error.startsWith(UNREACHABLE) || error.startsWith('Connection interrupted')
+  return error.startsWith(UNREACHABLE) ||
+    error.startsWith('Connection interrupted') ||
+    error.startsWith('This computer is offline')
     ? 'offline'
     : "can't connect";
 }

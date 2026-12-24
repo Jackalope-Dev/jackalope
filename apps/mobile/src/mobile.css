@@ -1010,6 +1010,15 @@
   font-size: var(--text-sm);
   font-weight: 500;
 }
+/* The digits both ends show after pairing through the relay, large enough to compare. */
+.mobile-verify-code {
+  justify-self: center;
+  font-family: var(--font-mono);
+  font-size: var(--text-2xl, 2rem);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  font-variant-numeric: tabular-nums;
+}
 /* What a typed pairing code looks like so far, checked by the same rules the computer uses. */
 .mobile-field-check {
   margin-top: -8px;

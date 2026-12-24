@@ -13,8 +13,11 @@ as they are over direct HTTPS.
 
 `packages/contracts/src/relay.ts` is the reference implementation of both ends and of
 every byte layout below. `packages/contracts/test/relay-vectors.json` holds known
-answers for a native implementation. Nothing in the desktop or mobile apps uses the
-relay yet.
+answers for a native implementation. `crates/jackalope-relay` is that implementation in
+Rust, with both ends: the desktop host attaches with it and serves its remote access
+routes through the channel, and the phone companion pairs and sends requests with it.
+Its unit tests reproduce every vector. No relay is deployed, so builds ship without a
+relay address and the apps hide the feature (see Using it from the apps).
 
 ## Keys and identity
 
@@ -36,8 +39,9 @@ page that hosts the link never receives it:
   "code": "<pairing code>", "name": "Desk", "direct": ["https://…"], "expiresAt": 1800000000000 }
 ```
 
-`code`, `name`, `direct` and `expiresAt` are optional. A client that has direct
-addresses races them against the relay and uses whichever answers.
+`code`, `name`, `direct` and `expiresAt` are optional. The phone companion tries a
+direct address first, for three seconds, and uses the relay when the address could not
+be reached; a request that may have arrived is never sent a second time.
 
 ## Relay sockets
 
@@ -301,6 +305,40 @@ gateway with provider calls replaced. They do not contact Apple or Google. After
 deliberate protocol change, regenerate the vectors with
 `RELAY_VECTORS=write node --test test/relay.test.mjs` in `packages/contracts` and
 update native implementations with them.
+
+## Using it from the apps
+
+The desktop reads the relay address from `plugins.jackalope.relayUrl` in its Tauri
+configuration, which release builds fill from `JACKALOPE_RELAY_URL`. It must be a
+`wss://` origin. Debug builds also read `JACKALOPE_RELAY_URL` at startup and accept
+`ws://127.0.0.1` or `ws://localhost`. With no address the Devices page has no relay
+switch and pairing works as it did. With one, Devices → Reach it from a phone shows
+Pair without network setup; it starts on for a computer that had remote access off and
+stays off for one already set up until its owner turns it on. The host keeps its relay
+keys in the protected record `remote-relay.bin` and connects only while remote access
+and the switch are on.
+
+A relay request reaches the same handlers as `/api/pair`, `/api/request` and
+`/api/attach`, with the same token checks, pairing attempt limit and body limits, and
+no other route. One channel message carries 4,000,000 bytes, so a photo through the
+relay is capped below the 6 MB the HTTP route takes. The pairing QR code holds
+`jackalope://pair#p=<offer>`, which the companion reads when scanned or pasted; the
+scheme is not registered as a link the phone opens.
+
+To check both ends against a local relay, start it on any free port and run the crate's
+ignored test alone:
+
+```powershell
+pnpm --filter @jackalope/relay exec wrangler dev --port 8799
+cd crates/jackalope-relay
+$env:RELAY_TEST_URL = 'ws://127.0.0.1:8799'
+cargo test --test local_relay -- --ignored --nocapture
+```
+
+It attaches a host, pairs a client, compares verification codes, sends small and
+multi-megabyte requests, and checks the bad-token, deadline, wrong-key, reconnect and
+offline paths. `cargo test --lib` in the same directory runs the vector tests without a
+relay.
 
 ## Deployment
 

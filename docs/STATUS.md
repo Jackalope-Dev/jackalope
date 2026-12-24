@@ -1024,9 +1024,17 @@ with no network setup: each host keeps one outbound connection to its own hibern
 Durable Object, clients connect to the same object, and a Noise NK channel keyed to the
 host's key from the pairing link means the relay sees sizes and timing only. The same
 Worker holds a push gateway that sends fixed texts and sealed payloads. Its protocol is
-the shared contract `packages/contracts/src/relay.ts`. It is covered by local tests in
-the Workers runtime, is not deployed, and neither the desktop nor the phone companion
-uses it, so phones still need an HTTPS address or Tailscale. See
+the shared contract `packages/contracts/src/relay.ts`, implemented natively by
+`crates/jackalope-relay`. With a relay address configured, the desktop host attaches,
+serves pairing, requests and photo attachments through the channel with the checks its
+HTTP routes apply, shows the relay's state on the Devices page behind a Pair without
+network setup switch, and puts a relay offer in the pairing QR code with the direct
+address as the other option. The phone companion pairs from that code, shows the same
+six-digit verification code as the computer, and reaches each computer directly or
+through the relay. Both ends pass a test against a local relay. No relay is deployed and
+no build carries a relay address, so the feature is hidden and phones still need an
+HTTPS address or Tailscale; relay pairing has not run on a phone or in an installed
+desktop app, and push notifications are not wired. See
 [the relay guide](../apps/relay/README.md).
 
 ## Known limits
@@ -1107,6 +1115,6 @@ update acceptance remain platform-specific requirements. Real-model quality and
 lesson/routing improvements require matched trials and independent review. Automated
 checks do not establish service delivery or installed-app acceptance.
 
-Managed remote hosting (including hosted Artifacts), enforced monetary budgets and team collaboration remain future work. An Android and iOS companion app (apps/mobile) pairs with each host by scanning the QR code Remote access shows (or a pasted link or address and code). It lists work from every paired computer together, grouped by what needs the person, opens each conversation on the computer that runs it and starts new work on a chosen computer; hosts do not relay work to each other. A conversation shows its full exchange with earlier messages loaded on demand and live activity, and the companion answers every question shape, reviews changes file by file, merges or opens a pull request behind a confirmation sheet, retries work, chooses the agent and model, attaches photos, shows each computer's usage limits, has its own settings, refreshes on pull and polls only for what changed. A desktop host from before these additions refuses the new fields, so the companion keeps the earlier requests and hides those controls for it. It runs on the Android emulator and has paired with a desktop host in the iOS simulator through the tracked Xcode project. The newer screens have not run on a device; iOS and Android device runs still need acceptance, and a relay client, push notifications, signed device builds, CI builds and store distribution are not implemented. Use
+Managed remote hosting (including hosted Artifacts), enforced monetary budgets and team collaboration remain future work. An Android and iOS companion app (apps/mobile) pairs with each host by scanning the QR code Remote access shows (or a pasted link or address and code). It lists work from every paired computer together, grouped by what needs the person, opens each conversation on the computer that runs it and starts new work on a chosen computer; hosts do not relay work to each other. A conversation shows its full exchange with earlier messages loaded on demand and live activity, and the companion answers every question shape, reviews changes file by file, merges or opens a pull request behind a confirmation sheet, retries work, chooses the agent and model, attaches photos, shows each computer's usage limits, has its own settings, refreshes on pull and polls only for what changed. A desktop host from before these additions refuses the new fields, so the companion keeps the earlier requests and hides those controls for it. It runs on the Android emulator and has paired with a desktop host in the iOS simulator through the tracked Xcode project. The newer screens have not run on a device; iOS and Android device runs still need acceptance, and a deployed relay, push notifications, signed device builds, CI builds and store distribution are not implemented. Use
 the [documentation index](README.md), [contribution guide](../CONTRIBUTING.md) and
 [licensing guide](LICENSING.md) for development and redistribution.

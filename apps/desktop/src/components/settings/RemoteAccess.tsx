@@ -1,4 +1,5 @@
 import {
+  Badge,
   Button,
   Checkbox,
   ChoiceGrid,
@@ -46,7 +47,39 @@ interface Status {
   devices: { id: string; name: string; pairedAt: string; invitedBy?: string | null }[];
   /** Paired computers may ask for a one-time phone pairing code (off by default). */
   allowPhoneInvites?: boolean;
+  /** Pairing through the relay; null or absent when this build has no relay. */
+  relay?: RelayStatus | null;
   error: string | null;
+}
+interface RelayStatus {
+  enabled: boolean;
+  state: 'off' | 'connecting' | 'connected' | 'reconnecting';
+  /** Why it is reconnecting or could not start. */
+  detail: string | null;
+  /** The last device that paired through the relay and the code its session showed. */
+  verified: { device: string; code: string } | null;
+}
+/** Whether a phone can pair and connect through the relay. */
+const relayOn = (status: Status | null) => Boolean(status?.listening && status.relay?.enabled);
+
+/** The relay attachment in a few words, from what the host reports. */
+function RelayState({ relay, listening }: { relay: RelayStatus; listening: boolean }) {
+  const [variant, label] = !relay.enabled
+    ? (['default', 'Off'] as const)
+    : relay.state === 'connected'
+      ? (['success', 'Connected to the relay'] as const)
+      : relay.state === 'off'
+        ? ([
+            relay.detail ? 'danger' : 'default',
+            listening ? 'Not connected' : 'Starts with remote access',
+          ] as const)
+        : (['warning', relay.state === 'connecting' ? 'Connecting…' : 'Reconnecting…'] as const);
+  return (
+    <p className="remote-relay-state" role="status">
+      <Badge variant={variant}>{label}</Badge>
+      {relay.enabled && relay.detail && <span className="task-muted">{relay.detail}</span>}
+    </p>
+  );
 }
 /** The host part of an HTTPS address, or the address as saved when it doesn't parse. */
 function originHost(origin: string) {
@@ -61,6 +94,8 @@ function originHost(origin: string) {
 function linkLabel(status: Status | null) {
   if (!status?.listening) return undefined;
   // Without an HTTPS address, other computers reach the local port through an SSH tunnel.
+  if (status.relay?.enabled && status.relay.state === 'connected')
+    return status.publicOrigin ? 'Relay or HTTPS' : 'Encrypted relay';
   if (!status.publicOrigin) return 'SSH tunnel';
   return originHost(status.publicOrigin).split(':')[0].endsWith('.ts.net')
     ? 'Tailscale HTTPS'
@@ -161,13 +196,18 @@ export function RemoteAccess() {
     const connected = status?.devices.find((device) => !pairingDevices.current.has(device.id));
     if (connected) {
       setPair(null);
-      setNotice(`${connected.name} paired.`);
+      const verified = status?.relay?.verified;
+      setNotice(
+        verified?.device === connected.name
+          ? `${connected.name} paired. It should show the code ${verified.code.slice(0, 3)} ${verified.code.slice(3)}; if it shows another, revoke it.`
+          : `${connected.name} paired.`,
+      );
       changed();
       return;
     }
     const timer = setTimeout(() => setPair(null), Math.max(0, expires - Date.now()));
     return () => clearTimeout(timer);
-  }, [changed, expires, pair, status?.devices]);
+  }, [changed, expires, pair, status?.devices, status?.relay?.verified]);
   const perform = async (operation: () => Promise<void>) => {
     if (busy) return;
     setBusy(true);
@@ -238,7 +278,7 @@ export function RemoteAccess() {
   const done = {
     projects: selected.length > 0,
     on: Boolean(status?.listening),
-    phone: Boolean(status?.publicOrigin),
+    phone: Boolean(status?.publicOrigin) || relayOn(status),
     paired: Boolean(status?.devices.length),
   };
   // HTTPS for phones is optional, so it never holds the current step.
@@ -252,7 +292,8 @@ export function RemoteAccess() {
       onClick={() =>
         void perform(async () => {
           const next = await configure(true);
-          if (next.listening && next.publicOrigin) await createPairing(next.devices);
+          if (next.listening && (next.publicOrigin || relayOn(next)))
+            await createPairing(next.devices);
           else if (next.listening)
             setNotice('Remote access is on. Set up private HTTPS below to pair a phone.');
         })
@@ -307,7 +348,11 @@ export function RemoteAccess() {
                   },
                   {
                     label: 'Phones',
-                    value: status?.publicOrigin ? originHost(status.publicOrigin) : 'Not set up',
+                    value: status?.publicOrigin
+                      ? originHost(status.publicOrigin)
+                      : relayOn(status)
+                        ? 'Through the relay'
+                        : 'Not set up',
                   },
                   { label: 'Paired', value: pairedSummary },
                 ]}
@@ -431,30 +476,74 @@ export function RemoteAccess() {
                 id: 'phone',
                 title: 'Reach it from a phone',
                 optional: true,
-                hint: status?.publicOrigin
-                  ? `Ready for phones at ${status.publicOrigin}.`
-                  : 'Phones connect over HTTPS. Other computers don’t need this.',
+                hint: relayOn(status)
+                  ? 'Phones pair by scanning one code, from any network.'
+                  : status?.publicOrigin
+                    ? `Ready for phones at ${status.publicOrigin}.`
+                    : 'Phones connect over HTTPS. Other computers don’t need this.',
                 state: stepState('phone'),
-                summary: status?.publicOrigin
-                  ? `Phones reach it at ${status.publicOrigin}`
-                  : undefined,
+                summary: relayOn(status)
+                  ? `Phones reach it through the relay${status?.publicOrigin ? ` or at ${status.publicOrigin}` : ''}`
+                  : status?.publicOrigin
+                    ? `Phones reach it at ${status.publicOrigin}`
+                    : undefined,
                 // Optional, so it never becomes current; it opens once remote access is on.
-                open: Boolean(status?.listening && !status.publicOrigin),
-                content: status?.listening && !status.publicOrigin && (
-                  <TailscaleSetup
-                    turnOn={async () => {
-                      apply(await invokeNative<Status>('remote_private_https'));
-                      setPair(null);
-                      setNotice('Private HTTPS is on. Create a pairing code for your phone.');
-                    }}
-                  />
+                open: Boolean(status?.listening && !status.publicOrigin && !relayOn(status)),
+                content: (status?.relay || (status?.listening && !status.publicOrigin)) && (
+                  <div className="remote-relay">
+                    {status.relay && (
+                      <>
+                        <Switch
+                          label="Pair without network setup"
+                          description="Phones reach this computer through Jackalope's relay, with no Tailscale, HTTPS address or port to set up. Everything is encrypted between the phone and this computer; the relay cannot read it."
+                          checked={status.relay.enabled}
+                          disabled={busy}
+                          onCheckedChange={(on) =>
+                            void perform(async () => {
+                              setStatus(
+                                await invokeNative<Status>('remote_relay', { enabled: on }),
+                              );
+                              setPair(null);
+                            })
+                          }
+                        />
+                        <RelayState relay={status.relay} listening={status.listening} />
+                      </>
+                    )}
+                    {status.listening &&
+                      !status.publicOrigin &&
+                      (status.relay?.enabled ? (
+                        <Disclosure>
+                          <DisclosureSummary>Use a direct address instead</DisclosureSummary>
+                          <div className="pt-3">
+                            <TailscaleSetup
+                              turnOn={async () => {
+                                apply(await invokeNative<Status>('remote_private_https'));
+                                setPair(null);
+                                setNotice(
+                                  'Private HTTPS is on. Create a pairing code for your phone.',
+                                );
+                              }}
+                            />
+                          </div>
+                        </Disclosure>
+                      ) : (
+                        <TailscaleSetup
+                          turnOn={async () => {
+                            apply(await invokeNative<Status>('remote_private_https'));
+                            setPair(null);
+                            setNotice('Private HTTPS is on. Create a pairing code for your phone.');
+                          }}
+                        />
+                      ))}
+                  </div>
                 ),
               },
               {
                 id: 'paired',
                 title: 'Pair a device',
                 hint: status?.listening
-                  ? status.publicOrigin
+                  ? status.publicOrigin || relayOn(status)
                     ? 'Scan the code with the Jackalope phone app, or type it on another computer.'
                     : 'Type the code on the other computer under Hosts → Connect a host.'
                   : 'Turn on remote access first.',
@@ -476,7 +565,7 @@ export function RemoteAccess() {
                       >
                         {pair
                           ? 'New code'
-                          : status.publicOrigin
+                          : status.publicOrigin || relayOn(status)
                             ? 'Pair a phone'
                             : 'Create pairing code'}
                       </Button>

@@ -7,7 +7,7 @@ import { moveNewWorkDraft } from './drafts';
 import { Hosts } from './Hosts';
 import { HostWork, type Opening } from './HostWork';
 import { moveTo } from './motion';
-import { forget, type Host, listHosts } from './native';
+import { forget, type Host, listHosts, setForeground } from './native';
 import { Pairing } from './Pairing';
 import { Splash } from './Splash';
 import { useComputers } from './useComputers';
@@ -85,6 +85,11 @@ function MobileCompanion() {
       });
   }, []);
   useEffect(() => {
+    const report = () => void setForeground(document.visibilityState === 'visible').catch(() => {});
+    document.addEventListener('visibilitychange', report);
+    return () => document.removeEventListener('visibilitychange', report);
+  }, []);
+  useEffect(() => {
     const query = matchMedia('(prefers-color-scheme: dark)');
     const theme = () => applyThemeTokens({ ...DEFAULT_THEME, isDark: query.matches });
     theme();
@@ -124,10 +129,15 @@ function MobileCompanion() {
         <Pairing
           onBack={hosts.length ? () => go({ kind: 'computers' }) : undefined}
           onPaired={(host) => {
-            setHosts((current) => [
-              ...(current ?? []).filter((item) => item.origin !== host.origin),
-              host,
-            ]);
+            // The native layer replaced any earlier entry for the same computer.
+            void listHosts()
+              .then(setHosts)
+              .catch(() =>
+                setHosts((current) => [
+                  ...(current ?? []).filter((item) => item.id !== host.id),
+                  host,
+                ]),
+              );
             setWelcome(host);
             go({ kind: 'work' });
           }}

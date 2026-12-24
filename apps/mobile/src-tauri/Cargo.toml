@@ -21,6 +21,9 @@ serde_json = "1"
 url = "2"
 # Mozilla's roots instead of the platform verifier, which needs extra Java setup on Android.
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-webpki-roots"] }
+# The relay protocol's client end, shared with the desktop host.
+jackalope-relay = { path = "../../../crates/jackalope-relay" }
+tokio = { version = "1", features = ["sync"] }
 
 # The desktop's reviewed GLib copy, which fixes the VariantStrIter unsoundness in 0.18.
 [patch.crates-io]

@@ -24,7 +24,8 @@ function standIn(empty) {
   const hosts = empty
     ? []
     : [
-        { id: 'studio', origin: 'https://studio.example.ts.net', label: 'Studio PC' },
+        // Paired from a relay code that also carried its direct address.
+        { id: 'studio', origin: 'https://studio.example.ts.net', label: 'Studio PC', relay: true },
         { id: 'laptop', origin: 'https://laptop.example.ts.net', label: 'Laptop' },
       ];
   const ask = (id, runId, question, fields = {}) => ({
@@ -355,8 +356,14 @@ function standIn(empty) {
     invoke: async (command, args) => {
       if (command === 'companion_hosts') return hosts;
       if (command === 'companion_request') return answer(args.host, args.action);
-      if (command === 'companion_pair')
-        return hosts[0] ?? { id: 'studio', origin: '', label: 'Studio PC' };
+      if (command === 'companion_pair') {
+        const host = hosts[0] ?? { id: 'studio', origin: '', label: 'Studio PC' };
+        // A relay offer pairs through the relay and comes back with the code to compare.
+        if (!/(?:^|[#&?])p=/.test(args.link)) return host;
+        const paired = { ...host, origin: '', relay: true };
+        if (!hosts.length) hosts.push(paired);
+        return { ...paired, verification: '943266' };
+      }
       return null;
     },
   };
@@ -406,6 +413,13 @@ try {
   if (flag('empty')) {
     await shot('pairing');
     await step('pairing-manual', () => page.locator('summary').first().click());
+    await step('pairing-relay-link', () =>
+      page.getByLabel("Computer's address").fill(`jackalope://pair#p=${'A'.repeat(40)}`),
+    );
+    await step('pairing-verify', () =>
+      page.getByRole('button', { name: 'Connect', exact: true }).click(),
+    );
+    await step('pairing-verified', () => page.getByRole('button', { name: 'Continue' }).click());
   } else {
     const open = (title) => page.getByText(title).first().click();
     const button = (name) => page.getByRole('button', { name }).first();

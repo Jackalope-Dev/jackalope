@@ -56,11 +56,15 @@ export function Hosts({
                 from={{ label: 'This phone', icon: <Smartphone size={16} /> }}
                 to={{ label: host.label, icon: <Monitor size={16} /> }}
                 via={
-                  host.origin.startsWith('http://')
-                    ? 'Local'
-                    : /\.ts\.net(?::\d+)?$/.test(address)
-                      ? 'Tailscale HTTPS'
-                      : 'HTTPS'
+                  host.relay
+                    ? host.origin
+                      ? 'HTTPS or relay'
+                      : 'Encrypted relay'
+                    : host.origin.startsWith('http://')
+                      ? 'Local'
+                      : /\.ts\.net(?::\d+)?$/.test(address)
+                        ? 'Tailscale HTTPS'
+                        : 'HTTPS'
                 }
                 state={link(state)}
                 error={state?.error}
@@ -93,7 +97,7 @@ export function Hosts({
         })}
       </ul>
       <p className="mobile-note">
-        Each computer runs its own work and this phone talks to each one directly, so one being
+        Each computer runs its own work and this phone connects to each one separately, so one being
         offline never hides the others.
       </p>
       <button

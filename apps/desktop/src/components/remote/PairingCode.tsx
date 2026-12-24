@@ -12,14 +12,25 @@ import { useEffect, useState } from 'react';
 export interface PairingCode {
   /** The short code for typing, grouped as ABCDE-FGHJK. */
   code: string;
+  /** A relay offer when `relay` is set, else the link at this computer's HTTPS address. */
   link: string | null;
   /** The link as QR rows, '1' for a dark module; present when there is a link. */
   qr: string[] | null;
   expiresIn: number;
+  /** The link pairs through the relay, so the phone needs no route to this computer. */
+  relay?: boolean;
+  /** With a relay link, the HTTPS address link as the other way to pair. */
+  direct?: { link: string; qr: string[] } | null;
 }
 
 /** Scannable from the companion app. Always dark on white so phone cameras read it in any theme. */
-function PairingQr({ rows }: { rows: string[] }) {
+function PairingQr({
+  rows,
+  label = 'QR code for the pairing link',
+}: {
+  rows: string[];
+  label?: string;
+}) {
   const size = rows.length + 8;
   const path = rows
     .flatMap((row, y) =>
@@ -31,7 +42,7 @@ function PairingQr({ rows }: { rows: string[] }) {
       className="remote-qr"
       viewBox={`0 0 ${size} ${size}`}
       role="img"
-      aria-label="QR code for the pairing link"
+      aria-label={label}
       shapeRendering="crispEdges"
     >
       <rect width={size} height={size} fill="#fff" />
@@ -62,8 +73,9 @@ function TypedCode({ pair, origin }: { pair: PairingCode; origin: string }) {
 }
 /**
  * A new pairing: the QR code to scan with the phone app, with the typed code folded away
- * for when the camera can't be used. Without an HTTPS address there is no QR code, and the
- * typed code is for connecting another computer over SSH.
+ * for when the camera can't be used. The code pairs through the relay when this computer
+ * is attached to it, with the HTTPS address link folded away as the other way. Without
+ * either there is no QR code, and the typed code is for connecting another computer over SSH.
  */
 export function PairingView({
   pair,
@@ -111,8 +123,37 @@ export function PairingView({
       <p>{scanHint}</p>
       <p className="task-muted">Works once · expires in {remaining}</p>
       {status}
+      {pair.relay && (
+        <p className="task-muted">
+          Works from any network. Only your phone and this computer can read what they send.
+        </p>
+      )}
+      {pair.direct && (
+        <Disclosure className="remote-pair-manual">
+          <DisclosureSummary>Use a direct address instead</DisclosureSummary>
+          <DisclosureBody>
+            <div className="remote-pair-direct">
+              <PairingQr rows={pair.direct.qr} label="QR code for the direct address" />
+              <p className="task-muted">
+                Pairs a phone that can reach <span className="font-mono">{origin}</span>, without
+                the relay.
+              </p>
+              <CopyButton
+                size="sm"
+                variant="outline"
+                text={pair.direct.link}
+                label="Copy direct link"
+              />
+            </div>
+          </DisclosureBody>
+        </Disclosure>
+      )}
       <Disclosure className="remote-pair-manual">
-        <DisclosureSummary>Can't scan? Enter a code</DisclosureSummary>
+        <DisclosureSummary>
+          {pair.relay && !origin
+            ? 'Pairing another computer? Enter a code'
+            : "Can't scan? Enter a code"}
+        </DisclosureSummary>
         <DisclosureBody>
           <TypedCode pair={pair} origin={origin} />
         </DisclosureBody>

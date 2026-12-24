@@ -2,6 +2,7 @@ mod api;
 mod client;
 mod pairing;
 pub mod projects;
+mod relay;
 mod transport;
 pub mod wsl;
 pub use client::*;
@@ -42,6 +43,10 @@ struct Config {
     /// the person turns it on here.
     #[serde(default)]
     allow_phone_invites: bool,
+    /// Whether phones may pair and connect through the relay. Unset until a build with a
+    /// relay first runs, which then records the starting choice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    relay_enabled: Option<bool>,
 }
 fn default_port() -> u16 {
     9472
@@ -95,12 +100,14 @@ impl Pairing {
 /// Every request to pair counts, so a short code gets at most this many guesses before
 /// the person has to create a new one.
 const PAIRING_ATTEMPTS: u16 = 10;
+const PAIRING_LIFETIME: Duration = Duration::from_secs(300);
 struct Inner {
     config: Config,
     pairing: Option<Pairing>,
     error: Option<String>,
     stop: Option<tokio::sync::oneshot::Sender<()>>,
     listener: Option<tauri::async_runtime::JoinHandle<()>>,
+    relay: relay::Runtime,
 }
 #[derive(Clone)]
 pub struct RemoteAccess {
@@ -191,6 +198,7 @@ impl RemoteAccess {
                 pairing: None,
                 stop: None,
                 listener: None,
+                relay: relay::Runtime::new(relay::configured(&app)),
             })),
             gate: Arc::new(tokio::sync::Mutex::new(())),
             path,
@@ -221,6 +229,7 @@ impl RemoteAccess {
             if let Err(error) = service.listen().await {
                 service.inner.lock().unwrap().error = Some(error);
             }
+            relay::sync(&service);
         });
     }
     async fn listen(&self) -> Result<(), String> {
@@ -256,6 +265,7 @@ impl RemoteAccess {
     pub fn shutdown(&self) {
         let mut inner = self.inner.lock().unwrap();
         inner.pairing = None;
+        inner.relay.stop();
         if let Some(stop) = inner.stop.take() {
             let _ = stop.send(());
         }
@@ -266,7 +276,7 @@ impl RemoteAccess {
     fn status(&self) -> Result<Value, String> {
         let inner = self.inner.lock().map_err(|e| e.to_string())?;
         Ok(
-            json!({"enabled": inner.config.enabled, "listening": inner.stop.is_some(), "port": inner.config.port, "publicOrigin": inner.config.public_origin, "projectIds": inner.config.projects.iter().map(|p| &p.project_id).collect::<Vec<_>>(), "devices": inner.config.devices.iter().map(|d| json!({"id":d.id,"name":d.name,"pairedAt":d.paired_at,"invitedBy":d.invited_by.as_ref().map(|i| &i.name)})).collect::<Vec<_>>(), "allowPhoneInvites": inner.config.allow_phone_invites, "error":inner.error}),
+            json!({"enabled": inner.config.enabled, "listening": inner.stop.is_some(), "port": inner.config.port, "publicOrigin": inner.config.public_origin, "projectIds": inner.config.projects.iter().map(|p| &p.project_id).collect::<Vec<_>>(), "devices": inner.config.devices.iter().map(|d| json!({"id":d.id,"name":d.name,"pairedAt":d.paired_at,"invitedBy":d.invited_by.as_ref().map(|i| &i.name)})).collect::<Vec<_>>(), "allowPhoneInvites": inner.config.allow_phone_invites, "relay": relay::status(&inner), "error":inner.error}),
         )
     }
 }
@@ -288,6 +298,7 @@ macro_rules! tauri_commands {
             commands::remote::remote_host_invite_phone,
             commands::remote::remote_project_icons,
             commands::remote::remote_phone_invites,
+            commands::remote::remote_relay,
         ] $($rest)*)
     };
 }
@@ -347,6 +358,7 @@ pub async fn remote_configure(
             devices: inner.config.devices.clone(),
             project_icons: inner.config.project_icons.clone(),
             allow_phone_invites: inner.config.allow_phone_invites,
+            relay_enabled: inner.config.relay_enabled,
         };
         service.save(&config)?;
         let previous = if !enabled || inner.config.port != port {
@@ -372,6 +384,7 @@ pub async fn remote_configure(
     if let Err(error) = service.listen().await {
         service.inner.lock().unwrap().error = Some(error);
     }
+    relay::sync(&service);
     service.status()
 }
 /// The link as QR modules, one string per row with '1' for dark, for the phone to scan.
@@ -394,8 +407,9 @@ fn qr_rows(link: &str) -> Result<Vec<String>, String> {
         .collect())
 }
 /// Starts the one pending pairing (replacing any earlier one): a code that works once,
-/// for five minutes, within [`PAIRING_ATTEMPTS`] tries, with its link and QR when the host
-/// has an HTTPS address.
+/// for five minutes, within [`PAIRING_ATTEMPTS`] tries. Its link and QR carry a relay
+/// offer when this host is attached to the relay, else its HTTPS address when it has one.
+/// With both, `direct` holds the HTTPS link as the other way to pair.
 fn new_pairing(inner: &mut Inner, invited_by: Option<Invitation>) -> Result<Value, String> {
     if !inner.config.enabled || inner.stop.is_none() || inner.config.projects.is_empty() {
         return Err("Enable remote access and select a project first.".into());
@@ -405,14 +419,22 @@ fn new_pairing(inner: &mut Inner, invited_by: Option<Invitation>) -> Result<Valu
     inner.pairing = Some(Pairing {
         hash: hash(&long),
         short: hash(&pairing_code(&code).unwrap_or_default()),
-        expires: Instant::now() + Duration::from_secs(300),
+        expires: Instant::now() + PAIRING_LIFETIME,
         attempts: 0,
         invited_by,
     });
-    let link = (!inner.config.public_origin.is_empty())
+    let direct = (!inner.config.public_origin.is_empty())
         .then(|| format!("{}/#pair={long}", inner.config.public_origin));
-    let qr = link.as_deref().map(qr_rows).transpose()?;
-    Ok(json!({"code":code,"link":link,"qr":qr,"expiresIn":300}))
+    let relayed = relay::pairing_link(inner, &long, PAIRING_LIFETIME);
+    let link = relayed.as_ref().or(direct.as_ref());
+    let qr = link.map(|link| qr_rows(link)).transpose()?;
+    let direct = match (&relayed, &direct) {
+        (Some(_), Some(direct)) => json!({"link": direct, "qr": qr_rows(direct)?}),
+        _ => Value::Null,
+    };
+    Ok(
+        json!({"code":code,"link":link,"qr":qr,"expiresIn":PAIRING_LIFETIME.as_secs(),"relay":relayed.is_some(),"direct":direct}),
+    )
 }
 #[tauri::command]
 pub fn remote_pairing(service: State<'_, RemoteAccess>) -> Result<Value, String> {
@@ -440,6 +462,22 @@ pub fn remote_phone_invites(
             inner.pairing = None;
         }
     }
+    service.status()
+}
+/// Turns pairing and connecting through the relay on or off. Off disconnects from the
+/// relay at once; phones paired through it reach this computer again when it is back on.
+#[tauri::command]
+pub fn remote_relay(enabled: bool, service: State<'_, RemoteAccess>) -> Result<Value, String> {
+    {
+        let mut inner = service.inner.lock().map_err(|e| e.to_string())?;
+        let mut config = inner.config.clone();
+        config.relay_enabled = Some(enabled);
+        service.save(&config)?;
+        inner.config = config;
+        // A pending code may be on screen inside a relay link.
+        inner.pairing = None;
+    }
+    relay::sync(&service);
     service.status()
 }
 /// Records the icons of the shared projects so companions can show them. Invalid entries
@@ -532,6 +570,7 @@ mod tests {
             error: None,
             stop: Some(stop),
             listener: None,
+            relay: Default::default(),
         };
         let laptop = device("laptop", Some("computer"), None);
         assert!(api::invite_phone(&mut inner, &laptop)

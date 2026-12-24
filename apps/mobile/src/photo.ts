@@ -1,7 +1,10 @@
 /** The longest side a photo keeps; enough to read a screenshot's text. */
 const MAX_SIDE = 1800;
-/** The host accepts 4 MB; a photo is re-encoded smaller until it fits with room to spare. */
-const MAX_BYTES = 3_000_000;
+/**
+ * The host accepts 4 MB and one relay message carries 4,000,000 characters, which is
+ * 2.9 MB as base64; a photo is re-encoded smaller until it fits both.
+ */
+const MAX_BYTES = 2_900_000;
 
 export interface Photo {
   /** JPEG bytes as base64, for the host. */

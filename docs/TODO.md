@@ -43,11 +43,12 @@ release dates.
   shape, per-file review, merge and pull request confirmation sheets, retry, agent and
   model choice, photo attachments, usage limits, settings, pull to refresh and
   change-aware polling.
-- [ ] Put Jackalope Relay (`apps/relay`) to use: a native host that attaches and serves
-  `/api/pair` and `/api/request` through the channel, a relay transport in the companion
-  that races direct addresses, pairing links that carry the relay offer, and a deployment
-  with its domain and push credentials (owner approval). Check the native Noise
-  implementation against `packages/contracts/test/relay-vectors.json`.
+- [ ] Put Jackalope Relay (`apps/relay`) to use: deploy it with its domain (owner
+  approval), set `JACKALOPE_RELAY_URL` for desktop release builds, then
+  accept relay pairing between an installed desktop and Android and iOS devices on
+  separate networks, including reconnect after sleep, a photo attachment and a computer
+  that is offline. The host and companion clients exist and pass against a local relay
+  only. Register the pairing link so a phone's camera app opens it in the companion.
 - [ ] Design an always-on host (Jackalope Cloud): Jackalope running on a workstation or cloud
   machine as the coordinator, with the laptop and phone as clients, so work and the phone keep
   going while the laptop is offline. Today hosts don't relay to each other and agent computers
