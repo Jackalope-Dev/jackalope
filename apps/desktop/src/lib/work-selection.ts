@@ -226,3 +226,30 @@ export function useWorkspaceWork({
 }
 
 const noIdeas: never[] = [];
+
+/**
+ * Opens the work waiting on the person that follows the open one, in work-list order and
+ * wrapping to the first. Reads the stores when called, so nothing subscribes for it.
+ * Returns false when nothing is waiting.
+ */
+export function openNextNeedingYou() {
+  const waiting = collectWorkspaceWork(null, allRuns(), {
+    sessions: useLiveSessionStore.getState().sessions,
+    queue: useManagedTaskStore.getState().queue,
+    pullRequests: usePullRequestStore.getState().tracked,
+  }).filter((item) => item.stage === 'attention' || item.stage === 'review');
+  if (!waiting.length) return false;
+  const task = useExecutionStore.getState().selectedId;
+  const conversation = useLiveSessionStore.getState().selectedId;
+  const plan = useManagedTaskStore.getState().selectedId;
+  const current = waiting.findIndex((item) => {
+    const target = workTarget(item);
+    return target.plan
+      ? target.plan === plan
+      : target.conversation
+        ? target.conversation === conversation
+        : !!target.task && target.task === task;
+  });
+  openWork(waiting[(current + 1) % waiting.length]);
+  return true;
+}

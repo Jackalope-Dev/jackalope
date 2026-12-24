@@ -284,7 +284,7 @@ html[data-window-glass] .app-titlebar .app-titlebar-history {
 /* The vertical navigation is its own rounded panel, matching the content card's radius
    and height. */
 .workspace-shell .workspace-navigation {
-  width: var(--sidebar-width, 248px);
+  width: var(--sidebar-width, 264px);
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -413,24 +413,26 @@ button.project-tree-toggle:hover {
   display: flex;
   gap: 2px;
 }
-/* Bots and Agents are set up once and visited occasionally, so they sit together above
-   Settings, below the projects; the heading matches Projects. */
+/* Library, Bots and Agents are visited occasionally, so they sit together above Settings,
+   below the projects. */
 .workspace-setup {
   flex-shrink: 0;
   padding-top: 6px;
   border-top: 1px solid var(--color-border-subtle);
 }
-.workspace-nav-heading {
-  display: flex;
-  align-items: center;
-  height: 28px;
-  margin: 0;
-  padding: 0 10px;
+/* The key that jumps to the next work needing the person, beside Inbox's count. */
+.workspace-shell .workspace-nav-kbd {
+  margin-left: auto;
   color: var(--color-text-muted);
+  font-family: var(--font-mono);
   font-size: var(--text-xs);
-  font-weight: 600;
+  font-weight: 500;
+  white-space: nowrap;
 }
-.workspace-shell .workspace-navigation[data-collapsed] .workspace-nav-heading {
+.workspace-shell .workspace-nav-kbd + .workspace-nav-count {
+  margin-left: 0;
+}
+.workspace-shell .workspace-navigation[data-collapsed] .workspace-nav-kbd {
   display: none;
 }
 .project-tree-group + .project-tree-group {
@@ -513,6 +515,10 @@ button.project-tree-toggle:hover {
   margin-left: auto;
 }
 .project-tree-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
   min-width: 18px;
   padding: 0 5px;
   border-radius: var(--radius-sm);
@@ -524,11 +530,26 @@ button.project-tree-toggle:hover {
   line-height: 18px;
   text-align: center;
 }
+/* A collapsed project says what it holds by status: needs you, to review, running. */
 .project-tree-count[data-tone="attention"] {
+  background: color-mix(in srgb, var(--color-warning) 16%, transparent);
+  color: var(--color-text-primary);
+}
+.project-tree-count[data-tone="attention"] svg {
+  color: var(--color-warning);
+}
+.project-tree-count[data-tone="review"] {
   background: var(--color-accent-subtle);
   color: var(--color-accent-ink);
 }
-/* Row actions appear on hover or keyboard focus so the tree stays quiet while reading it;
+.project-tree-running {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--color-success);
+}
+/* Row actions appear on hover or keyboard focus (not after a pointer click, so a project
+   just collapsed shows its counts) and the tree stays quiet while reading it;
    the name makes room for them only then. */
 .project-tree-head-actions {
   position: absolute;
@@ -540,13 +561,15 @@ button.project-tree-toggle:hover {
   transform: translateY(-50%);
   transition: opacity 120ms ease;
 }
-.project-tree-head:is(:hover, :focus-within, :has([data-state="open"])) .project-tree-head-actions {
+.project-tree-head:is(:hover, :has(:focus-visible), :has([data-state="open"]))
+  .project-tree-head-actions {
   opacity: 1;
 }
-.project-tree-head:is(:hover, :focus-within, :has([data-state="open"])) .project-tree-name {
+.project-tree-head:is(:hover, :has(:focus-visible), :has([data-state="open"])) .project-tree-name {
   padding-right: 60px;
 }
-.project-tree-head:is(:hover, :focus-within, :has([data-state="open"])) .project-tree-counts {
+.project-tree-head:is(:hover, :has(:focus-visible), :has([data-state="open"]))
+  .project-tree-counts {
   display: none;
 }
 .project-tree-items {
@@ -602,13 +625,15 @@ button.project-tree-toggle:hover {
 .work-sidebar-row {
   position: relative;
 }
+/* A row is one line tall for a short title and two for a long one, so titles read in
+   full without every row growing. */
 .work-sidebar-item {
   display: flex;
   align-items: center;
   gap: 8px;
   width: 100%;
-  height: 30px;
-  padding: 0 8px 0 26px;
+  min-height: 30px;
+  padding: 4px 8px 4px 26px;
   border-radius: var(--radius-md);
   color: var(--color-text-secondary);
   font-size: var(--text-sm);
@@ -632,16 +657,44 @@ button.project-tree-toggle:hover {
   color: var(--color-text-primary);
 }
 /* "N more" stands in for the project's finished and idle work; quieter than live rows. */
+/* Stands in for the agent's avatar, at its size, on work no agent has run. */
+.work-sidebar-mark {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 0 0 1px var(--color-border-subtle);
+  color: var(--color-text-muted);
+}
 .work-sidebar-item.work-sidebar-more {
+  gap: 6px;
+  min-height: 26px;
   color: var(--color-text-secondary);
   font-size: var(--text-xs);
 }
+.work-sidebar-more-row {
+  display: flex;
+  gap: 2px;
+}
+.work-sidebar-more-row > .work-sidebar-more + .work-sidebar-more {
+  padding-left: 8px;
+}
 .work-sidebar-title {
+  display: -webkit-box;
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+:is(.work-sidebar-folder-head, .work-sidebar-more) > .work-sidebar-title {
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
 }
 .work-sidebar-item[data-unread] .work-sidebar-title {
   font-weight: 700;
@@ -650,8 +703,7 @@ button.project-tree-toggle:hover {
   align-self: center;
   flex-shrink: 0;
 }
-/* Waiting on the person: amber for problems and questions, accent for ready to review.
-   Each row also names its state for assistive technology and in its tooltip. */
+/* A closed folder holding work that waits on the person. */
 .work-sidebar-state {
   flex-shrink: 0;
   width: 7px;
@@ -659,8 +711,21 @@ button.project-tree-toggle:hover {
   border-radius: var(--radius-full);
   background: var(--color-warning);
 }
-.work-sidebar-state[data-tone="review"] {
-  background: var(--color-accent-ink);
+/* A row waiting on the person: amber for problems and questions, accent for ready to
+   review, each with its own shape. The row also names its state for assistive technology
+   and in its tooltip. The mark arrives with a small pop when the row starts waiting. */
+.work-sidebar-status {
+  flex-shrink: 0;
+  color: var(--color-warning);
+  animation: ui-pop-in var(--motion-slow) var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .work-sidebar-status {
+    animation: none;
+  }
+}
+.work-sidebar-status[data-tone="review"] {
+  color: var(--color-accent-ink);
 }
 .work-sidebar-close {
   position: absolute;
@@ -901,12 +966,6 @@ button.project-tree-toggle:hover {
 .workspace-statusbar button:focus-visible {
   outline: 2px solid var(--color-accent-ink);
   outline-offset: 1px;
-}
-/* Icon-only items are square so their hover matches the mascot beside them. */
-.workspace-statusbar > .statusbar-icon {
-  justify-content: center;
-  width: 28px;
-  padding: 0;
 }
 .statusbar-error {
   color: var(--color-danger);
@@ -1289,7 +1348,6 @@ button.project-tree-toggle:hover {
   .project-tree-action,
   .work-sidebar-close,
   .work-sidebar-options,
-  .workspace-statusbar > .statusbar-icon,
   .companion-inline .companion-avatar {
     width: 44px;
     height: 44px;

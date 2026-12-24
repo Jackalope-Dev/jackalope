@@ -11,10 +11,10 @@ import {
   SegmentedNav,
   SettingGroup,
   SettingRow,
-  Table,
 } from '@jackalope/ui';
 import { Package, Plus, RefreshCw, Search, Store } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { pluginSupportNote } from '../../lib/agent-catalog';
 import {
   type AgentSupport,
   matchesPlugin,
@@ -39,38 +39,23 @@ function fetched(marketplace: PluginMarketplace) {
   return `Read ${new Date(marketplace.fetchedAt).toLocaleDateString(undefined, { dateStyle: 'medium' })}`;
 }
 
-const DELIVERY = {
-  native: 'Loads it itself',
-  jackalope: 'Through Jackalope',
-  no: 'Not available',
-} as const;
-
-function SupportTable({ support }: { support: AgentSupport[] }) {
+/** What each agent gets from a plugin, in the words of the agent catalog's capability record. */
+function SupportList({ support }: { support: AgentSupport[] }) {
   return (
     <SettingGroup
       title="What each agent gets"
-      description="Claude Code loads a whole plugin. Other agents get its skills and MCP servers; hooks, commands and agents stay with Claude Code."
+      description="Install a plugin once; each agent receives the parts it can load."
     >
-      <Table label="Plugin parts by agent" className="plugin-support">
-        <thead>
-          <tr>
-            <th scope="col">Agent</th>
-            <th scope="col">Skills</th>
-            <th scope="col">MCP servers</th>
-            <th scope="col">Commands, agents and hooks</th>
-          </tr>
-        </thead>
-        <tbody>
-          {support.map((agent) => (
-            <tr key={agent.agent}>
-              <th scope="row">{agent.name}</th>
-              <td>{DELIVERY[agent.skills]}</td>
-              <td>{DELIVERY[agent.mcpServers]}</td>
-              <td>{DELIVERY[agent.hooks]}</td>
-            </tr>
-          ))}
-        </tbody>
-      </Table>
+      {support.map((agent) => (
+        <SettingRow
+          key={agent.agent}
+          title={agent.name}
+          description={
+            pluginSupportNote(agent.agent) ||
+            'The whole plugin: skills, commands, agents, hooks and MCP servers.'
+          }
+        />
+      ))}
     </SettingGroup>
   );
 }
@@ -194,6 +179,7 @@ export function PluginsPage() {
                 <li key={install.id}>
                   <InstallCard
                     install={install}
+                    support={overview.support}
                     busy={busy === install.id}
                     disabled={sample}
                     onEnabled={(enabled) => void setEnabled(install.id, enabled)}
@@ -204,31 +190,36 @@ export function PluginsPage() {
               ))}
             </ul>
           )}
-          {overview.support.length > 0 && <SupportTable support={overview.support} />}
+          {overview.support.length > 0 && <SupportList support={overview.support} />}
         </div>
       ) : view === 'browse' ? (
         <section>
-          <WorkspaceToolbar className="mb-4">
-            <SegmentedControl
-              label="Marketplace"
-              value={filter}
-              onChange={setSource}
-              items={[
-                { id: 'all', label: 'All', count: overview.plugins.length },
-                ...overview.marketplaces.map((item) => ({
-                  id: item.name,
-                  label: item.name,
-                  count: item.plugins,
-                })),
-              ]}
-            />
+          <WorkspaceToolbar className="plugins-browse-bar">
             <SearchField
               aria-label="Search plugins"
-              placeholder="Search plugins…"
+              placeholder="Search by name, author or what it does…"
               value={query}
               onValueChange={setQuery}
-              containerClassName="relative min-w-56"
+              containerClassName="plugins-browse-search"
             />
+            {overview.marketplaces.length > 1 && (
+              <div className="plugins-browse-source">
+                <span aria-hidden="true">Marketplace</span>
+                <SegmentedControl
+                  label="Marketplace"
+                  value={filter}
+                  onChange={setSource}
+                  items={[
+                    { id: 'all', label: 'All', count: overview.plugins.length },
+                    ...overview.marketplaces.map((item) => ({
+                      id: item.name,
+                      label: item.name,
+                      count: item.plugins,
+                    })),
+                  ]}
+                />
+              </div>
+            )}
           </WorkspaceToolbar>
           {overview.plugins.length === 0 ? (
             <EmptyState
@@ -310,6 +301,7 @@ export function PluginsPage() {
                   <span className="plugin-market-title">
                     {item.name}
                     {item.own && <Badge variant="accent">Jackalope</Badge>}
+                    {item.local && <Badge variant="outline">Local folder</Badge>}
                     {item.error && <Badge variant="danger">Could not refresh</Badge>}
                   </span>
                 }

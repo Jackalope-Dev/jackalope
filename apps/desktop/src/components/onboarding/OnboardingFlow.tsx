@@ -1,9 +1,23 @@
 import { applyThemeTokens } from '@jackalope/brand/theme';
-import { Button, InlineNotice, RefreshIcon, Textarea } from '@jackalope/ui';
-import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
+import {
+  Button,
+  Disclosure,
+  DisclosureBody,
+  DisclosureSummary,
+  InlineNotice,
+  RefreshIcon,
+  Textarea,
+} from '@jackalope/ui';
+import { ArrowLeft, ArrowRight, Check, LoaderCircle } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { agentAdapter, builtinAgents, getAgentMetadata, runsTasks } from '../../lib/agent-catalog';
+import {
+  AGENT_SETUP_STATUS,
+  agentSetupState,
+  agentUsable,
+  compareSetupStates,
+} from '../../lib/agent-setup';
 import { missingProjectDefaults } from '../../lib/context/project-defaults';
 import { isTauriEnvironment } from '../../lib/native/env';
 import { STARTER_PROMPTS } from '../../lib/starter-prompts';
@@ -22,7 +36,8 @@ import { ProviderMark } from '../agents/ProviderMark';
 import { ResizeHandles } from '../layout/ResizeHandles';
 import { TitleBar } from '../layout/TitleBar';
 import { JackalopeMascot } from '../mascot/JackalopeMascot';
-import { AgentInstallCatalog, CommandCopy } from './AgentInstallCatalog';
+import { CommandLine, SetupStatus } from '../setup/StatusRow';
+import { AgentInstallCatalog } from './AgentInstallCatalog';
 import { OnboardingAgentAccount } from './OnboardingAgentAccount';
 import { OnboardingDetectedKeys } from './OnboardingDetectedKeys';
 import { OnboardingProjectStep } from './OnboardingProjectStep';
@@ -40,7 +55,7 @@ const steps: { id: OnboardingStep; label: string; hint: string }[] = [
 const setupTips: Record<OnboardingStep, string[]> = {
   project: ['Choose the Git repository your agent will work in, or create a new project.'],
   agent: [
-    'Every installed agent stays available. This one starts new work unless you pick another.',
+    'Agents marked Ready are signed in. Every installed agent stays available; this one starts new work unless you pick another.',
     'Each project can change its agent and accounts later in Project settings.',
     'Routing, commits and colors start with defaults. Change them any time in Project settings.',
   ],
@@ -156,10 +171,14 @@ export function OnboardingFlow({
     );
   };
   const projectEnabled = (id: string) => allowedAgents === null || allowedAgents.includes(id);
-  const detectedAgents = execution.runners.filter((item) => item.available && available(item.id));
+  // Agents that can start work now lead the list; the first of them is the suggested default.
+  const detectedAgents = execution.runners
+    .filter((item) => item.available && available(item.id))
+    .map((item) => ({ ...item, setup: agentSetupState(item) }))
+    .sort((left, right) => compareSetupStates(left.setup, right.setup));
   const recommendedAgent =
     detectedAgents.find((item) => item.id === agent && projectEnabled(item.id)) ??
-    detectedAgents.find((item) => item.signedIn && projectEnabled(item.id)) ??
+    detectedAgents.find((item) => agentUsable(item.setup) && projectEnabled(item.id)) ??
     detectedAgents.find((item) => projectEnabled(item.id));
   const recommendedId = recommendedAgent?.id;
   useEffect(() => {
@@ -295,7 +314,8 @@ export function OnboardingFlow({
     );
     setAgent(opened.preferences?.preferredRunner ?? config.defaultMetaAgent);
     setAllowedAgents(opened.preferences?.allowedAgents ?? null);
-    await execution.discover();
+    // Agents were looked for at launch; the step fills in if a fresh scan is still running.
+    void execution.discover(false);
     advance(() => onboarding.go('agent'));
   };
   /**
@@ -379,13 +399,7 @@ export function OnboardingFlow({
           <div className="onboarding-heading-row">
             <h2 id="onboarding-heading" ref={heading} data-step={step} tabIndex={-1}>
               {step === 'project' ? (
-                repositories === 'scanning' ? (
-                  'Looking for your repositories'
-                ) : repositories ? (
-                  'We found these repositories'
-                ) : (
-                  'Choose a project'
-                )
+                'Choose a project'
               ) : step === 'agent' ? (
                 onboarding.companionIds.length ? (
                   'Choose a default agent'
@@ -437,6 +451,11 @@ export function OnboardingFlow({
               clearError={() => setError('')}
               errorNotice={errorNotice}
               onOpened={projectOpened}
+              onBack={
+                desktop && !onboarding.pendingProject
+                  ? () => useProjectDiscoveryStore.getState().restore()
+                  : undefined
+              }
             />
           )}
           {step === 'agent' && (
@@ -445,8 +464,7 @@ export function OnboardingFlow({
                 {onboarding.companionIds.length
                   ? `New work in the ${onboarding.companionIds.length + 1} projects you added starts with this agent.`
                   : 'New work in this project starts with this agent.'}{' '}
-                Every installed agent stays available, and each project can change it later in
-                Project settings.
+                You can pick another for any piece of work.
               </p>
               {(() => {
                 const renderAgentCard = (item: (typeof detectedAgents)[number]) => {
@@ -473,15 +491,17 @@ export function OnboardingFlow({
                           <div className="onboarding-runner-info">
                             <div className="onboarding-runner-header">
                               <strong>{item.name}</strong>
-                              {agent === item.id && projectEnabled(item.id) && (
-                                <span className="onboarding-vendor">Default</span>
-                              )}
                               {meta?.vendor && (
                                 <span className="onboarding-vendor">{meta.vendor}</span>
                               )}
                             </div>
-                            <small>{item.detail || 'Installed'}</small>
+                            {item.setup !== 'ready' && item.detail && (
+                              <small>{item.detail.replace(/^Ready\. /, '')}</small>
+                            )}
                           </div>
+                          <SetupStatus tone={AGENT_SETUP_STATUS[item.setup].tone}>
+                            {AGENT_SETUP_STATUS[item.setup].label}
+                          </SetupStatus>
                         </button>
                       </div>
                       {agent === item.id && projectEnabled(item.id) && (
@@ -553,10 +573,17 @@ export function OnboardingFlow({
                     <fieldset className="onboarding-runner-list" aria-label="Default agent">
                       {detectedAgents.map(renderAgentCard)}
                       {!detectedAgents.length && (
-                        <p className="task-muted" role="status">
+                        <p className="onboarding-repository-status" role="status">
+                          {execution.discovering && (
+                            <LoaderCircle
+                              className="workspace-loading-spinner"
+                              size={16}
+                              aria-hidden="true"
+                            />
+                          )}
                           {execution.discovering
                             ? 'Looking for installed agents…'
-                            : 'No agents found. Install one below, or connect an API key.'}
+                            : 'No agents found on this computer. Install one to continue.'}
                         </p>
                       )}
                     </fieldset>
@@ -585,32 +612,37 @@ export function OnboardingFlow({
                         }}
                       />
                     )}
-                    {!detectedAgents.length && !execution.discovering && (
-                      <ProviderConnections setup />
-                    )}
-                    {localAi}
-                    <AgentInstallCatalog
-                      agents={installableAgents}
-                      first={!detectedAgents.length && !execution.discovering}
-                      onInstalled={
-                        desktop
-                          ? async (id) => {
-                              await execution.discover();
-                              if (available(id)) setAgent(id);
+                    {/* With an agent ready, more agents are an optional detour, so they stay
+                        folded; with none, installing one is the step. */}
+                    {(!execution.discovering || detectedAgents.length > 0) && (
+                      <Disclosure
+                        key={detectedAgents.length ? 'more' : 'first'}
+                        className="onboarding-more-agents"
+                        open={!detectedAgents.length || undefined}
+                      >
+                        <DisclosureSummary>
+                          {detectedAgents.length ? 'Use a different agent' : 'Install an agent'}
+                        </DisclosureSummary>
+                        <DisclosureBody>
+                          <AgentInstallCatalog
+                            agents={installableAgents}
+                            onInstalled={
+                              desktop
+                                ? async (id) => {
+                                    await execution.discover();
+                                    if (available(id)) setAgent(id);
+                                  }
+                                : undefined
                             }
-                          : undefined
-                      }
-                    />
+                          />
+                          {!detectedAgents.length && <ProviderConnections setup />}
+                          {localAi}
+                        </DisclosureBody>
+                      </Disclosure>
+                    )}
                   </>
                 );
               })()}
-              {!execution.runners.some(
-                (item) => item.available && available(item.id) && projectEnabled(item.id),
-              ) && (
-                <p className="onboarding-note" role="status">
-                  Install or connect an agent to continue.
-                </p>
-              )}
               <ActionError error={execution.error} />
 
               {runner && !runner.signedIn && runner.available && !accounts[runnerAdapter]?.view && (
@@ -619,7 +651,7 @@ export function OnboardingFlow({
                     Sign in through {runner.name} before starting a task.
                   </p>
                   {getAgentMetadata(runner.id)?.loginCommand && (
-                    <CommandCopy command={getAgentMetadata(runner.id)?.loginCommand ?? ''} />
+                    <CommandLine command={getAgentMetadata(runner.id)?.loginCommand ?? ''} />
                   )}
                 </div>
               )}
@@ -633,7 +665,6 @@ export function OnboardingFlow({
                 <Button
                   disabled={
                     busy ||
-                    execution.discovering ||
                     invalidAccounts ||
                     !runner?.available ||
                     !available(agent) ||
@@ -725,7 +756,7 @@ export function OnboardingFlow({
                   Skip for now
                 </Button>
                 <Button disabled={busy || !draft.trim()} onClick={finish}>
-                  Review first task
+                  {draft.trim() ? 'Start' : 'Review first task'}
                   <ArrowRight size={16} />
                 </Button>
               </div>

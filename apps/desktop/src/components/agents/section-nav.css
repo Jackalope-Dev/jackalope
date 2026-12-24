@@ -1,0 +1,8 @@
+/* The page links under a heading; pages without a stack gap get their spacing here. */
+.workspace-page-layout > .section-nav {
+  margin-bottom: var(--workspace-heading-gap, 14px);
+}
+.workspace-page-layout .section-nav {
+  display: flex;
+  width: fit-content;
+}

@@ -1,5 +1,6 @@
 use super::super::{
     agent_context::ATTACHMENTS,
+    change_stats::{self, ChangeStats},
     live_sessions::{FirstMessage, LiveSession, SessionLimits},
     project_registry::same_path,
     redaction::outbound_clipped,
@@ -217,6 +218,8 @@ fn run<'a>(runs: &'a [TaskRun], config: &Config, id: Option<&str>) -> Result<&'a
         .ok_or_else(|| "Task is unavailable or access was removed.".into())
 }
 const LISTED_PROMPTS: usize = 5;
+/// List rows waiting for review whose changes are counted.
+const COUNTED_ROWS: usize = 50;
 /// Lists carry a short title and only unanswered questions, so a companion can show work
 /// waiting on the person without loading each task's detail; detail carries the request.
 /// A few questions are enough to mark a list row, which is polled every few seconds.
@@ -240,9 +243,25 @@ fn task(run: &TaskRun, detail: bool) -> Value {
     }
     view
 }
+/// A list row or detail with what its ended attempt changed, once that is counted. A
+/// companion reads a missing `changes` as unknown, as from a host before the field.
+fn with_changes(mut view: Value, counts: Option<ChangeStats>) -> Value {
+    if let Some(counts) = counts {
+        view["changes"] = json!(counts);
+    }
+    view
+}
+/// Counts come from the full record: a summary carries no prepared files, which are
+/// left out of what an attempt changed.
+fn changes(service: &RemoteAccess, run: &TaskRun) -> Option<ChangeStats> {
+    let (runtime, id) = (service.runtime.clone(), run.id.clone());
+    service.changes.of(run, move || {
+        change_stats::for_run(&runtime.run_snapshot(&id)?)
+    })
+}
 /// Changes whenever a snapshot or detail a companion holds could differ: any task or
-/// conversation change, a change to the shared projects, or a restart of this host, whose
-/// counters start over.
+/// conversation change, a newly counted change, a change to the shared projects, or a
+/// restart of this host, whose counters start over.
 fn revision(service: &RemoteAccess, config: &Config) -> String {
     static BOOT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     let boot = BOOT.get_or_init(|| Uuid::new_v4().simple().to_string());
@@ -252,10 +271,11 @@ fn revision(service: &RemoteAccess, config: &Config) -> String {
     ))
     .to_string();
     format!(
-        "{}.{}.{}.{}",
+        "{}.{}.{}.{}.{}",
         &boot[..8],
         service.runtime.revision(),
         service.sessions.revision(),
+        service.changes.generation(),
         &hash(&projects)[..8]
     )
 }
@@ -870,7 +890,7 @@ async fn app_action(
                 .ok_or("Give the pull request a one-line title up to 200 characters.")?;
             let body = outbound_clipped(run.result.trim(), 4_000);
             let changes =
-                commit_review::git_working_changes(run.project_path.clone(), run.workspace.clone())
+                commit_review::working_changes(run.project_path.clone(), run.workspace.clone())
                     .await?;
             if !changes.files.is_empty() {
                 commit_review::git_commit_changes(
@@ -964,15 +984,30 @@ fn dispatch(service: &RemoteAccess, config: &Config, action: Action) -> Result<V
             tasks.sort_by(|a, b| b.started_at.cmp(&a.started_at));
             let mut seen = std::collections::HashSet::new();
             tasks.retain(|run| seen.insert(run.live_session_id.as_ref().unwrap_or(&run.task_id)));
+            // Only rows waiting for review show counts, and only the newest of those are
+            // counted, so a long history starts no Git work.
+            let mut reviewable = 0;
+            let tasks: Vec<_> = tasks
+                .into_iter()
+                .take(200)
+                .map(|run| {
+                    let counted = run.status == crate::cli_protocol::RunStatus::Review && {
+                        reviewable += 1;
+                        reviewable <= COUNTED_ROWS
+                    };
+                    let counts = if counted { changes(service, run) } else { None };
+                    with_changes(task(run, false), counts)
+                })
+                .collect();
             let sessions = service.sessions.snapshot(None)?;
             let sessions: Vec<_> = sessions.sessions.iter().filter(|s| !s.closed && allowed(config, &s.request.project_id, &s.request.project_path)).map(|s| json!({"id":s.id,"title":s.title,"projectId":s.request.project_id,"paused":s.paused,"error":s.error,"pending":s.messages.iter().filter(|m| !m.canceled && m.run_id.is_none()).count()})).collect();
             Ok(
-                json!({"api":API,"revision":revision,"projects":super::projects::entries(&config.projects, &config.project_icons),"tasks":tasks.into_iter().take(200).map(|r| task(r,false)).collect::<Vec<_>>(),"sessions":sessions,"agents":ready_agents()}),
+                json!({"api":API,"revision":revision,"projects":super::projects::entries(&config.projects, &config.project_icons),"tasks":tasks,"sessions":sessions,"agents":ready_agents()}),
             )
         }
         "detail" => {
             let run = run(&runs, config, action.run_id.as_deref())?;
-            let mut view = task(run, true);
+            let mut view = with_changes(task(run, true), changes(service, run));
             view["revision"] = json!(revision);
             if let Some(turns) = turns(service, run, &runs) {
                 let (page, older) = turn_page(turns, None);
@@ -1263,6 +1298,7 @@ mod tests {
                 relay: Default::default(),
             })),
             gate: Arc::new(tokio::sync::Mutex::new(())),
+            changes: Default::default(),
             path: directory.join("remote.bin"),
             runtime,
             coordinator,
@@ -1369,6 +1405,7 @@ mod tests {
                 relay: Default::default(),
             })),
             gate: Arc::new(tokio::sync::Mutex::new(())),
+            changes: Default::default(),
             path: directory.join("remote.bin"),
             runtime,
             coordinator,
@@ -1527,6 +1564,7 @@ mod tests {
                 relay: Default::default(),
             })),
             gate: Arc::new(tokio::sync::Mutex::new(())),
+            changes: Default::default(),
             path: directory.join("remote.bin"),
             runtime,
             coordinator,
@@ -1825,6 +1863,31 @@ mod tests {
             Some("gpt-5")
         );
         assert_eq!(chosen_model(Some(" ".into())).unwrap(), None);
+    }
+    #[test]
+    fn rows_carry_change_counts_only_once_they_are_known() {
+        let run = TaskRun {
+            id: "run".into(),
+            ..Default::default()
+        };
+        assert!(with_changes(task(&run, false), None)
+            .get("changes")
+            .is_none());
+        let counted = with_changes(
+            task(&run, false),
+            Some(ChangeStats {
+                files: 3,
+                added: 120,
+                removed: 14,
+            }),
+        );
+        assert_eq!(
+            counted["changes"],
+            json!({"files":3,"added":120,"removed":14})
+        );
+        // Nothing changed is an answer too: a companion then offers no review.
+        let empty = with_changes(task(&run, true), Some(ChangeStats::default()));
+        assert_eq!(empty["changes"]["files"], 0);
     }
     #[test]
     fn task_lists_carry_short_titles_and_only_unanswered_questions() {

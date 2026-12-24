@@ -93,6 +93,30 @@
   font-size: var(--text-xs);
   line-height: 1.5;
 }
+.plugin-card-delivery {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+.plugins-browse-bar {
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  margin-bottom: 16px;
+}
+.plugins-browse-search {
+  position: relative;
+  flex: 1 1 280px;
+  max-width: 420px;
+}
+.plugins-browse-source {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
 .plugin-card-notes {
   margin: 0;
   padding: 0;
@@ -115,11 +139,6 @@
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.plugin-support th,
-.plugin-support td {
-  text-align: left;
 }
 
 .plugin-market-meta {
@@ -226,6 +245,14 @@
 .plugin-add-form {
   display: grid;
   gap: 14px;
+}
+.plugin-add-source {
+  display: flex;
+  gap: 8px;
+}
+.plugin-add-source > :first-child {
+  flex: 1;
+  min-width: 0;
 }
 .plugin-add-more {
   display: grid;

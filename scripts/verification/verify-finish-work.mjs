@@ -104,9 +104,14 @@ try {
   const merge = page.getByRole('button', { name: 'Merge into main and clean up', exact: true });
   await merge.waitFor();
   assert.ok((await commands()).includes('integration_prepare'), 'The merge prepares on its own');
+  // Review is one surface: no tabs inside it, and the merge sits in its readiness header.
+  assert.equal(await page.getByRole('tab', { name: 'Merge', exact: true }).count(), 0);
   assert.equal(
-    await page.getByRole('tab', { name: 'Merge', exact: true }).getAttribute('aria-selected'),
-    'true',
+    await page
+      .locator('.review-readiness')
+      .getByRole('button', { name: 'Merge into main and clean up', exact: true })
+      .count(),
+    1,
   );
   assert.match(await status(), /Ready for your review/, 'A review pause is not shown as Paused');
   assert.equal(await page.getByText('Saved context used', { exact: false }).count(), 0);
@@ -117,7 +122,6 @@ try {
   await page.screenshot({ path: `${output}/merge.png` });
 
   // Approving needs no confirmation here, keeps the review and returns to the merge.
-  await page.getByRole('tab', { name: /^Changes/ }).click();
   await page.getByRole('button', { name: 'Approve work', exact: true }).click();
   await merge.waitFor();
   assert.equal(await page.getByRole('dialog').count(), 0);

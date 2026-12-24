@@ -1,6 +1,7 @@
 //! Delivers one installed copy of a plugin to each agent. Claude Code loads the
 //! whole plugin folder itself. Other agents get the parts that map cleanly:
-//! skills as Agent Skills in the shared personal skills folder, and MCP servers
+//! skills as Agent Skills in the shared personal skills folder, for the agents
+//! the catalog marks `sharedSkills`, and MCP servers
 //! as connections in Jackalope's store. Hooks, commands and agents are not
 //! translated.
 
@@ -12,9 +13,6 @@ use std::path::{Path, PathBuf};
 /// holds `<plugin>@<marketplace>`; only a folder with a matching marker is ever
 /// replaced or removed.
 pub const MARKER: &str = ".jackalope-plugin";
-
-/// Agents that read the shared `~/.agents/skills` folder.
-const SHARED_SKILL_AGENTS: &[&str] = &["codex", "opencode"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -39,8 +37,9 @@ pub struct Support {
     pub mcp_servers: Delivery,
 }
 
-/// `direct` lists the MCP transports the agent accepts without discovery.
-pub fn support(agent: &str, name: &str, direct: &[String]) -> Support {
+/// `shared_skills` says whether the agent reads the shared `~/.agents/skills`
+/// folder; `direct` lists the MCP transports it accepts without discovery.
+pub fn support(agent: &str, name: &str, shared_skills: bool, direct: &[String]) -> Support {
     let native = agent == "claude";
     let all = if native {
         Delivery::Native
@@ -52,7 +51,7 @@ pub fn support(agent: &str, name: &str, direct: &[String]) -> Support {
         name: name.into(),
         skills: if native {
             Delivery::Native
-        } else if SHARED_SKILL_AGENTS.contains(&agent) {
+        } else if shared_skills {
             Delivery::Jackalope
         } else {
             Delivery::No

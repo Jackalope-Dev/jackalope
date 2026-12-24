@@ -1,0 +1,8 @@
+{
+  "name": "docs-sync",
+  "version": "1.0.0",
+  "description": "Keeps documentation true after a code change: finds every place that describes what changed and updates it in the same change.",
+  "author": { "name": "Jackalope" },
+  "license": "Apache-2.0",
+  "keywords": ["documentation", "docs", "maintenance"]
+}

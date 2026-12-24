@@ -300,8 +300,8 @@ longer names the element the agent saw, and reports `done`, the error and what c
 since the batch began. It waits for the window in front when any step would.
 
 Clicking or invoking an element whose name announces a payment, sending or publishing,
-or deleting is refused until the call sets `confirm: true`, which an agent does only
-after the person approved; the snapshot stays usable for that call. Batches, name and
+or deleting asks the person first ("Allow once" or "Deny"), as the task browser does;
+`confirm` is accepted and ignored, and the snapshot stays usable for that call. Batches, name and
 role targets, `expect` and the snapshot options apply to this device's desktop; a
 bot or task computer takes refs and coordinates and returns element JSON. A moved/resized window or
 changed current window requires inspection again. For input through the system, keyboard modifiers or mouse buttons held by the user block

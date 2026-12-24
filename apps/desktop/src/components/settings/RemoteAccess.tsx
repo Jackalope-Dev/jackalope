@@ -1,40 +1,36 @@
 import {
   Badge,
   Button,
-  Checkbox,
   ChoiceGrid,
   ConfirmDialog,
   Disclosure,
+  DisclosureBody,
   DisclosureSummary,
-  FlowDiagram,
   FormField,
   InlineNotice,
   Input,
+  LinkButton,
   DropdownMenu as Menu,
+  SettingActions,
+  SettingBody,
   SettingGroup,
   SettingRow,
-  SetupIntro,
-  SetupLayout,
-  type SetupStepState,
-  SetupSteps,
-  SetupSummary,
   Switch,
 } from '@jackalope/ui';
-import { Laptop, Share2, Smartphone } from 'lucide-react';
+import { QrCode } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { invokeNative } from '../../lib/native/transport';
 import { checksAutomatically } from '../../lib/project-automation';
 import { projectNameHints } from '../../lib/project-name-hints';
-import { thisComputerLabel } from '../../lib/remote-checks';
 import { syncProjectIcons } from '../../lib/remote-project-icons';
 import type { RunRequest } from '../../lib/run-types';
-import { useDevicesStore } from '../../stores/devicesStore';
 import { agentAccountFor, type Project, useProjectStore } from '../../stores/projectStore';
 import { ProjectMark } from '../projects/ProjectMark';
 import { type PairingCode, PairingView } from '../remote/PairingCode';
 import { OptionsMenu } from '../ui/OptionsMenu';
 import { TailscaleSetup } from './TailscaleSetup';
 import '../remote/remote.css';
+import '../remote/devices.css';
 import { describeError } from '@jackalope/contracts/errors';
 import { trackAction } from '../../lib/usage-events';
 
@@ -119,7 +115,6 @@ export function RemoteAccess() {
   const [selected, setSelected] = useState<string[]>([]);
   const [port, setPort] = useState(9472);
   const [address, setAddress] = useState('');
-  const [enabled, setEnabled] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -127,12 +122,6 @@ export function RemoteAccess() {
   const [expires, setExpires] = useState(0);
   const [revoking, setRevoking] = useState<Status['devices'][number] | null>(null);
   const pairingDevices = useRef(new Set<string>());
-  const changed = useDevicesStore((state) => state.changed);
-  const setWaiting = useDevicesStore((state) => state.setWaitingForPhone);
-  useEffect(() => {
-    setWaiting(Boolean(pair));
-    return () => setWaiting(false);
-  }, [pair, setWaiting]);
   // Device ids already seen, so a newly paired one is counted once; the first load only records.
   const known = useRef<Set<string> | null>(null);
   const apply = useCallback((next: Status) => {
@@ -149,7 +138,6 @@ export function RemoteAccess() {
     );
     setPort(next.port);
     setAddress(next.publicOrigin);
-    setEnabled(next.enabled);
   }, []);
   const load = useCallback(
     async (signal?: AbortSignal) => {
@@ -202,12 +190,11 @@ export function RemoteAccess() {
           ? `${connected.name} paired. It should show the code ${verified.code.slice(0, 3)} ${verified.code.slice(3)}; if it shows another, revoke it.`
           : `${connected.name} paired.`,
       );
-      changed();
       return;
     }
     const timer = setTimeout(() => setPair(null), Math.max(0, expires - Date.now()));
     return () => clearTimeout(timer);
-  }, [changed, expires, pair, status?.devices, status?.relay?.verified]);
+  }, [expires, pair, status?.devices, status?.relay?.verified]);
   const perform = async (operation: () => Promise<void>) => {
     if (busy) return;
     setBusy(true);
@@ -250,7 +237,6 @@ export function RemoteAccess() {
     });
     apply(next);
     setPair(null);
-    changed();
     // The host keeps icons only for shared projects, so newly shared ones need theirs.
     syncProjectIcons(true);
     return next;
@@ -270,374 +256,339 @@ export function RemoteAccess() {
     (selected.length !== status?.projectIds.length ||
       selected.some((id) => !status?.projectIds.includes(id)));
   const devices = status?.devices ?? [];
-  const pairedSummary = devices.length
-    ? `${devices.length} ${devices.length === 1 ? 'device' : 'devices'}: ${devices
-        .map((device) => device.name)
-        .join(', ')}`
-    : 'None yet';
-  const done = {
-    projects: selected.length > 0,
-    on: Boolean(status?.listening),
-    phone: Boolean(status?.publicOrigin) || relayOn(status),
-    paired: Boolean(status?.devices.length),
+  const phoneRoute = Boolean(status?.publicOrigin) || relayOn(status);
+  const sharing = useRef<HTMLDivElement>(null);
+  /** Turns sharing on if it is off, then shows a code: one press from nothing to a QR code. */
+  const startPairing = () =>
+    void perform(async () => {
+      const next = status?.enabled ? status : await configure(true);
+      if (next.listening) await createPairing(next.devices);
+    });
+  const turnOnHttps = async () => {
+    apply(await invokeNative<Status>('remote_private_https'));
+    setPair(null);
+    setNotice('Private HTTPS is on. Choose Pair a phone to show a code.');
   };
-  // HTTPS for phones is optional, so it never holds the current step.
-  const required = ['projects', 'on', 'paired'] as const;
-  const current = required.find((step) => !done[step]);
-  const stepState = (step: keyof typeof done): SetupStepState =>
-    done[step] ? 'done' : step === current ? 'current' : 'upcoming';
-  const quickPair = status && !status.enabled && projects.length > 0 && (
-    <Button
-      disabled={busy || !selected.length}
-      onClick={() =>
-        void perform(async () => {
-          const next = await configure(true);
-          if (next.listening && (next.publicOrigin || relayOn(next)))
-            await createPairing(next.devices);
-          else if (next.listening)
-            setNotice('Remote access is on. Set up private HTTPS below to pair a phone.');
-        })
-      }
-    >
-      Pair a phone
-    </Button>
-  );
   return (
-    // The settings page already titles this category, so the group carries no header.
-    <SettingGroup>
-      <div className="remote-share px-5 py-4">
-        <SetupLayout
-          aside={
-            <>
-              <SetupIntro
-                icon={<Share2 size={20} />}
-                title="Use this computer from elsewhere"
-                description="Paired phones and computers can follow work and answer questions in the projects you share."
-                action={quickPair}
-              />
-              <FlowDiagram
-                from={
-                  status?.listening && !status.publicOrigin
-                    ? { label: 'Another computer', icon: <Laptop size={15} /> }
-                    : { label: 'Phone or computer', icon: <Smartphone size={15} /> }
-                }
-                to={{ label: thisComputerLabel(), icon: <Laptop size={15} /> }}
-                via={linkLabel(status)}
-                state={
-                  busy
-                    ? 'checking'
-                    : status?.error
-                      ? 'failed'
-                      : status?.listening
-                        ? 'connected'
-                        : 'idle'
-                }
-                error={status?.error}
-              />
-              <SetupSummary
-                label="Sharing so far"
-                items={[
-                  { label: 'Projects', value: shared },
-                  {
-                    label: 'Remote access',
-                    value: status?.listening
-                      ? `On · port ${status.port}`
-                      : status?.enabled
-                        ? 'Allowed, not listening'
-                        : 'Off',
-                  },
-                  {
-                    label: 'Phones',
-                    value: status?.publicOrigin
-                      ? originHost(status.publicOrigin)
-                      : relayOn(status)
-                        ? 'Through the relay'
-                        : 'Not set up',
-                  },
-                  { label: 'Paired', value: pairedSummary },
-                ]}
-              />
-            </>
+    <div className="devices-share workspace-stack">
+      <SettingGroup>
+        <div className="devices-hero">
+          <div className="devices-hero-copy">
+            <h2>Pair your phone</h2>
+            <p>
+              Follow work, answer questions and start new work from the Jackalope app, in the
+              projects you share.
+            </p>
+            <ol className="devices-hero-steps">
+              <li>Open Jackalope on your phone.</li>
+              <li>Choose Pair a phone here and scan the code.</li>
+              <li>Your shared projects appear on the phone. Revoke it here any time.</li>
+            </ol>
+            <dl className="devices-hero-facts">
+              <div>
+                <dt>Sharing</dt>
+                <dd>
+                  {shared}{' '}
+                  <LinkButton
+                    onClick={() =>
+                      sharing.current?.scrollIntoView({
+                        block: 'start',
+                        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+                          ? 'auto'
+                          : 'smooth',
+                      })
+                    }
+                  >
+                    Change
+                  </LinkButton>
+                </dd>
+              </div>
+              <div>
+                <dt>Connection</dt>
+                <dd>
+                  {!status
+                    ? 'Checking…'
+                    : !status.listening
+                      ? status.enabled
+                        ? 'Remote access is allowed but not listening'
+                        : 'Remote access is off; pairing turns it on'
+                      : (linkLabel(status) ?? 'On')}
+                </dd>
+              </div>
+            </dl>
+          </div>
+          <div className="devices-hero-code">
+            {pair ? (
+              <>
+                <PairingView
+                  key={pair.code}
+                  pair={pair}
+                  expires={expires}
+                  origin={status?.publicOrigin ?? ''}
+                  waiting
+                />
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={busy || !status}
+                  onClick={() => status && void perform(() => createPairing(status.devices))}
+                >
+                  New code
+                </Button>
+              </>
+            ) : (
+              <>
+                <span className="devices-hero-placeholder" aria-hidden="true">
+                  <QrCode size={56} strokeWidth={1.25} />
+                </span>
+                <Button
+                  disabled={busy || !status || !projects.length || !selected.length}
+                  loading={busy}
+                  loadingLabel="Preparing…"
+                  onClick={startPairing}
+                >
+                  {!status?.listening || phoneRoute ? 'Pair a phone' : 'Create pairing code'}
+                </Button>
+                {!projects.length && (
+                  <p className="task-muted">Add a project first; paired devices work in it.</p>
+                )}
+              </>
+            )}
+            {status?.listening && !phoneRoute && (
+              <p className="task-muted">
+                Phones cannot reach this computer yet: set up how phones connect below. This code
+                pairs another computer over SSH.
+              </p>
+            )}
+          </div>
+        </div>
+        {status?.error && <InlineNotice tone="error">{status.error}</InlineNotice>}
+      </SettingGroup>
+      {error && (
+        <InlineNotice
+          tone="error"
+          action={
+            !status && (
+              <Button variant="ghost" size="sm" onClick={() => void load()}>
+                Retry
+              </Button>
+            )
           }
         >
-          <SetupSteps
-            label="Share this computer"
-            steps={[
-              {
-                id: 'projects',
-                title: 'Choose the projects to share',
-                hint: 'Paired devices only see and work in these.',
-                state: stepState('projects'),
-                summary: `Sharing ${shared.charAt(0).toLowerCase()}${shared.slice(1)}`,
-                content: projects.length ? (
-                  <>
-                    <ChoiceGrid
-                      label="Projects"
-                      values={selected}
-                      onValuesChange={setSelected}
-                      disabled={busy || !status}
-                      options={projects.map((project) => ({
-                        value: project.id,
-                        title: project.name,
-                        description: hints.get(project.id),
-                        searchText: `${project.name} ${hints.get(project.id) ?? ''}`,
-                        icon: <ProjectMark project={project} />,
-                      }))}
-                    />
-                    {projectsChanged && (
-                      <Button
-                        className="justify-self-start"
-                        disabled={busy || !selected.length}
-                        loading={busy}
-                        loadingLabel="Saving…"
-                        onClick={() =>
-                          void perform(async () => {
-                            await configure(true);
-                            setNotice('Shared projects saved.');
-                          })
-                        }
-                      >
-                        Save shared projects
-                      </Button>
-                    )}
-                  </>
-                ) : (
-                  <p className="task-muted">Add a project before enabling remote access.</p>
-                ),
-              },
-              {
-                id: 'on',
-                title: 'Turn on remote access',
-                hint: 'Other computers can then pair over SSH with a pairing code.',
-                state: stepState('on'),
-                summary: status?.listening
-                  ? `On, listening on port ${status.port}${status.publicOrigin ? ` and at ${status.publicOrigin}` : ''}`
-                  : undefined,
-                content: (
-                  <form
-                    className="remote-setup"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      void perform(async () => {
-                        await configure(enabled);
-                        setNotice('Remote access saved.');
-                      });
-                    }}
-                  >
-                    <label className="remote-project">
-                      <Checkbox
-                        disabled={busy || !status}
-                        checked={enabled}
-                        onChange={(event) => setEnabled(event.target.checked)}
-                      />
-                      Allow paired devices
-                    </label>
-                    <Disclosure>
-                      <DisclosureSummary>Advanced</DisclosureSummary>
-                      <div className="space-y-3 pt-3">
-                        <FormField label="Local port" className="remote-field-port">
-                          <Input
-                            type="number"
-                            disabled={busy || !status}
-                            min={1024}
-                            max={65535}
-                            required
-                            value={port}
-                            onChange={(event) => setPort(Number(event.target.value))}
-                          />
-                        </FormField>
-                        <FormField
-                          className="remote-field-address"
-                          label="HTTPS address"
-                          description="Your own HTTPS address, such as a reverse proxy. Leave blank to set up Tailscale below. SSH connections use the local port."
-                        >
-                          <Input
-                            type="url"
-                            disabled={busy || !status}
-                            placeholder="https://your-host"
-                            value={address}
-                            onChange={(event) => setAddress(event.target.value)}
-                          />
-                        </FormField>
-                      </div>
-                    </Disclosure>
-                    <Button
-                      type="submit"
-                      disabled={!status || busy || (enabled && !selected.length)}
-                      loading={busy}
-                      loadingLabel="Saving…"
-                    >
-                      Save
-                    </Button>
-                  </form>
-                ),
-              },
-              {
-                id: 'phone',
-                title: 'Reach it from a phone',
-                optional: true,
-                hint: relayOn(status)
-                  ? 'Phones pair by scanning one code, from any network.'
-                  : status?.publicOrigin
-                    ? `Ready for phones at ${status.publicOrigin}.`
-                    : 'Phones connect over HTTPS. Other computers don’t need this.',
-                state: stepState('phone'),
-                summary: relayOn(status)
-                  ? `Phones reach it through the relay${status?.publicOrigin ? ` or at ${status.publicOrigin}` : ''}`
-                  : status?.publicOrigin
-                    ? `Phones reach it at ${status.publicOrigin}`
-                    : undefined,
-                // Optional, so it never becomes current; it opens once remote access is on.
-                open: Boolean(status?.listening && !status.publicOrigin && !relayOn(status)),
-                content: (status?.relay || (status?.listening && !status.publicOrigin)) && (
-                  <div className="remote-relay">
-                    {status.relay && (
-                      <>
-                        <Switch
-                          label="Pair without network setup"
-                          description="Phones reach this computer through Jackalope's relay, with no Tailscale, HTTPS address or port to set up. Everything is encrypted between the phone and this computer; the relay cannot read it."
-                          checked={status.relay.enabled}
-                          disabled={busy}
-                          onCheckedChange={(on) =>
-                            void perform(async () => {
-                              setStatus(
-                                await invokeNative<Status>('remote_relay', { enabled: on }),
-                              );
-                              setPair(null);
-                            })
-                          }
-                        />
-                        <RelayState relay={status.relay} listening={status.listening} />
-                      </>
-                    )}
-                    {status.listening &&
-                      !status.publicOrigin &&
-                      (status.relay?.enabled ? (
-                        <Disclosure>
-                          <DisclosureSummary>Use a direct address instead</DisclosureSummary>
-                          <div className="pt-3">
-                            <TailscaleSetup
-                              turnOn={async () => {
-                                apply(await invokeNative<Status>('remote_private_https'));
-                                setPair(null);
-                                setNotice(
-                                  'Private HTTPS is on. Create a pairing code for your phone.',
-                                );
-                              }}
-                            />
-                          </div>
-                        </Disclosure>
-                      ) : (
-                        <TailscaleSetup
-                          turnOn={async () => {
-                            apply(await invokeNative<Status>('remote_private_https'));
-                            setPair(null);
-                            setNotice('Private HTTPS is on. Create a pairing code for your phone.');
-                          }}
-                        />
-                      ))}
-                  </div>
-                ),
-              },
-              {
-                id: 'paired',
-                title: 'Pair a device',
-                hint: status?.listening
-                  ? status.publicOrigin || relayOn(status)
-                    ? 'Scan the code with the Jackalope phone app, or type it on another computer.'
-                    : 'Type the code on the other computer under Hosts → Connect a host.'
-                  : 'Turn on remote access first.',
-                state: stepState('paired'),
-                summary: devices.length
-                  ? `Paired with ${devices.map((device) => device.name).join(', ')}`
-                  : undefined,
-                editLabel: 'Manage',
-                // A code on screen stays open until it's used or expires.
-                open: Boolean(pair),
-                content: (
-                  <>
-                    {status?.listening && (
-                      <Button
-                        className="justify-self-start"
-                        variant={pair ? 'outline' : 'primary'}
-                        disabled={busy}
-                        onClick={() => void perform(() => createPairing(status.devices))}
-                      >
-                        {pair
-                          ? 'New code'
-                          : status.publicOrigin || relayOn(status)
-                            ? 'Pair a phone'
-                            : 'Create pairing code'}
-                      </Button>
-                    )}
-                    {pair && (
-                      <PairingView
-                        key={pair.code}
-                        pair={pair}
-                        expires={expires}
-                        origin={status?.publicOrigin ?? ''}
-                        waiting
-                      />
-                    )}
-                    {!!status?.devices.length && (
-                      <div className="remote-share-devices">
-                        {status.devices.map((device) => (
-                          <SettingRow
-                            key={device.id}
-                            title={device.name}
-                            description={`Paired ${new Date(device.pairedAt).toLocaleDateString()}${
-                              device.invitedBy ? ` · invited by ${device.invitedBy}` : ''
-                            }`}
-                          >
-                            <OptionsMenu label={`${device.name} options`} disabled={busy}>
-                              <Menu.Item
-                                className="workspace-menu-item"
-                                onSelect={() => setRevoking(device)}
-                              >
-                                Revoke access…
-                              </Menu.Item>
-                            </OptionsMenu>
-                          </SettingRow>
-                        ))}
-                      </div>
-                    )}
-                    {status?.listening && (
-                      <Switch
-                        label="Let paired computers invite phones"
-                        description="A computer paired here can show a one-time code so your phone pairs with this computer directly. Phones a computer invited are removed when you revoke it."
-                        checked={Boolean(status.allowPhoneInvites)}
-                        disabled={busy}
-                        onCheckedChange={(allowed) =>
-                          void perform(async () =>
-                            setStatus(
-                              await invokeNative<Status>('remote_phone_invites', { allowed }),
-                            ),
-                          )
-                        }
-                      />
-                    )}
-                  </>
-                ),
-              },
-            ]}
-          />
-        </SetupLayout>
-      </div>
-      {error && (
-        <InlineNotice tone="error" className="mx-5 my-4">
           {error}
-          {!status && (
-            <Button variant="ghost" onClick={() => void load()}>
-              Retry
-            </Button>
-          )}
         </InlineNotice>
       )}
       {notice && (
-        <p role="status" className="task-muted px-5 py-4">
+        <InlineNotice tone="success" role="status">
           {notice}
-        </p>
+        </InlineNotice>
       )}
+
+      <SettingGroup
+        title="Paired devices"
+        description={devices.length ? undefined : 'Nothing is paired with this computer yet.'}
+      >
+        {devices.map((device) => (
+          <SettingRow
+            key={device.id}
+            title={device.name}
+            description={`Paired ${new Date(device.pairedAt).toLocaleDateString()}${
+              device.invitedBy ? ` · invited by ${device.invitedBy}` : ''
+            }`}
+          >
+            <OptionsMenu label={`${device.name} options`} disabled={busy}>
+              <Menu.Item className="workspace-menu-item" onSelect={() => setRevoking(device)}>
+                Revoke access…
+              </Menu.Item>
+            </OptionsMenu>
+          </SettingRow>
+        ))}
+        {status?.listening && (
+          <SettingRow
+            title="Let paired computers invite phones"
+            description="A computer paired here can show a one-time code so your phone pairs with this computer directly. Phones a computer invited are removed when you revoke it."
+          >
+            <Switch
+              label="Let paired computers invite phones"
+              checked={Boolean(status.allowPhoneInvites)}
+              disabled={busy}
+              onCheckedChange={(allowed) =>
+                void perform(async () =>
+                  setStatus(await invokeNative<Status>('remote_phone_invites', { allowed })),
+                )
+              }
+            />
+          </SettingRow>
+        )}
+      </SettingGroup>
+
+      <div ref={sharing} className="devices-sharing">
+        <SettingGroup
+          title="What paired devices can use"
+          description="Paired devices only see and work in the projects chosen here."
+        >
+          <SettingBody>
+            {projects.length ? (
+              <ChoiceGrid
+                label="Projects"
+                values={selected}
+                onValuesChange={setSelected}
+                disabled={busy || !status}
+                options={projects.map((project) => ({
+                  value: project.id,
+                  title: project.name,
+                  description: hints.get(project.id),
+                  searchText: `${project.name} ${hints.get(project.id) ?? ''}`,
+                  icon: <ProjectMark project={project} />,
+                }))}
+              />
+            ) : (
+              <p className="task-muted">Add a project before turning on remote access.</p>
+            )}
+          </SettingBody>
+          {projectsChanged && (
+            <SettingActions>
+              <Button
+                disabled={busy || !selected.length}
+                loading={busy}
+                loadingLabel="Saving…"
+                onClick={() =>
+                  void perform(async () => {
+                    await configure(true);
+                    setNotice('Shared projects saved.');
+                  })
+                }
+              >
+                Save shared projects
+              </Button>
+            </SettingActions>
+          )}
+          <SettingRow
+            title="Remote access"
+            description={
+              status?.listening
+                ? `On. Paired devices reach this computer on port ${status.port}${status.publicOrigin ? ` and at ${status.publicOrigin}` : ''}.`
+                : 'Off. Paired devices cannot reach this computer.'
+            }
+          >
+            <Switch
+              label="Remote access"
+              checked={Boolean(status?.enabled)}
+              disabled={busy || !status || (!status.enabled && !selected.length)}
+              onCheckedChange={(on) =>
+                void perform(async () => {
+                  await configure(on);
+                  setNotice(on ? 'Remote access is on.' : 'Remote access is off.');
+                })
+              }
+            />
+          </SettingRow>
+        </SettingGroup>
+      </div>
+
+      <SettingGroup
+        title="How phones connect"
+        description={
+          relayOn(status)
+            ? 'Phones pair by scanning one code, from any network.'
+            : status?.publicOrigin
+              ? `Phones reach this computer at ${status.publicOrigin}.`
+              : 'Phones need a route to this computer. Other computers pair over SSH and need none.'
+        }
+      >
+        {status?.relay && (
+          <SettingRow
+            title="Pair without network setup"
+            description="Phones reach this computer through Jackalope's relay, with no Tailscale, HTTPS address or port to set up. Everything is encrypted between the phone and this computer; the relay cannot read it."
+          >
+            <Switch
+              label="Pair without network setup"
+              checked={status.relay.enabled}
+              disabled={busy}
+              onCheckedChange={(on) =>
+                void perform(async () => {
+                  setStatus(await invokeNative<Status>('remote_relay', { enabled: on }));
+                  setPair(null);
+                })
+              }
+            />
+          </SettingRow>
+        )}
+        {status?.relay && (
+          <SettingBody>
+            <RelayState relay={status.relay} listening={status.listening} />
+          </SettingBody>
+        )}
+        {status?.listening && !status.publicOrigin && (
+          <SettingBody>
+            {status.relay?.enabled ? (
+              <Disclosure>
+                <DisclosureSummary>Use a direct address instead</DisclosureSummary>
+                <DisclosureBody>
+                  <p className="task-muted">
+                    A private HTTPS address lets a phone on your own network or tailnet connect
+                    without the relay.
+                  </p>
+                  <TailscaleSetup turnOn={turnOnHttps} />
+                </DisclosureBody>
+              </Disclosure>
+            ) : (
+              <TailscaleSetup turnOn={turnOnHttps} />
+            )}
+          </SettingBody>
+        )}
+        <SettingBody>
+          <Disclosure>
+            <DisclosureSummary>Port and address</DisclosureSummary>
+            <DisclosureBody>
+              <form
+                className="remote-setup"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void perform(async () => {
+                    await configure(Boolean(status?.enabled));
+                    setNotice('Port and address saved.');
+                  });
+                }}
+              >
+                <FormField label="Local port" className="remote-field-port">
+                  <Input
+                    type="number"
+                    disabled={busy || !status}
+                    min={1024}
+                    max={65535}
+                    required
+                    value={port}
+                    onChange={(event) => setPort(Number(event.target.value))}
+                  />
+                </FormField>
+                <FormField
+                  className="remote-field-address"
+                  label="HTTPS address"
+                  description="Your own HTTPS address, such as a reverse proxy. Leave blank to use the relay or Tailscale. SSH connections use the local port."
+                >
+                  <Input
+                    type="url"
+                    disabled={busy || !status}
+                    placeholder="https://your-host"
+                    value={address}
+                    onChange={(event) => setAddress(event.target.value)}
+                  />
+                </FormField>
+                <Button
+                  type="submit"
+                  variant="outline"
+                  disabled={!status || busy}
+                  loading={busy}
+                  loadingLabel="Saving…"
+                >
+                  Save
+                </Button>
+              </form>
+            </DisclosureBody>
+          </Disclosure>
+        </SettingBody>
+      </SettingGroup>
       <ConfirmDialog
         open={!!revoking}
         onOpenChange={(open) => !open && setRevoking(null)}
@@ -650,9 +601,8 @@ export function RemoteAccess() {
           await invokeNative('remote_revoke', { id: revoking.id });
           setRevoking(null);
           setStatus(await invokeNative<Status>('remote_status'));
-          changed();
         }}
       />
-    </SettingGroup>
+    </div>
   );
 }

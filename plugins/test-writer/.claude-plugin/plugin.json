@@ -1,0 +1,8 @@
+{
+  "name": "test-writer",
+  "version": "1.0.0",
+  "description": "Writes focused tests in the project's own framework and style, and proves each one can fail.",
+  "author": { "name": "Jackalope" },
+  "license": "Apache-2.0",
+  "keywords": ["tests", "testing", "quality"]
+}

@@ -87,3 +87,27 @@ export function usageRows(
     })
     .sort((a, b) => b.used - a.used);
 }
+
+/** Turns this close together from one sender read as one run of messages. */
+const RUN_GAP_MS = 5 * 60_000;
+
+/**
+ * Where each turn sits in a run of turns from the same sender: `first` shows who is
+ * speaking and `last` shows when. Markers such as a retry always stand alone.
+ */
+export function turnRuns(
+  turns: { kind: string; at: string; agent?: string; from?: string; queued?: boolean }[],
+) {
+  const sender = (turn: (typeof turns)[number]) =>
+    turn.kind === 'note' ? null : `${turn.kind}:${turn.agent ?? ''}:${turn.from ?? ''}`;
+  const joins = (a: (typeof turns)[number] | undefined, b: (typeof turns)[number] | undefined) => {
+    if (!a || !b || sender(a) === null || sender(a) !== sender(b)) return false;
+    if (a.queued !== b.queued) return false;
+    const gap = Date.parse(b.at) - Date.parse(a.at);
+    return !Number.isFinite(gap) || gap <= RUN_GAP_MS;
+  };
+  return turns.map((turn, index) => ({
+    first: !joins(turns[index - 1], turn),
+    last: !joins(turn, turns[index + 1]),
+  }));
+}

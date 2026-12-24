@@ -75,6 +75,20 @@ isolate Git changes, not the operating-system privileges of agents or tools.
 Remote execution, monetary budgets and team collaboration remain future work;
 see the [roadmap](docs/ROADMAP.md).
 
+## Plugins
+
+Jackalope installs standard Claude Code plugins and gives each agent the parts it can
+use. The [plugins](plugins/README.md) folder is the directory the app ships with:
+review, debugging, testing, verification, security and documentation skills that run
+nothing on install. To add your own:
+
+1. Copy [`plugins/example-plugin`](plugins/example-plugin/README.md) to `plugins/<your-plugin>` and edit its skill.
+2. Add an entry to `plugins/.claude-plugin/marketplace.json`.
+3. Run `node scripts/check-plugins.mjs` and open a pull request.
+
+The [plugin contributor guide](plugins/CONTRIBUTING.md) has the rules, and
+[plugins and marketplaces](docs/PLUGINS.md) explains installs and consent.
+
 ## Run from source
 
 Install Node 26.9+ within Node 26 and pnpm 10.11.0. Native development also needs
@@ -108,6 +122,7 @@ covers the toolchain, focused tests, secret checks and pull-request workflow.
 | [apps/website](apps/website) | Product website, guides and sample media |
 | [apps/server](apps/server) | Optional accounts, feedback and update services |
 | [packages](packages) | Shared branding, knowledge and packages |
+| [plugins](plugins/README.md) | The plugin directory the app ships with, and the template for new plugins |
 | [docs](docs/README.md) | User workflows, architecture and contributor reference |
 | [scripts](scripts) | Verification, dependency notices and release tooling |
 

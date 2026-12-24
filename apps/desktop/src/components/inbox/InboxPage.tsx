@@ -1,10 +1,12 @@
-import { Badge, Button, LinkButton, SegmentedControl, Select, SelectItem } from '@jackalope/ui';
+import { isActive } from '@jackalope/contracts/runs';
+import { Badge, Button, Select, SelectItem } from '@jackalope/ui';
 import {
   AlertTriangle,
   ArrowRight,
   Bell,
   CheckCheck,
   CheckCircle2,
+  ChevronDown,
   CircleAlert,
   GitPullRequest,
   LifeBuoy,
@@ -15,27 +17,40 @@ import {
   Sparkles,
   StopCircle,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useResolvedKeybindings } from '../../hooks/useKeybindings';
 import { navigateWorkspace } from '../../lib/app-events';
 import { buildCatchUp, type CatchUpDecision, catchUpHeadline } from '../../lib/catch-up';
+import { displayBinding } from '../../lib/keybindings';
 import { liveWork } from '../../lib/live-work';
 import { pullRequestPhaseView } from '../../lib/pull-requests';
+import type { TaskRun } from '../../lib/run-types';
 import { type WorkItem, workPresence } from '../../lib/task-collection';
 import { openWork, useAllRuns, useWorkspaceWork, workProjectId } from '../../lib/work-selection';
 import { compactElapsed, signalKey } from '../../lib/work-signals';
+import { projectSummaries } from '../../lib/workspace-overview';
 import { useActivityStore } from '../../stores/activityStore';
 import { useAgentConfigStore } from '../../stores/agentConfigStore';
 import { useCapacityStore } from '../../stores/capacityStore';
 import { type CompanionNotice, sortNotices, useCompanionStore } from '../../stores/companionStore';
 import { useLiveSessionStore } from '../../stores/liveSessionStore';
 import { useManagedTaskStore } from '../../stores/managedTaskStore';
-import { isAgentAllowedForProject, type Project, useProjectStore } from '../../stores/projectStore';
+import {
+  isAgentAllowedForProject,
+  isGeneralProject,
+  type Project,
+  useProjectStore,
+} from '../../stores/projectStore';
+import { usePullRequestStore } from '../../stores/pullRequestStore';
 import { useChangeStats, useWorkSignalsStore } from '../../stores/workSignalsStore';
 import { useWorkViewStore } from '../../stores/workViewStore';
 import { AgentStack } from '../agents/AgentAvatar';
 import { LiveWorkRow } from '../overview/LiveWorkRow';
+import { ProjectStatusList } from '../overview/ProjectStatusList';
 import { ProjectMark } from '../projects/ProjectMark';
+import { UserPromptCard } from '../tasks/UserPromptCard';
 import { Picture } from '../tasks/WorkCatchUp';
+import { WorkspaceHeading } from '../ui/WorkspaceHeading';
 import { WorkspacePage } from '../ui/WorkspacePage';
 import { allowanceAlerts, companionAlerts } from './inbox-alerts';
 import './inbox.css';
@@ -43,10 +58,10 @@ import './inbox.css';
 /** Results from the last few days that the person has not opened yet. */
 const RECENT_MS = 3 * 24 * 60 * 60_000;
 const PICTURE_LIMIT = 4;
-/** Running rows the rail lists before pointing at Overview for the rest. */
+/** Running rows the rail lists before the rest fold behind "N more running". */
 const RUNNING_LIMIT = 5;
-
-type Kind = 'all' | 'needs' | 'alerts' | 'activity';
+/** How long a card that stopped waiting stays to fold away; matches --motion-slow. */
+const LEAVE_MS = 320;
 
 const decisionKinds: Record<
   CatchUpDecision['kind'],
@@ -55,41 +70,21 @@ const decisionKinds: Record<
   question: { label: 'Question', icon: MessageCircleQuestion, tone: 'accent' },
   review: { label: 'Ready to review', icon: CheckCheck, tone: 'success' },
   'failed-check': { label: 'Check failed', icon: AlertTriangle, tone: 'warning' },
+  'pull-request': { label: 'Pull request', icon: GitPullRequest, tone: 'warning' },
   recovery: { label: 'Needs recovery', icon: LifeBuoy, tone: 'warning' },
   stopped: { label: 'Stopped', icon: StopCircle, tone: 'warning' },
   paused: { label: 'Paused', icon: PauseCircle, tone: 'accent' },
   other: { label: 'Needs you', icon: CircleAlert, tone: 'accent' },
 };
 
-const riskBadge = {
-  low: 'success',
-  medium: 'warning',
-  high: 'danger',
-  unknown: 'outline',
-} as const;
-const riskLabel = {
-  low: 'Low risk',
-  medium: 'Medium risk',
-  high: 'High risk',
-  unknown: 'Risk unknown',
-} as const;
+const riskBadge = { medium: 'warning', high: 'danger' } as const;
+const riskLabel = { medium: 'Medium risk', high: 'High risk' } as const;
 
 const alertIcon: Record<CompanionNotice['kind'], LucideIcon> = {
   attention: CircleAlert,
   success: Sparkles,
   info: Bell,
 };
-
-function greeting(now: Date) {
-  const hour = now.getHours();
-  return hour < 5
-    ? 'Working late'
-    : hour < 12
-      ? 'Good morning'
-      : hour < 18
-        ? 'Good afternoon'
-        : 'Good evening';
-}
 
 /** When the item last produced something: a finished run, a conversation reply or its date. */
 function activityTime(item: WorkItem) {
@@ -112,57 +107,200 @@ function ProjectTag({ project }: { project?: Project }) {
   );
 }
 
+/**
+ * One call waiting on the person. Every card is the same height at a given width: one
+ * line each for what it is and its title, and two for the call; the rest opens in place.
+ * A question the agent is still waiting on is answered here with the conversation's own
+ * question component.
+ */
 function DecisionCard({
   decision,
   project,
   now,
+  run,
+  leaving,
 }: {
   decision: CatchUpDecision;
   project?: Project;
   now: number;
+  /** The attempt a waiting question belongs to. */
+  run?: TaskRun;
+  /** Stopped waiting: folds away, then leaves the list. */
+  leaving?: boolean;
 }) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
   const kind = decisionKinds[decision.kind];
   const KindIcon = kind.icon;
   const presence = workPresence(decision.item);
+  const question = decision.question;
+  // An ended attempt takes its answer with the follow-up that continues it, in the work.
+  const answerHere = !!question && !!run && isActive(run);
+  const facts = [decision.changes, ...decision.evidence].filter(Boolean);
+  const risk = decision.risk.level === 'medium' || decision.risk.level === 'high';
+  const toggle = (
+    <Button
+      variant={answerHere ? 'secondary' : 'ghost'}
+      size={answerHere ? undefined : 'sm'}
+      className={answerHere ? 'inbox-decision-action' : 'inbox-decision-toggle'}
+      aria-expanded={open}
+      aria-controls={`${id}-more`}
+      onClick={() => setOpen((current) => !current)}
+    >
+      {answerHere ? decision.action : 'Details'}
+      <ChevronDown size={14} aria-hidden="true" className="inbox-decision-chevron" />
+    </Button>
+  );
   return (
-    <li className="inbox-decision" data-tone={kind.tone}>
-      <div className="inbox-decision-meta">
-        <span className="inbox-kind">
-          <KindIcon size={14} aria-hidden="true" />
-          {kind.label}
-        </span>
-        <ProjectTag project={project} />
-        <time dateTime={activityTime(decision.item)}>{ago(activityTime(decision.item), now)}</time>
-      </div>
-      <div className="inbox-decision-body">
-        <AgentStack agents={presence.agents} state={presence.state} size="md" />
-        <div>
-          <h3>{decision.title}</h3>
-          <p className="inbox-decision-call">{decision.decision}</p>
-          <p className="inbox-decision-facts">
-            <span>{decision.changes}</span>
-            {decision.evidence.length > 0 && <span>{decision.evidence.join(' · ')}</span>}
-          </p>
-          {decision.suggestion && (
-            <p className="inbox-suggestion">
-              <Sparkles size={14} aria-hidden="true" />
-              {decision.suggestion}
-            </p>
+    <li
+      className="inbox-decision-slot"
+      data-leaving={leaving || undefined}
+      aria-hidden={leaving || undefined}
+      inert={leaving || undefined}
+    >
+      <div className="inbox-decision-clip">
+        <article
+          className="inbox-decision"
+          data-tone={
+            decision.kind === 'pull-request' && decision.item.stage === 'review'
+              ? 'success'
+              : kind.tone
+          }
+          data-open={open || undefined}
+          aria-labelledby={`${id}-title`}
+        >
+          <div className="inbox-decision-row">
+            <AgentStack agents={presence.agents} state={presence.state} size="md" />
+            <div className="inbox-decision-text">
+              <div className="inbox-decision-meta">
+                <span className="inbox-kind">
+                  <KindIcon size={14} aria-hidden="true" />
+                  {decision.label ?? kind.label}
+                </span>
+                <ProjectTag project={project} />
+                <time dateTime={activityTime(decision.item)}>
+                  {ago(activityTime(decision.item), now)}
+                </time>
+              </div>
+              <h3 id={`${id}-title`}>{decision.title}</h3>
+              <p className="inbox-decision-summary">
+                {decision.decision} <span>{facts.join(' · ')}</span>
+              </p>
+            </div>
+            <div className="inbox-decision-actions">
+              {answerHere ? (
+                <>
+                  {toggle}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="inbox-decision-toggle"
+                    onClick={() => openWork(decision.item)}
+                  >
+                    Open
+                    <ArrowRight size={14} aria-hidden="true" />
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button
+                    variant="secondary"
+                    className="inbox-decision-action"
+                    onClick={() => openWork(decision.item)}
+                  >
+                    {question ? 'Open to answer' : decision.action}
+                    <ArrowRight size={14} aria-hidden="true" />
+                  </Button>
+                  {toggle}
+                </>
+              )}
+            </div>
+          </div>
+          {open && (
+            <div id={`${id}-more`} className="inbox-decision-more">
+              {answerHere && question ? (
+                <UserPromptCard runId={question.runId} prompt={question.prompt} active />
+              ) : (
+                <>
+                  <p className="inbox-decision-call">{decision.decision}</p>
+                  <ul className="inbox-decision-facts">
+                    {facts.map((fact) => (
+                      <li key={fact}>{fact}</li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              {/* Low risk is the usual case and goes unsaid; a known risk is named with its reason. */}
+              {risk && (
+                <p className="inbox-risk">
+                  <Badge variant={riskBadge[decision.risk.level as 'medium' | 'high']}>
+                    {riskLabel[decision.risk.level as 'medium' | 'high']}
+                  </Badge>
+                  <span>{decision.risk.reason}</span>
+                </p>
+              )}
+              {decision.suggestion && !answerHere && (
+                <p className="inbox-suggestion">
+                  <Sparkles size={14} aria-hidden="true" />
+                  {decision.suggestion}
+                </p>
+              )}
+            </div>
           )}
-        </div>
-      </div>
-      <div className="inbox-decision-actions">
-        <span className="inbox-risk">
-          <Badge variant={riskBadge[decision.risk.level]}>{riskLabel[decision.risk.level]}</Badge>
-          <span>{decision.risk.reason}</span>
-        </span>
-        <Button variant="secondary" onClick={() => openWork(decision.item)}>
-          {decision.action}
-          <ArrowRight size={14} aria-hidden="true" />
-        </Button>
+        </article>
       </div>
     </li>
   );
+}
+
+/**
+ * The waiting list with the cards that just stopped waiting kept in place for one exit
+ * animation, whatever resolved them: an answer sent here, a merge, or the agent moving on.
+ * `scope` changing (another project filter) swaps the list without animating.
+ */
+function useResolvingDecisions(decisions: CatchUpDecision[], scope: string) {
+  const previous = useRef({ decisions, scope });
+  const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
+  const [leaving, setLeaving] = useState<{ decision: CatchUpDecision; index: number }[]>([]);
+  useEffect(() => {
+    const before = previous.current;
+    previous.current = { decisions, scope };
+    if (before.scope !== scope) {
+      setLeaving([]);
+      return;
+    }
+    const waiting = new Set(decisions.map((decision) => decision.item.id));
+    const gone = before.decisions.flatMap((decision, index) =>
+      waiting.has(decision.item.id) ? [] : [{ decision, index }],
+    );
+    if (!gone.length || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    setLeaving((current) => [
+      ...current.filter((entry) => !waiting.has(entry.decision.item.id)),
+      ...gone,
+    ]);
+    const timer = setTimeout(() => {
+      timers.current.delete(timer);
+      setLeaving((current) => current.filter((entry) => !gone.includes(entry)));
+    }, LEAVE_MS);
+    timers.current.add(timer);
+  }, [decisions, scope]);
+  useEffect(() => {
+    const pending = timers.current;
+    return () => {
+      for (const timer of pending) clearTimeout(timer);
+    };
+  }, []);
+  return useMemo(() => {
+    const waiting = new Set(decisions.map((decision) => decision.item.id));
+    const list = decisions.map((decision) => ({ decision, leaving: false }));
+    for (const entry of [...leaving].sort((a, b) => a.index - b.index))
+      if (!waiting.has(entry.decision.item.id))
+        list.splice(Math.min(entry.index, list.length), 0, {
+          decision: entry.decision,
+          leaving: true,
+        });
+    return list;
+  }, [decisions, leaving]);
 }
 
 function AlertRow({
@@ -237,10 +375,10 @@ function WorkRow({ item, project, detail }: { item: WorkItem; project?: Project;
 }
 
 /**
- * Inbox: one place for everything waiting on the person across projects. Decisions come
- * from recorded work (questions, failed checks, results to review), alerts from the app's
- * own notices and account allowances, and activity from running and recently finished
- * work. Nothing here is synthesised; empty sections are simply left out.
+ * Inbox: the workspace's home. Everything waiting on the person across projects, with
+ * what is running and how each project stands beside it. Decisions come from recorded
+ * work (questions, failed checks, results to review), alerts from the app's own notices
+ * and account allowances. Nothing here is synthesised; empty sections are left out.
  */
 export function InboxPage({ onNewWork }: { onNewWork: () => void }) {
   const [now, setNow] = useState(Date.now);
@@ -258,7 +396,6 @@ export function InboxPage({ onNewWork }: { onNewWork: () => void }) {
     void fetchCapacity();
   }, [fetchCapacity]);
 
-  const [kind, setKind] = useState<Kind>('all');
   const [projectFilter, setProjectFilter] = useState('all');
   const projects = useProjectStore((state) => state.projects);
   const allWork = useWorkspaceWork();
@@ -272,6 +409,9 @@ export function InboxPage({ onNewWork }: { onNewWork: () => void }) {
   const sessions = useLiveSessionStore((state) => state.sessions);
   const schedules = useActivityStore((state) => state.schedules);
   const enabledAgents = useAgentConfigStore((state) => state.enabledAgents);
+  const pullRequests = usePullRequestStore((state) => state.tracked);
+  const previews = useActivityStore((state) => state.previews);
+  const [allRunning, setAllRunning] = useState(false);
 
   const projectById = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
   const projectOf = (item: WorkItem) => {
@@ -306,7 +446,6 @@ export function InboxPage({ onNewWork }: { onNewWork: () => void }) {
       queue,
       seen,
       changedFiles,
-      actionFor: (item: WorkItem) => workPresence(item).action,
     };
     return {
       waiting: buildCatchUp({ ...input, since: '' })?.waiting ?? [],
@@ -314,15 +453,35 @@ export function InboxPage({ onNewWork }: { onNewWork: () => void }) {
     };
   }, [work, allRuns, queue, since, seen, changedFiles]);
   const decisions = catchUp.waiting;
+  const cards = useResolvingDecisions(decisions, projectFilter);
+  const runById = useMemo(() => new Map(allRuns.map((run) => [run.id, run])), [allRuns]);
   const happened = catchUp.recent?.happened ?? [];
   const moreHappened = catchUp.recent?.moreHappened ?? 0;
+  const live = useMemo(
+    () => liveWork({ items: allWork, runs: allRuns, sessions, queue, schedules }),
+    [allWork, allRuns, sessions, queue, schedules],
+  );
   // Running work waiting on an answer is listed under Needs you instead.
   const running = useMemo(
     () =>
-      liveWork({ items: allWork, runs: allRuns, sessions, queue, schedules }).filter(
+      live.filter(
         (entry) => !entry.waiting && (projectFilter === 'all' || entry.projectId === projectFilter),
       ),
-    [allWork, allRuns, sessions, queue, schedules, projectFilter],
+    [live, projectFilter],
+  );
+  // Previews start and stop with the work around them, so re-read them when that changes.
+  const liveKey = live.map((entry) => entry.key).join();
+  useEffect(() => {
+    void liveKey;
+    void useActivityStore.getState().refreshPreviews();
+  }, [liveKey]);
+  // General holds work without a project; it is listed only once it has some.
+  const summaries = useMemo(
+    () =>
+      projectSummaries({ projects, items: allWork, live, runs: allRuns, pullRequests, previews })
+        .filter((entry) => !isGeneralProject(entry.project) || entry.lastActivity || entry.drafts)
+        .filter((entry) => projectFilter === 'all' || entry.project.id === projectFilter),
+    [projects, allWork, live, allRuns, pullRequests, previews, projectFilter],
   );
   const othersTurn = work.filter((item) => item.stage === 'inReview');
 
@@ -342,10 +501,9 @@ export function InboxPage({ onNewWork }: { onNewWork: () => void }) {
     for (const event of happened) markSeen(signalKey(event.item), false);
   };
 
-  const show = (section: Exclude<Kind, 'all'>) => kind === 'all' || kind === section;
-  const activityCount = running.length + othersTurn.length + happened.length;
+  const bindings = useResolvedKeybindings();
+  const nextKey = bindings.nextNeedsYou ? displayBinding(bindings.nextNeedsYou) : '';
   const caughtUp = decisions.length === 0 && unreadAlerts.length === 0;
-  const today = new Date(now);
   const scopeName = projectFilter === 'all' ? '' : projectById.get(projectFilter)?.name;
   const headline = caughtUp
     ? `You're all caught up${scopeName ? ` in ${scopeName}` : ''}.`
@@ -359,25 +517,34 @@ export function InboxPage({ onNewWork }: { onNewWork: () => void }) {
         .join(' ');
   const pictures = happened.filter((event) => event.picture).slice(0, PICTURE_LIMIT);
 
-  const needsSection = show('needs') && decisions.length > 0 && (
+  const needsSection = cards.length > 0 && (
     <section key="needs" className="inbox-section" aria-labelledby="inbox-needs">
-      <h2 id="inbox-needs" className="inbox-section-title">
-        Needs you <span className="inbox-count">{decisions.length}</span>
-      </h2>
+      <div className="inbox-section-heading">
+        <h2 id="inbox-needs" className="inbox-section-title">
+          Needs you <span className="inbox-count">{decisions.length}</span>
+        </h2>
+        {nextKey && (
+          <p className="inbox-key-hint">
+            <kbd>{nextKey}</kbd> opens the next one
+          </p>
+        )}
+      </div>
       <ol className="inbox-decisions">
-        {decisions.map((decision) => (
+        {cards.map(({ decision, leaving }) => (
           <DecisionCard
             key={decision.item.id}
             decision={decision}
             project={projectOf(decision.item)}
             now={now}
+            run={decision.question ? runById.get(decision.question.runId) : undefined}
+            leaving={leaving}
           />
         ))}
       </ol>
     </section>
   );
 
-  const resultsSection = show('activity') && happened.length > 0 && (
+  const resultsSection = happened.length > 0 && (
     <section key="results" className="inbox-section" aria-labelledby="inbox-results">
       <div className="inbox-section-heading">
         <h2 id="inbox-results" className="inbox-section-title">
@@ -435,7 +602,7 @@ export function InboxPage({ onNewWork }: { onNewWork: () => void }) {
     </section>
   );
 
-  const alertsSection = show('alerts') && alerts.length > 0 && (
+  const alertsSection = alerts.length > 0 && (
     <section key="alerts" className="inbox-section" aria-labelledby="inbox-alerts">
       <div className="inbox-section-heading">
         <h2 id="inbox-alerts" className="inbox-section-title">
@@ -466,8 +633,9 @@ export function InboxPage({ onNewWork }: { onNewWork: () => void }) {
     </section>
   );
 
-  const moreRunning = running.length - RUNNING_LIMIT;
-  const runningSection = show('activity') && (
+  const shownRunning = allRunning ? running : running.slice(0, RUNNING_LIMIT);
+  const moreRunning = running.length - shownRunning.length;
+  const runningSection = (
     <section key="running" className="inbox-section" aria-labelledby="inbox-running">
       <h2 id="inbox-running" className="inbox-section-title">
         Running now <span className="inbox-count">{running.length}</span>
@@ -475,33 +643,38 @@ export function InboxPage({ onNewWork }: { onNewWork: () => void }) {
       <div className="inbox-panel">
         {running.length > 0 ? (
           <ul className="inbox-work">
-            {running.slice(0, RUNNING_LIMIT).map((entry) => (
+            {shownRunning.map((entry) => (
               <LiveWorkRow
                 key={entry.key}
                 entry={entry}
                 project={entry.projectId ? projectById.get(entry.projectId) : undefined}
                 now={now}
-                compact
               />
             ))}
           </ul>
         ) : (
           <p className="inbox-panel-quiet">Nothing is running right now.</p>
         )}
-        <button
-          type="button"
-          className="inbox-panel-more"
-          onClick={() => navigateWorkspace('overview')}
-        >
-          <span>{moreRunning > 0 ? `${moreRunning} more running` : 'See overview'}</span>
-          {moreRunning > 0 && <span className="inbox-panel-more-hint">See overview</span>}
-          <ArrowRight size={14} aria-hidden="true" />
-        </button>
+        {moreRunning > 0 && (
+          <button type="button" className="inbox-panel-more" onClick={() => setAllRunning(true)}>
+            <span>{moreRunning} more running</span>
+            <ChevronDown size={14} aria-hidden="true" />
+          </button>
+        )}
       </div>
     </section>
   );
 
-  const othersSection = show('activity') && othersTurn.length > 0 && (
+  const projectsSection = summaries.length > 0 && (
+    <section key="projects" className="inbox-section" aria-labelledby="inbox-projects">
+      <h2 id="inbox-projects" className="inbox-section-title">
+        Projects <span className="inbox-count">{summaries.length}</span>
+      </h2>
+      <ProjectStatusList summaries={summaries} now={now} />
+    </section>
+  );
+
+  const othersSection = othersTurn.length > 0 && (
     <section key="others" className="inbox-section" aria-labelledby="inbox-others">
       <h2 id="inbox-others" className="inbox-section-title">
         <GitPullRequest size={16} aria-hidden="true" />
@@ -526,95 +699,53 @@ export function InboxPage({ onNewWork }: { onNewWork: () => void }) {
     </section>
   );
 
-  const main = [needsSection, resultsSection].filter(Boolean);
-  const aside = [alertsSection, runningSection, othersSection].filter(Boolean);
-  // An empty Running now card only keeps its place beside other sections.
-  const nothingShown =
-    main.length === 0 && !alertsSection && !othersSection && running.length === 0;
+  const calm = (
+    <div key="calm" className="inbox-calm" role="status">
+      <span className="inbox-calm-mark" aria-hidden="true">
+        <CheckCircle2 size={28} />
+      </span>
+      <div>
+        <h2>Nothing waiting on you{scopeName ? ` in ${scopeName}` : ''}</h2>
+        <p>Questions, results to review and alerts from every project collect here.</p>
+      </div>
+      <Button onClick={onNewWork}>
+        <Plus size={16} aria-hidden="true" />
+        New work
+      </Button>
+    </div>
+  );
+  const waiting = [needsSection, resultsSection].filter(Boolean);
+  const main = waiting.length ? waiting : [calm];
+  const aside = [alertsSection, runningSection, projectsSection, othersSection].filter(Boolean);
 
   return (
     <WorkspacePage className="inbox-page" aria-labelledby="inbox-title">
-      <header className="inbox-hero" data-caught-up={caughtUp || undefined}>
-        <div className="inbox-hero-text">
-          <p className="inbox-date">
-            {today.toLocaleDateString(undefined, {
-              weekday: 'long',
-              month: 'long',
-              day: 'numeric',
-            })}
-          </p>
-          <h1 id="inbox-title">{greeting(today)}</h1>
-          <p className="inbox-headline">{headline}</p>
-        </div>
-        <div className="inbox-hero-actions">
-          <Button variant="outline" onClick={() => useWorkViewStore.getState().setScope('all')}>
-            All work
-          </Button>
-          <Button onClick={onNewWork}>
-            <Plus size={16} aria-hidden="true" />
-            New work
-          </Button>
-        </div>
-      </header>
+      <WorkspaceHeading
+        title={<span id="inbox-title">Inbox</span>}
+        description={headline}
+        action={
+          projects.length > 1 && (
+            <Select
+              value={projectFilter}
+              onValueChange={setProjectFilter}
+              aria-label="Project"
+              className="inbox-project-filter"
+            >
+              <SelectItem value="all">All projects</SelectItem>
+              {projects.map((project) => (
+                <SelectItem key={project.id} value={project.id}>
+                  {project.name}
+                </SelectItem>
+              ))}
+            </Select>
+          )
+        }
+      />
 
-      <div className="inbox-filters">
-        <SegmentedControl<Kind>
-          label="Show"
-          value={kind}
-          onChange={setKind}
-          items={[
-            { id: 'all', label: 'Everything' },
-            { id: 'needs', label: 'Needs you', count: decisions.length },
-            { id: 'alerts', label: 'Alerts', count: alerts.length },
-            { id: 'activity', label: 'Activity', count: activityCount },
-          ]}
-        />
-        {projects.length > 1 && (
-          <Select
-            value={projectFilter}
-            onValueChange={setProjectFilter}
-            aria-label="Project"
-            className="inbox-project-filter"
-          >
-            <SelectItem value="all">All projects</SelectItem>
-            {projects.map((project) => (
-              <SelectItem key={project.id} value={project.id}>
-                {project.name}
-              </SelectItem>
-            ))}
-          </Select>
-        )}
+      <div className="inbox-grid">
+        <div className="inbox-main">{main}</div>
+        <div className="inbox-aside">{aside}</div>
       </div>
-
-      {nothingShown ? (
-        <div className="inbox-calm" role="status">
-          <span className="inbox-calm-mark" aria-hidden="true">
-            <CheckCircle2 size={28} />
-          </span>
-          <div>
-            <h2>
-              {kind === 'all'
-                ? 'Nothing waiting on you'
-                : kind === 'needs'
-                  ? 'Nothing needs you'
-                  : kind === 'alerts'
-                    ? 'No alerts'
-                    : 'No recent activity'}
-              {scopeName ? ` in ${scopeName}` : ''}
-            </h2>
-            <p>New questions, results to review and app alerts collect here as they happen.</p>
-            <LinkButton onClick={() => navigateWorkspace('overview')}>See overview</LinkButton>
-          </div>
-        </div>
-      ) : (
-        <div
-          className="inbox-grid"
-          data-single={aside.length === 0 || main.length === 0 || undefined}
-        >
-          {main.length > 0 && <div className="inbox-main">{main}</div>}
-          {aside.length > 0 && <div className="inbox-aside">{aside}</div>}
-        </div>
-      )}
     </WorkspacePage>
   );
 }

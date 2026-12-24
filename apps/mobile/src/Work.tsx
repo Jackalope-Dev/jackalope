@@ -1,27 +1,26 @@
-import { Badge, Button, EmptyState, InlineNotice, LoadingState } from '@jackalope/ui';
-import {
-  ChevronRight,
-  Inbox,
-  MessageCircle,
-  Monitor,
-  MonitorCog,
-  Plus,
-  Settings as SettingsIcon,
-  X,
-} from 'lucide-react';
-import { type CSSProperties, useMemo, useState } from 'react';
-import { Avatar, Bar, Character } from './Bar';
+import { Button, EmptyState, InlineNotice } from '@jackalope/ui';
+import { Inbox, Monitor, MonitorCog, Plus, Settings as SettingsIcon, X } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { AgentMark } from './Bar';
+import { BottomBar } from './BottomBar';
 import { MascotHeader } from './Mascot';
 import type { Host } from './native';
 import { PullToRefresh } from './Pull';
 import { useProjectIcons } from './projectIcons';
+import { Row, RowList } from './Row';
 import { Settings } from './Settings';
+import { SkeletonRows } from './Skeleton';
+import { StatusMark, StatusPill } from './StatusMark';
 import {
+  changesLabel,
   connectionState,
   groupWork,
   isOlder,
   lastSeen,
+  sentence,
   since,
+  statusMark,
+  type WorkGroup,
   type WorkRow,
   workAction,
   workRows,
@@ -31,28 +30,15 @@ import type { ComputerState } from './useComputers';
 
 type Item = WorkRow & { host: Host; projectIcon?: string };
 
-/** Rows rise in, a little after one another, the first time they appear; never on refresh. */
-const enter = (index: number) => ({ '--enter': Math.min(index, 8) }) as CSSProperties;
-
-function meta(row: Item, several: boolean) {
-  const project = row.projectHint ? `${row.projectName} (${row.projectHint})` : row.projectName;
-  return [project, several && row.host.label, row.startedAt && since(row.startedAt)]
-    .filter(Boolean)
-    .join(' · ');
-}
-
-/** The project's icon from its computer, when it has an image; text carries the name. */
-function ProjectIcon({ row }: { row: Item }) {
-  return row.projectIcon ? (
-    <img className="mobile-project-icon" src={row.projectIcon} alt="" draggable={false} />
-  ) : null;
-}
+/** Finished work shown before the rest folds behind "Show more". */
+const RECENT_SHOWN = 6;
 
 /**
- * Work waiting on the person: a card with the agent's character, the title over two
- * lines and the next step as the card's own action at thumb height.
+ * One item of work as a row: its status leads as a mark, then the title over a line that
+ * names the status, project and computer. Tapping anywhere opens it at the step its status
+ * implies. Work on an unreachable computer stays readable but does not open.
  */
-function Card({
+function WorkItem({
   row,
   several,
   offline,
@@ -63,94 +49,40 @@ function Card({
   several: boolean;
   offline: boolean;
   index: number;
-  onOpen: (from: HTMLElement) => void;
+  onOpen: () => void;
 }) {
-  const { action, showStatus } = workAction(row);
+  const mark = statusMark(row.status);
+  const kind = offline ? 'offline' : mark.kind;
+  const project = row.projectHint ? `${row.projectName} (${row.projectHint})` : row.projectName;
+  const where = [project, several && row.host.label].filter(Boolean).join(' · ');
+  // While an agent works, what it is doing right now says more than "Working".
+  const label = offline ? 'Offline' : (kind === 'working' && row.step) || mark.short;
+  const changes = row.changes && !offline ? changesLabel(row.changes) : '';
   return (
-    <li className="mobile-enter" style={enter(index)}>
-      <button
-        type="button"
-        className="mobile-ask"
-        data-offline={offline || undefined}
-        disabled={offline}
-        aria-label={`${row.title}. ${offline ? 'Its computer is offline.' : action}`}
-        onClick={(event) => onOpen(event.currentTarget)}
-      >
-        <span className="mobile-ask-top">
-          {row.agent ? (
-            <Character agent={row.agent} state={offline ? 'idle' : 'waiting'} />
-          ) : (
-            <span className="mobile-character mobile-character-chat" aria-hidden="true">
-              <MessageCircle size={22} />
-            </span>
+    <Row
+      index={index}
+      disabled={offline}
+      onPress={onOpen}
+      label={`${row.title}. ${offline ? 'Its computer is offline.' : `${row.status.label}${changes ? `, ${changes}` : ''}. ${workAction(row).action}.`} ${where}`}
+      leading={<StatusMark kind={kind} />}
+      title={row.title}
+      detail={
+        <>
+          <StatusPill kind={kind} label={label} />
+          {changes && <span className="mobile-row-changes">{changes}</span>}
+          {row.projectIcon && (
+            <img className="mobile-project-icon" src={row.projectIcon} alt="" draggable={false} />
           )}
-          <span className="mobile-ask-text">
-            <strong>{row.title}</strong>
-            <span className="mobile-row-meta">
-              {showStatus && <Badge variant={row.status.variant}>{row.status.label}</Badge>}
-              <ProjectIcon row={row} />
-              <small>{meta(row, several)}</small>
-            </span>
-          </span>
-        </span>
-        {!offline && (
-          <span className="mobile-ask-action" aria-hidden="true">
-            {action}
-            <ChevronRight size={18} />
-          </span>
-        )}
-      </button>
-    </li>
-  );
-}
-
-/** Work in progress and finished work: one compact line each, its agent beside it. */
-function Row({
-  row,
-  several,
-  offline,
-  index,
-  onOpen,
-}: {
-  row: Item;
-  several: boolean;
-  offline: boolean;
-  index: number;
-  onOpen: (from: HTMLElement) => void;
-}) {
-  const { action, showStatus } = workAction(row);
-  return (
-    <li className="mobile-enter" style={enter(index)}>
-      <button
-        type="button"
-        className="mobile-row"
-        data-offline={offline || undefined}
-        disabled={offline}
-        onClick={(event) => onOpen(event.currentTarget)}
-      >
-        {row.agent ? (
-          <Avatar agent={row.agent} working={!offline && row.status.working} />
-        ) : (
-          <span className="mobile-host-icon" aria-hidden="true">
-            <MessageCircle size={18} />
-          </span>
-        )}
-        <span className="mobile-row-body">
-          <strong>{row.title}</strong>
-          <span className="mobile-row-meta">
-            {showStatus && <Badge variant={row.status.variant}>{row.status.label}</Badge>}
-            <ProjectIcon row={row} />
-            <small>{meta(row, several)}</small>
-          </span>
-        </span>
-        {!offline && (
-          <span className="mobile-row-action">
-            <span className="mobile-row-action-label">{action}</span>
-            <ChevronRight size={16} aria-hidden="true" />
-          </span>
-        )}
-      </button>
-    </li>
+          <small>{where}</small>
+        </>
+      }
+      trailing={
+        <>
+          {row.agent && <AgentMark agent={row.agent} />}
+          {row.startedAt && <time dateTime={row.startedAt}>{since(row.startedAt)}</time>}
+        </>
+      }
+    />
   );
 }
 
@@ -216,9 +148,78 @@ function Devices({
   );
 }
 
+/** A computer this phone can't reach: who, since when, and a way to try again. */
+function Unreachable({
+  host,
+  state,
+  onRetry,
+  onDismiss,
+}: {
+  host: Host;
+  state?: ComputerState;
+  onRetry: () => Promise<unknown>;
+  onDismiss: () => void;
+}) {
+  const [retrying, setRetrying] = useState(false);
+  const offline = connectionState(state?.error ?? '') === 'offline';
+  const known = workRows(state?.snapshot ?? null).length > 0;
+  return (
+    <InlineNotice
+      tone="warning"
+      className="mobile-offline"
+      action={
+        <span className="mobile-offline-actions">
+          <Button
+            variant="outline"
+            size="sm"
+            loading={retrying}
+            loadingLabel="Trying…"
+            onClick={() => {
+              setRetrying(true);
+              void onRetry().finally(() => setRetrying(false));
+            }}
+          >
+            Retry
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={`Dismiss ${host.label} notice`}
+            onClick={onDismiss}
+          >
+            <X size={18} aria-hidden="true" />
+          </Button>
+        </span>
+      }
+    >
+      <strong className="mobile-offline-title">
+        {offline ? `${host.label} is offline` : `Can’t connect to ${host.label}`}
+      </strong>
+      <span className="mobile-offline-note">
+        {sentence(lastSeen(state?.lastSeen))}. Work keeps running there
+        {known ? '; its rows open again once it’s back.' : '.'}
+      </span>
+      {!offline && (
+        <details>
+          <summary>Details</summary>
+          <p>{state?.error}</p>
+        </details>
+      )}
+    </InlineNotice>
+  );
+}
+
+const sectionKind: Record<WorkGroup, string> = {
+  'Needs you': 'asks',
+  Working: 'working',
+  'Ready to review': 'review',
+  Recent: 'recent',
+};
+
 /**
- * Work across every paired computer in one list, grouped by what it needs from the person.
- * Each computer still runs its own work; with a computer chosen, only its work shows.
+ * Work across every paired computer in one list, grouped by what it needs from the person:
+ * what blocks an agent first, then work in progress, results to review and the rest. With a
+ * computer chosen, only its work shows.
  */
 export function Work({
   hosts,
@@ -229,7 +230,6 @@ export function Work({
   onCompose,
   onComputers,
   onSelect,
-  onBack,
   onRetry,
   onRefresh,
 }: {
@@ -238,16 +238,16 @@ export function Work({
   only?: Host;
   /** A computer this phone has just paired with, greeted once at the top. */
   welcome?: Host;
-  onOpen: (host: Host, id: string, from: HTMLElement) => void;
-  onCompose: (host: Host, from: HTMLElement) => void;
+  onOpen: (host: Host, id: string) => void;
+  onCompose: (host: Host) => void;
   onComputers: () => void;
   onSelect: (host?: Host) => void;
-  onBack?: () => void;
-  onRetry: (host: Host) => void;
+  onRetry: (host: Host) => Promise<unknown>;
   /** Asks every computer for its work now. */
   onRefresh: () => Promise<unknown>;
 }) {
   const [settings, setSettings] = useState(false);
+  const [allRecent, setAllRecent] = useState(false);
   const shown = only ? [only] : hosts;
   const several = hosts.length > 1 && !only;
   const snapshots = useMemo(
@@ -270,7 +270,9 @@ export function Work({
   const noticeKey = (host: Host) => `${host.id}\n${computers[host.id]?.error ?? ''}`;
   const loading = shown.every((host) => !computers[host.id]);
   // New work goes to the first computer that can take it; New work's form can switch.
-  const target = shown.find((host) => computers[host.id]?.snapshot?.projects.length);
+  const target = shown.find(
+    (host) => !computers[host.id]?.error && computers[host.id]?.snapshot?.projects.length,
+  );
   const noProjects =
     !target && shown.every((host) => computers[host.id]?.snapshot || computers[host.id]?.error);
   const offline = (row: Item) => Boolean(computers[row.host.id]?.error);
@@ -281,12 +283,24 @@ export function Work({
     computers: shown.length,
     loading,
   };
+  const list = (items: Item[], label?: string) => (
+    <RowList label={label}>
+      {items.map((row, index) => (
+        <WorkItem
+          key={`${row.host.id}:${row.id}`}
+          row={row}
+          several={several}
+          offline={offline(row)}
+          index={index}
+          onOpen={() => onOpen(row.host, row.id)}
+        />
+      ))}
+    </RowList>
+  );
   return (
     <main className="mobile-screen mobile-home">
-      {onBack ? (
-        <Bar title={only?.label ?? 'Work'} onBack={onBack} />
-      ) : (
-        <MascotHeader title={only?.label ?? 'Work'} activity={activity}>
+      <div className="mobile-top mobile-glass">
+        <MascotHeader title="Work" activity={activity}>
           <button
             type="button"
             className="mobile-icon-button"
@@ -296,9 +310,6 @@ export function Work({
             <SettingsIcon size={20} aria-hidden="true" />
           </button>
         </MascotHeader>
-      )}
-      <PullToRefresh onRefresh={onRefresh} />
-      {!onBack && (
         <Devices
           hosts={hosts}
           computers={computers}
@@ -306,91 +317,51 @@ export function Work({
           onSelect={onSelect}
           onComputers={onComputers}
         />
-      )}
+      </div>
+      <PullToRefresh onRefresh={onRefresh} />
       {welcome && (
         <InlineNotice tone="success" className="mobile-welcome" role="status">
           Paired with {welcome.label}. Its shared projects show here.
         </InlineNotice>
       )}
-      {unreachable.map((host) => {
-        if (hidden.has(noticeKey(host))) return null;
-        const state = computers[host.id];
-        const known = workRows(state?.snapshot ?? null).length > 0;
-        return (
-          <InlineNotice
+      {unreachable.map((host) =>
+        hidden.has(noticeKey(host)) ? null : (
+          <Unreachable
             key={host.id}
-            tone="warning"
-            className="mobile-offline"
-            action={
-              <span className="mobile-offline-actions">
-                <Button variant="outline" size="sm" onClick={() => onRetry(host)}>
-                  Retry
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={`Dismiss ${host.label} offline notice`}
-                  onClick={() => setHidden((current) => new Set(current).add(noticeKey(host)))}
-                >
-                  <X size={18} aria-hidden="true" />
-                </Button>
-              </span>
-            }
-          >
-            <strong className="mobile-offline-title">
-              {host.label} · {connectionState(state?.error ?? '')} · {lastSeen(state?.lastSeen)}
-            </strong>
-            <span className="mobile-offline-note">
-              {known
-                ? 'Its last-known work is shown below and opens again once it’s back. Work keeps running there.'
-                : 'Work keeps running there; it shows here once this phone reaches it again.'}
-            </span>
-            <details>
-              <summary>Details</summary>
-              <p>{state?.error}</p>
-            </details>
-          </InlineNotice>
-        );
-      })}
-      {loading && <LoadingState label="Loading work…" />}
+            host={host}
+            state={computers[host.id]}
+            onRetry={() => onRetry(host)}
+            onDismiss={() => setHidden((current) => new Set(current).add(noticeKey(host)))}
+          />
+        ),
+      )}
+      {loading && <SkeletonRows label="Loading work…" />}
       {groups.map(([label, items]) => {
         if (!items.length) return null;
-        const asks = label === 'Needs you';
         // Waiting work from over a week ago sits under "Older" so fresh asks lead.
-        const older = asks ? items.filter((row) => isOlder(row)) : [];
-        const recent = items.filter((row) => !older.includes(row));
-        const list = (part: Item[], cards: boolean) => (
-          <ul className={cards ? 'mobile-asks' : 'mobile-list mobile-card mobile-glass'}>
-            {part.map((row, index) => {
-              const Entry = cards ? Card : Row;
-              return (
-                <Entry
-                  key={`${row.host.id}:${row.id}`}
-                  row={row}
-                  several={several}
-                  offline={offline(row)}
-                  index={index}
-                  onOpen={(from) => onOpen(row.host, row.id, from)}
-                />
-              );
-            })}
-          </ul>
-        );
+        const older = label === 'Needs you' ? items.filter((row) => isOlder(row)) : [];
+        const fresh = items.filter((row) => !older.includes(row));
+        const folded = label === 'Recent' && !allRecent && fresh.length > RECENT_SHOWN + 1;
         return (
           <section
             key={label}
             className="mobile-section"
-            data-group={label === 'Needs you' ? 'asks' : label === 'Working' ? 'working' : 'done'}
+            data-group={sectionKind[label]}
             aria-label={label}
           >
             <h2>
               {label} <span>{items.length}</span>
             </h2>
-            {recent.length > 0 && list(recent, asks)}
+            {fresh.length > 0 && list(folded ? fresh.slice(0, RECENT_SHOWN) : fresh)}
+            {folded && (
+              <Button variant="ghost" className="mobile-more" onClick={() => setAllRecent(true)}>
+                Show {fresh.length - RECENT_SHOWN} more
+              </Button>
+            )}
             {older.length > 0 && (
               <>
                 <h3 className="mobile-subheading">Older</h3>
-                {list(older, false)}
+                {list(older, 'Older')}
               </>
             )}
           </section>
@@ -420,17 +391,17 @@ export function Work({
           onComputers();
         }}
       />
-      <button
-        type="button"
-        className="ui-button mobile-fab"
-        data-variant="primary"
-        data-size="lg"
-        disabled={!target}
-        onClick={(event) => target && onCompose(target, event.currentTarget)}
-      >
-        <Plus size={20} aria-hidden="true" />
-        New work
-      </button>
+      <BottomBar>
+        <Button
+          size="lg"
+          className="mobile-primary"
+          disabled={!target}
+          onClick={() => target && onCompose(target)}
+        >
+          <Plus size={20} aria-hidden="true" />
+          New work
+        </Button>
+      </BottomBar>
     </main>
   );
 }

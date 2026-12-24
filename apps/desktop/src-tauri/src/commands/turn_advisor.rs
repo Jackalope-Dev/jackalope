@@ -24,7 +24,7 @@ use super::{
     coordination::Coordinator,
     planning::{self, store::AdvisorSettings},
     repo::{self, Policy},
-    tasks::{RunStatus, TaskRun, TaskRuntime, Usage},
+    tasks::{prepared_files, RunStatus, TaskRun, TaskRuntime, Usage},
 };
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
@@ -522,26 +522,59 @@ fn checks(run: &TaskRun) -> String {
 }
 
 /// The workspace's changes since the task's base: a stat, new files and a
-/// bounded patch.
+/// bounded patch. Files workspace preparation left untouched are not the agent's work
+/// and are left out.
 fn changes(run: &TaskRun) -> String {
     let workspace = Path::new(&run.workspace);
     if run.base_head.is_empty() || !workspace.is_dir() {
         return "(No workspace changes are available.)".into();
     }
     let base = run.base_head.as_str();
-    let stat = repo::git(
-        workspace,
-        &["diff", "--stat", "--no-ext-diff", base, "--"],
-        Policy::Inspection,
-    )
-    .unwrap_or_default();
-    let untracked = repo::untracked_files(workspace, Policy::Inspection).unwrap_or_default();
-    let patch = repo::git(
-        workspace,
-        &["diff", "--no-ext-diff", "--no-textconv", base, "--"],
-        Policy::Inspection,
-    )
-    .unwrap_or_default();
+    let prepared = prepared_files::untouched(workspace, &run.prepared_files);
+    let stat = if prepared.is_empty() {
+        repo::git(
+            workspace,
+            &["diff", "--stat", "--no-ext-diff", base, "--"],
+            Policy::Inspection,
+        )
+        .unwrap_or_default()
+    } else {
+        // `--stat` cannot leave paths out, so the same counts are listed per file.
+        repo::git_exact(
+            workspace,
+            &["diff", "--numstat", "-z", "--no-renames", base, "--"],
+            Policy::Inspection,
+        )
+        .map(|raw| {
+            repo::parse_numstat(&raw)
+                .into_iter()
+                .filter(|entry| !prepared.contains(&entry.path))
+                .map(|entry| {
+                    format!(
+                        " {} | +{} -{}\n",
+                        entry.path,
+                        entry.added.unwrap_or(0),
+                        entry.removed.unwrap_or(0)
+                    )
+                })
+                .collect::<String>()
+        })
+        .unwrap_or_default()
+    };
+    let untracked: Vec<String> = repo::untracked_files(workspace, Policy::Inspection)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|name| !prepared.contains(name))
+        .collect();
+    let patch = prepared_files::without_sections(
+        &repo::git(
+            workspace,
+            &["diff", "--no-ext-diff", "--no-textconv", base, "--"],
+            Policy::Inspection,
+        )
+        .unwrap_or_default(),
+        &prepared,
+    );
     if stat.trim().is_empty() && untracked.is_empty() {
         return "(No files changed.)".into();
     }

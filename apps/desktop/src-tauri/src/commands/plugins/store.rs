@@ -92,6 +92,10 @@ impl Source {
 #[serde(rename_all = "camelCase")]
 pub struct Marketplace {
     pub source: Source,
+    /// A folder on this computer that is read in place, for a marketplace added
+    /// by path. `source` then only names it and nothing is fetched.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<PathBuf>,
     /// The commit the local copy was fetched at; `None` for a URL catalog.
     #[serde(default)]
     pub commit: Option<String>,
@@ -100,6 +104,29 @@ pub struct Marketplace {
     /// Why the last fetch failed.
     #[serde(default)]
     pub error: Option<String>,
+}
+
+impl Marketplace {
+    /// A marketplace kept in `folder` on this computer, read at `now`.
+    pub fn local(folder: PathBuf, now: String) -> Self {
+        Self {
+            source: Source::Url {
+                url: format!("file://{}", folder.display()),
+            },
+            folder: Some(folder),
+            commit: None,
+            fetched_at: Some(now),
+            error: None,
+        }
+    }
+
+    /// One line a person can recognise the marketplace's origin by.
+    pub fn label(&self) -> String {
+        match &self.folder {
+            Some(folder) => folder.display().to_string(),
+            None => self.source.label(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -179,6 +206,7 @@ impl State {
                 DEFAULT_MARKETPLACE.into(),
                 Marketplace {
                     source: Source::default_marketplace(),
+                    folder: None,
                     commit: None,
                     fetched_at: None,
                     error: None,

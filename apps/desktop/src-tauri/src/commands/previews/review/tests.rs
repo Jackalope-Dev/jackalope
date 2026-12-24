@@ -150,6 +150,24 @@ fn feature_maps_reach_capture_settings_and_changed_files_include_new_ones() {
         ..Default::default()
     };
     assert_eq!(changed_files(&run), ["src/a.ts", "src/b.ts", "src/new.ts"]);
+    // A file the setup command wrote is not the attempt's change until it is edited.
+    let scratch = root.join(".git").join("jackalope-test");
+    let before = crate::commands::tasks::prepared_files::tree(&root, &scratch).unwrap();
+    std::fs::write(root.join("package-lock.json"), "{}\n").unwrap();
+    run.prepared_files = crate::commands::tasks::prepared_files::capture(
+        &root,
+        &run.base_head,
+        &before,
+        &[],
+        &scratch,
+    )
+    .unwrap();
+    assert_eq!(changed_files(&run), ["src/a.ts", "src/b.ts", "src/new.ts"]);
+    std::fs::write(root.join("package-lock.json"), "{\"edited\": true}\n").unwrap();
+    assert_eq!(
+        changed_files(&run),
+        ["package-lock.json", "src/a.ts", "src/b.ts", "src/new.ts"]
+    );
     run.base_head.clear();
     assert!(changed_files(&run).is_empty());
     let _ = std::fs::remove_dir_all(root);

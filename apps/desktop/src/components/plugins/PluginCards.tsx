@@ -1,8 +1,10 @@
 import { Badge, Button, DropdownMenu as Menu, Panel, Switch } from '@jackalope/ui';
 import { MoreHorizontal } from 'lucide-react';
 import {
+  type AgentSupport,
   countsLine,
   countsOf,
+  deliveryLine,
   type PluginInstall,
   type PluginListing,
   scopeLabel,
@@ -65,6 +67,7 @@ export function ListingCard({
 /** One installed plugin. */
 export function InstallCard({
   install,
+  support,
   busy,
   disabled,
   onEnabled,
@@ -72,6 +75,8 @@ export function InstallCard({
   onUninstall,
 }: {
   install: PluginInstall;
+  /** What each agent can load, for the line saying who receives this plugin's parts. */
+  support: AgentSupport[];
   busy: boolean;
   disabled: boolean;
   onEnabled: (enabled: boolean) => void;
@@ -79,6 +84,7 @@ export function InstallCard({
   onUninstall: () => void;
 }) {
   const inventory = install.inventory;
+  const delivery = inventory ? deliveryLine(countsOf(inventory), support) : '';
   return (
     <Panel as="article" className="plugin-card" aria-label={install.plugin}>
       <div className="plugin-card-heading">
@@ -109,6 +115,7 @@ export function InstallCard({
         {inventory ? countsLine(countsOf(inventory)) : ''}
         {!install.listed && ' · No longer listed in its marketplace'}
       </p>
+      {delivery && <p className="plugin-card-delivery">{delivery}</p>}
       {install.notes.length > 0 && (
         <ul className="plugin-card-notes">
           {install.notes.map((note) => (

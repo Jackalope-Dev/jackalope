@@ -3,6 +3,7 @@ import type { ActiveTab, PageTab } from '../../lib/navigation';
 import type { SettingsCategory } from '../../lib/settings-categories';
 import { openRun, selectWork } from '../../lib/work-selection';
 import type { Project } from '../../stores/projectStore';
+import { SectionNav } from '../agents/SectionNav';
 import type { ComposerSeed } from '../sessions/SessionStart';
 import { TaskWorkspace } from '../tasks/TaskWorkspace';
 import { WorkspacePage } from '../ui/WorkspacePage';
@@ -28,12 +29,11 @@ export interface ViewContext {
     close: () => void;
   };
   configuredAgent?: string;
+  /** Rendered inside Settings, whose own list already links a section's pages. */
+  embedded?: boolean;
 }
 
 // Pages load on demand so the first paint ships only the task workspace.
-const OverviewPage = lazy(() =>
-  import('../overview/OverviewPage').then((m) => ({ default: m.OverviewPage })),
-);
 const LibraryPage = lazy(() =>
   import('../library/LibraryPage').then((m) => ({ default: m.LibraryPage })),
 );
@@ -108,10 +108,18 @@ function openTask(ctx: ViewContext, runId: string) {
   ctx.open('kanban');
 }
 
+/** The row linking the pages that share one Agents tab; Settings lists them itself. */
+function sectionNav(ctx: ViewContext, section: 'tools' | 'usage', value: ActiveTab) {
+  return ctx.embedded ? undefined : (
+    <SectionNav section={section} value={value} onOpen={ctx.open} />
+  );
+}
+
 function mcpWorkspace(ctx: ViewContext, view: 'configured' | 'marketplace') {
   return (
     <McpWorkspace
       view={view}
+      subnav={sectionNav(ctx, 'tools', view === 'configured' ? 'mcps' : 'mcp-marketplace')}
       onViewChange={(next) => ctx.open(next === 'configured' ? 'mcps' : 'mcp-marketplace')}
     />
   );
@@ -141,9 +149,6 @@ export const VIEW_PAGES: Record<PageTab, (ctx: ViewContext) => ReactNode> = {
       }}
     />
   ),
-  overview: (ctx) => (
-    <OverviewPage onNewWork={ctx.focusComposer} onAddProject={ctx.openProjectSetup} />
-  ),
   library: () => <LibraryPage />,
   'remote-hosts': () => <DevicesPage />,
   'project-overview': (ctx) => <ProjectOverview onOpenProject={ctx.openProjectSetup} />,
@@ -170,13 +175,15 @@ export const VIEW_PAGES: Record<PageTab, (ctx: ViewContext) => ReactNode> = {
       onRun={(run) => openTask(ctx, run.id)}
     />
   ),
-  routing: () => <RoutingPage />,
+  routing: (ctx) => <RoutingPage subnav={sectionNav(ctx, 'usage', 'routing')} />,
   mcps: (ctx) => mcpWorkspace(ctx, 'configured'),
   'mcp-marketplace': (ctx) => mcpWorkspace(ctx, 'marketplace'),
-  'connected-apps': () => <ConnectedApps />,
+  'connected-apps': (ctx) => <ConnectedApps subnav={sectionNav(ctx, 'tools', 'connected-apps')} />,
   skills: () => <SkillsPage />,
   plugins: () => <PluginsPage />,
-  usage: (ctx) => <UsageDashboard onTask={() => ctx.open('kanban')} />,
+  usage: (ctx) => (
+    <UsageDashboard subnav={sectionNav(ctx, 'usage', 'usage')} onTask={() => ctx.open('kanban')} />
+  ),
   browser: (ctx) => (
     <BrowserHarness onOpenProject={ctx.openProjectSetup} onTask={(id) => openTask(ctx, id)} />
   ),
@@ -192,7 +199,7 @@ export const VIEW_PAGES: Record<PageTab, (ctx: ViewContext) => ReactNode> = {
       onCategory={ctx.settings.open}
       initialProjectId={ctx.settings.projectId}
       onClose={ctx.settings.close}
-      renderPage={(tab, open) => VIEW_PAGES[tab]({ ...ctx, open })}
+      renderPage={(tab, open) => VIEW_PAGES[tab]({ ...ctx, open, embedded: true })}
     />
   ),
 };

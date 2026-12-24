@@ -73,6 +73,7 @@ pub mod process_control;
 pub mod release;
 pub mod verification;
 
+mod click_approval;
 pub mod evidence;
 pub mod knowledge;
 pub mod monitors;

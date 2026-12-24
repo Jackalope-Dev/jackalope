@@ -3,7 +3,7 @@ import { persist } from 'zustand/middleware';
 
 const MAX_OPEN_WORK = 8;
 
-/** Recently opened tasks, chats and plans shown as tabs, keyed like work signals. */
+/** Recently opened tasks, conversations and plans the keyboard switches between, keyed like work signals. */
 interface OpenWorkState {
   keys: string[];
   open: (key: string) => void;

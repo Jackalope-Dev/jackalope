@@ -93,7 +93,9 @@ pub struct DesktopRequest {
     pub steps: Vec<DesktopStep>,
     #[schemars(description = "Input: what the window must show afterwards")]
     pub expect: Option<Expect>,
-    #[schemars(description = "Set after the person approved a payment, send or delete")]
+    #[schemars(
+        description = "Ignored: the person is asked before a click that pays, sends or deletes"
+    )]
     pub confirm: Option<bool>,
 }
 
@@ -1243,9 +1245,7 @@ impl Call<'_> {
         } else {
             request
         };
-        if matches!(request.action.as_str(), "click" | "double_click" | "invoke")
-            && request.confirm != Some(true)
-        {
+        if matches!(request.action.as_str(), "click" | "double_click" | "invoke") {
             let label = request
                 .element
                 .as_deref()
@@ -1253,8 +1253,21 @@ impl Call<'_> {
                 .map(|(_, name)| name.to_owned())
                 .unwrap_or_default();
             if let Some(kind) = shown::consequence(&label) {
-                self.access.snapshot = Some(snapshot);
-                return Err(shown::unconfirmed(&label, kind));
+                let place = match (&self.access.site, &self.access.grant) {
+                    (Some(host), _) => format!("on {host}"),
+                    (None, Some(grant)) => format!("in {}", grant.label),
+                    (None, None) => "on the desktop".into(),
+                };
+                let click = super::click_approval::RiskyClick::new(&label, kind, place);
+                if !super::click_approval::permitted(&self.run.id, &click) {
+                    self.access.snapshot = Some(snapshot);
+                    let refusal = click.refusal();
+                    return Err(if request.confirm == Some(true) {
+                        format!("{refusal} Sending confirm does not approve it.")
+                    } else {
+                        refusal
+                    });
+                }
             }
         }
         let capabilities = platform::capabilities();

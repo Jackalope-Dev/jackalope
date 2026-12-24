@@ -8,6 +8,7 @@ use super::{
     view::{self, Expect},
     with_session, with_target, Engine,
 };
+use crate::commands::click_approval::{self, RiskyClick};
 use crate::commands::harness::{BrowserSnapshotRequest, ScreenshotArtifact};
 use rmcp::schemars;
 use serde::Deserialize;
@@ -94,9 +95,6 @@ pub struct Step {
     pub role: Option<String>,
     #[serde(default)]
     pub name: Option<String>,
-    #[schemars(description = "Set after the person approved a payment, send or delete")]
-    #[serde(default)]
-    pub confirm: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, schemars::JsonSchema)]
@@ -112,8 +110,6 @@ pub struct InteractInput {
     pub role: Option<String>,
     #[serde(default)]
     pub name: Option<String>,
-    #[serde(default)]
-    pub confirm: bool,
     #[schemars(description = "Actions run in order; the first failure stops the rest")]
     #[serde(default)]
     pub steps: Vec<Step>,
@@ -131,7 +127,6 @@ impl InteractInput {
             text: self.text.clone(),
             role: self.role.clone(),
             name: self.name.clone(),
-            confirm: self.confirm,
         });
         let steps: Vec<Step> = match (single, self.steps.is_empty()) {
             (Some(step), true) => vec![step],
@@ -299,16 +294,16 @@ fn resolve(refs: &Value, role: Option<&str>, name: Option<&str>) -> Result<Strin
     view::find_described(elements, role, name).map(|reference| format!("@{reference}"))
 }
 
-/// Whether the open page is outside this machine, where a payment, send or
+/// The open page's host when it is outside this machine, where a payment, send or
 /// delete reaches other people.
-fn external(engine: &Engine) -> bool {
+fn external(engine: &Engine) -> Option<String> {
     engine
         .call(json!({"action":"url"}))
         .ok()
         .and_then(|result| {
             crate::commands::desktop_control::grant::site_host(result["url"].as_str()?)
         })
-        .is_some_and(|host| !crate::commands::site_gate::loopback(&host))
+        .filter(|host| !crate::commands::site_gate::loopback(host))
 }
 
 /// The tree and address the agent is treated as having seen, taken now when
@@ -339,8 +334,15 @@ fn read(engine: &Engine) -> Result<(String, String), String> {
 }
 
 /// Runs one step. `last` asks the engine to wait for the page to settle and
-/// report failed requests and page errors.
-fn perform(engine: &Engine, step: &Step, workspace: &Path, last: bool) -> Result<Value, String> {
+/// report failed requests and page errors. A click on a control that pays, sends or
+/// deletes on an outside site runs only once the person allowed it for `run_id`.
+fn perform(
+    engine: &Engine,
+    run_id: &str,
+    step: &Step,
+    workspace: &Path,
+    last: bool,
+) -> Result<Value, String> {
     baseline(engine)?;
     let mut command = plan(step)?;
     let action = command["action"].as_str().unwrap_or_default().to_owned();
@@ -355,7 +357,7 @@ fn perform(engine: &Engine, step: &Step, workspace: &Path, last: bool) -> Result
         target = Some(resolve(&found, step.role.as_deref(), step.name.as_deref())?);
         refs = Some(found);
     }
-    if matches!(action.as_str(), "click" | "dblclick") && !step.confirm {
+    if matches!(action.as_str(), "click" | "dblclick") {
         if let Some(target) = &target {
             let label = match target.strip_prefix('@') {
                 Some(reference) => {
@@ -372,8 +374,11 @@ fn perform(engine: &Engine, step: &Step, workspace: &Path, last: bool) -> Result
             }
             .unwrap_or_default();
             if let Some(kind) = view::consequence(&label) {
-                if external(engine) {
-                    return Err(view::unconfirmed(&label, kind));
+                if let Some(host) = external(engine) {
+                    let click = RiskyClick::new(&label, kind, format!("on {host}"));
+                    if !click_approval::permitted(run_id, &click) {
+                        return Err(click.refusal());
+                    }
                 }
             }
         }
@@ -553,9 +558,10 @@ pub async fn interact(
     for (index, step) in steps.into_iter().enumerate() {
         let workspace = workspace.to_path_buf();
         let last = index + 1 == total;
+        let run = run_id.to_owned();
         let ran = with_session(run_id, move |engine| {
             // A refused step is not a failed session: the page is still checked afterwards.
-            Ok(perform(engine, &step, &workspace, last))
+            Ok(perform(engine, &run, &step, &workspace, last))
         })
         .await?;
         match ran {

@@ -1,14 +1,6 @@
 import { describeError } from '@jackalope/contracts/errors';
 import { InlineNotice, LoadingState, SearchIcon, Tooltip } from '@jackalope/ui';
-import {
-  Images,
-  Inbox,
-  LayoutDashboard,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Plus,
-  Settings2,
-} from 'lucide-react';
+import { Images, Inbox, PanelLeftClose, PanelLeftOpen, Plus, Settings2 } from 'lucide-react';
 import {
   type CSSProperties,
   lazy,
@@ -28,6 +20,7 @@ import {
   navigateWorkspace,
   openFeedback,
   openProjectSettings,
+  openShortcuts,
   useAppEvent,
 } from '../../lib/app-events';
 import { unreadBotConversations } from '../../lib/bot-conversations';
@@ -47,7 +40,12 @@ import { useSavedActionsMigration } from '../../lib/use-saved-actions-migration'
 import { useWorktreeRetention } from '../../lib/use-worktree-retention';
 import { ATTACH_OPEN_DRAFT_EVENT } from '../../lib/window-attach';
 import { WindowGlass } from '../../lib/window-glass';
-import { openConversation, openRun, selectWork } from '../../lib/work-selection';
+import {
+  openConversation,
+  openNextNeedingYou,
+  openRun,
+  selectWork,
+} from '../../lib/work-selection';
 import { observeWorkbenchPerformance } from '../../lib/workbench-performance';
 import { useAgentScopeStore } from '../../stores/agentScopeStore';
 import { useBotStore } from '../../stores/botStore';
@@ -75,9 +73,9 @@ import { AccessNoticeSlot } from '../account/AccessBoundary';
 import { ConnectAccountEntry } from '../account/AccountPrompts';
 import { useTrackOpenWork } from '../tasks/WorkSignals';
 import { DeferredHost } from './DeferredHost';
+import { useOpenWorkSwitching } from './useOpenWorkSwitching';
 import { CollapsedProjects, NeedsYouCount, WorkSidebar } from './WorkSidebar';
 import { WorkspaceStatusBar } from './WorkspaceStatusBar';
-import { WorkTabs } from './WorkTabs';
 import './workspace-shell.css';
 import { useShallow } from 'zustand/react/shallow';
 import {
@@ -113,7 +111,7 @@ import { useWorkspaceHistory } from './useWorkspaceHistory';
 import { VIEW_PAGES, type ViewContext } from './workspace-views';
 
 // The sidebar's default width matches workspace-shell.css; dragging keeps it in this range.
-const SIDEBAR_WIDTH = 248;
+const SIDEBAR_WIDTH = 264;
 const SIDEBAR_MIN = 200;
 const SIDEBAR_MAX = 420;
 const CommandPalette = lazy(() =>
@@ -265,10 +263,26 @@ export function Shell({
     setActiveTab('kanban');
     setComposerFocus((value) => value + 1);
   }, []);
+  const openInbox = useCallback(() => {
+    selectWork();
+    useWorkViewStore.getState().openInbox();
+    setActiveTab('kanban');
+  }, []);
   const [composerSeed, setComposerSeed] = useState<ComposerSeed | null>(null);
   /** Loads a saved draft, idea or agent choice into the Work composer. */
   const openInComposer = useCallback(
-    ({ ideaId, agent, draftKey }: { ideaId?: string; agent?: string; draftKey?: string }) => {
+    ({
+      ideaId,
+      agent,
+      draftKey,
+      autoSend,
+    }: {
+      ideaId?: string;
+      agent?: string;
+      draftKey?: string;
+      /** Start the work without a second press, when the draft holds a request. */
+      autoSend?: boolean;
+    }) => {
       const saved = draftKey ? useExecutionStore.getState().drafts[draftKey] : undefined;
       const idea = ideaId
         ? useTaskStore.getState().tasks.find((task) => task.id === ideaId)
@@ -290,6 +304,7 @@ export function Shell({
         readOnly: saved?.readOnly,
         ideaId: idea?.id,
         draftKey,
+        autoSend: autoSend && !!saved?.prompt?.trim(),
       });
       focusComposer();
     },
@@ -308,7 +323,12 @@ export function Shell({
   useEffect(() => {
     const entry = initialEntry.current;
     if (entry.initialDraftKey || entry.initialTaskAgent)
-      openInComposer({ draftKey: entry.initialDraftKey, agent: entry.initialTaskAgent });
+      // The first task was typed and confirmed in setup, so it starts without a second press.
+      openInComposer({
+        draftKey: entry.initialDraftKey,
+        agent: entry.initialTaskAgent,
+        autoSend: !!entry.initialDraftKey,
+      });
     else if (entry.initialCapture) focusComposer();
   }, [openInComposer, focusComposer]);
   // Helpers, conversation topics and lesson checks prepare a draft, then open it here.
@@ -386,6 +406,7 @@ export function Shell({
     setActiveTab(tab);
   };
   useTrackOpenWork();
+  useOpenWorkSwitching();
   useSavedActionsMigration();
   useWorktreeRetention();
   const selectedTaskId = useExecutionStore((state) => state.selectedId);
@@ -481,7 +502,11 @@ export function Shell({
     focusComposer,
     setSearchOpen: setCommandsOpen,
     openSettings: () => navigate('preferences'),
-    openOverview: () => navigate('overview'),
+    openInbox,
+    openNextNeedsYou: () => {
+      if (!openNextNeedingYou()) openInbox();
+      else setActiveTab('kanban');
+    },
     toggleSettings,
     toggleSidebar: () => useWorkViewStore.getState().toggleNav(),
     terminalProject: remoteHost ? undefined : project,
@@ -598,6 +623,11 @@ export function Shell({
       <TitleBar
         themePicker
         history={history}
+        workspaceHelp={{
+          feedback: openFeedback,
+          // After the menu closes, so its focus return does not land behind the sheet.
+          shortcuts: () => requestAnimationFrame(openShortcuts),
+        }}
         settings={{
           open: toggleSettings,
           current: activeTab === 'preferences',
@@ -668,42 +698,20 @@ export function Shell({
                 A project row scopes Work to that project; "All projects" lists everything. */}
             <button
               type="button"
-              onClick={() => {
-                selectWork();
-                useWorkViewStore.getState().openInbox();
-                setActiveTab('kanban');
-              }}
+              onClick={openInbox}
               aria-current={inboxOpen ? 'page' : undefined}
               aria-label="Inbox"
-              title="Inbox: what needs you across every project"
+              title={withShortcut(
+                'Inbox: what needs you across every project. Jump to the next',
+                shortcuts.nextNeedsYou,
+              )}
               className="workspace-nav-item"
             >
               <Inbox aria-hidden="true" />
               <span>Inbox</span>
-              <NeedsYouCount />
-            </button>
-            <Tooltip side="right" content={withShortcut('Overview', shortcuts.overview)}>
-              <button
-                type="button"
-                onClick={() => setActiveTab('overview')}
-                aria-current={view.group === 'overview' ? 'page' : undefined}
-                aria-label="Overview"
-                className="workspace-nav-item"
-              >
-                <LayoutDashboard aria-hidden="true" />
-                <span>Overview</span>
-              </button>
-            </Tooltip>
-            <button
-              type="button"
-              onClick={() => setActiveTab('library')}
-              aria-current={view.group === 'library' ? 'page' : undefined}
-              aria-label="Library"
-              title="Library: screenshots, images and files your work created"
-              className="workspace-nav-item"
-            >
-              <Images aria-hidden="true" />
-              <span>Library</span>
+              <NeedsYouCount
+                hint={shortcuts.nextNeedsYou ? displayBinding(shortcuts.nextNeedsYou) : ''}
+              />
             </button>
           </nav>
           {navCollapsed ? (
@@ -727,8 +735,20 @@ export function Shell({
               }}
             />
           )}
-          <nav aria-label="Setup" className="workspace-nav-list workspace-setup">
-            <h2 className="workspace-nav-heading">Setup</h2>
+          {/* Pages visited now and then sit under the projects: what work produced, then the
+              bots and agents that do it. */}
+          <nav aria-label="More" className="workspace-nav-list workspace-setup">
+            <button
+              type="button"
+              onClick={() => setActiveTab('library')}
+              aria-current={view.group === 'library' ? 'page' : undefined}
+              aria-label="Library"
+              title="Library: screenshots, images and files your work created"
+              className="workspace-nav-item"
+            >
+              <Images aria-hidden="true" />
+              <span>Library</span>
+            </button>
             {PRIMARY_VIEWS.filter((item) => item.id !== 'kanban').map((item) => (
               <button
                 type="button"
@@ -812,7 +832,6 @@ export function Shell({
               {commandError}
             </InlineNotice>
           )}
-          {activeTab === 'kanban' && <WorkTabs />}
           <PageErrorBoundary
             feature={view.feature}
             key={`${activeTab}:${activeProjectId}`}

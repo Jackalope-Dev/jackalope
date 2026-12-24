@@ -43,3 +43,10 @@ export function plainTerminalText(text: string) {
     })
     .join('\n');
 }
+
+/**
+ * Starts the catalog's update command for an agent in a terminal, served like an
+ * install. The host chooses the command from the agent's id.
+ */
+export const startAgentUpdate = (agent: string, cols = 100, rows = 20) =>
+  invokeNative<string>('agent_update', { agent, cols, rows });

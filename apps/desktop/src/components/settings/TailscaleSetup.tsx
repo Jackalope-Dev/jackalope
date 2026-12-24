@@ -212,7 +212,7 @@ export function TailscaleSetup({ turnOn }: { turnOn: () => Promise<void> }) {
         </Button>
       </div>
       <p className="tailscale-item-detail">
-        Already have an HTTPS address? Enter it in Turn on remote access, under Advanced.
+        Already have an HTTPS address? Enter it under Port and address.
       </p>
     </div>
   );

@@ -1,3 +1,4 @@
+import { builtinAgents, catalogEntry } from './agent-catalog.ts';
 import { invokeNative } from './native/transport.ts';
 
 export type PluginScope = { kind: 'user' } | { kind: 'project'; projectId: string };
@@ -25,6 +26,8 @@ export interface PluginMarketplace {
   skipped: number;
   /** Jackalope's own directory. */
   own: boolean;
+  /** A folder on this computer, read in place; `source` is its path. */
+  local: boolean;
 }
 
 export interface PluginListing {
@@ -227,6 +230,70 @@ export function matchesPlugin(plugin: PluginListing, query: string): boolean {
 export function reaches(support: AgentSupport[], part: keyof PluginCounts): string {
   const names = support.filter((agent) => agent[part] !== 'no').map((agent) => agent.name);
   return names.length ? names.join(', ') : 'No agent';
+}
+
+/**
+ * Which parts of a plugin reach each catalog agent, from the same catalog record the
+ * native side reads (`plugins/projection.rs`): Claude Code loads a whole plugin, agents
+ * with `sharedSkills` get skills, and agents that take direct connections get MCP servers.
+ */
+export function catalogPluginSupport(): AgentSupport[] {
+  return builtinAgents.map(({ id, name }) => {
+    const spec = catalogEntry(id);
+    const native = id === 'claude';
+    const rest: Delivery = native ? 'native' : 'no';
+    return {
+      agent: id,
+      name,
+      skills: native ? 'native' : spec?.sharedSkills ? 'jackalope' : 'no',
+      commands: rest,
+      agents: rest,
+      hooks: rest,
+      mcpServers: native ? 'native' : spec?.direct.length ? 'jackalope' : 'no',
+    };
+  });
+}
+
+/** Whether the text names a folder on this computer and not a repository or link. */
+export function isLocalFolder(source: string): boolean {
+  const text = source.trim();
+  return text.startsWith('/') || text.startsWith('~/') || /^[A-Za-z]:[\\/]/.test(text);
+}
+
+const PART_NAMES: Record<keyof PluginCounts, string> = {
+  skills: 'skills',
+  commands: 'commands',
+  agents: 'agents',
+  hooks: 'hooks',
+  mcpServers: 'MCP servers',
+};
+
+/**
+ * Which agents receive which parts of one plugin, in a line grouped by what they get:
+ * "Everything: Claude Code, Codex · Skills only: Grok · Not used by Antigravity".
+ */
+export function deliveryLine(counts: PluginCounts, support: AgentSupport[]): string {
+  const present = PARTS.map(([key]) => key).filter((key) => counts[key] > 0);
+  if (!present.length || !support.length) return '';
+  const groups = new Map<string, string[]>();
+  for (const agent of support) {
+    const got = present.filter((key) => agent[key] !== 'no');
+    const names = got.map((key) => PART_NAMES[key]);
+    const last = names.pop();
+    const label = !got.length
+      ? 'Not used by'
+      : got.length === present.length
+        ? 'Everything:'
+        : `${names.length ? `${names.join(', ')} and ${last}` : last} only:`;
+    groups.set(label, [...(groups.get(label) ?? []), agent.name]);
+  }
+  const unused = groups.get('Not used by');
+  groups.delete('Not used by');
+  const lines = [...groups]
+    .sort(([left], [right]) => Number(right === 'Everything:') - Number(left === 'Everything:'))
+    .map(([label, agents]) => `${label[0].toUpperCase()}${label.slice(1)} ${agents.join(', ')}`);
+  if (unused) lines.push(`Not used by ${unused.join(', ')}`);
+  return lines.join(' · ');
 }
 
 export const scopeLabel = (scope: PluginScope, project?: string | null) =>

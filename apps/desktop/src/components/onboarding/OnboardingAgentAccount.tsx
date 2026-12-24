@@ -104,6 +104,11 @@ export function OnboardingAgentAccount({
         <p className="task-muted" role="status">
           Checking {agentName} accounts…
         </p>
+      ) : accounts.length === 1 && !value && ready(accounts[0].id) ? (
+        // One working account is not a choice; the picker appears when there is one to make.
+        <p className="task-muted" role="status">
+          Account: {label(accounts[0])}
+        </p>
       ) : accounts.length ? (
         <>
           <label className="task-label" htmlFor={id}>

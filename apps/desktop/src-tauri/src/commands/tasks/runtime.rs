@@ -655,6 +655,9 @@ impl TaskRuntime {
             r.base_head = base_head;
             r.prepared_files = carried;
         })?;
+        // A turn that asks for no file changes leaves a new worktree's setup for the first
+        // turn that asks for some.
+        let defer = super::preparation::take_deferral(id);
         if previous.is_none() {
             let _prepared = self.record_prepared_files(id, req);
             let copied =
@@ -667,54 +670,116 @@ impl TaskRuntime {
                     )
                 });
             }
-            let worktree_commands = if fresh_worktree {
-                self.copy_worktree_include(id, &root, &workspace)?;
-                crate::commands::project_registry::worktree_commands(self, &req.project_id)
-            } else {
-                Vec::new()
-            };
-            let prepare = req
-                .prepare_command
-                .as_deref()
-                .filter(|command| !command.trim().is_empty());
             if fresh_worktree {
-                self.clone_dependencies(
-                    id,
-                    &root,
-                    &workspace,
-                    prepare.or(worktree_commands.first().map(|item| item.command.as_str())),
-                )?;
+                self.copy_worktree_include(id, &root, &workspace)?;
             }
-            // Xcode builds write `.jackalope/DerivedData` through `JACKALOPE_DERIVED_DATA`.
-            crate::commands::tasks::preparation::exclude_marker(Path::new(&workspace));
-            if let Some(command) = prepare {
-                let record = crate::commands::verification::prepare(self, id, command, &workspace)?;
-                if !self.is_running(id) {
-                    self.mark_stopped(id);
-                    return Ok(());
-                }
-                if !record.success {
-                    return Err(preparation_failure(&record));
-                }
+            if defer
+                && fresh_worktree
+                && self.has_setup(req)
+                && super::preparation::mark_setup_deferred(Path::new(&workspace))
+            {
+                crate::commands::tasks::preparation::exclude_marker(Path::new(&workspace));
+                self.update(id, |run| {
+                    activity(
+                        run,
+                        "This request asks for no file changes, so dependency setup waits for the first one that does.",
+                    )
+                });
+                return Ok(());
             }
-            for item in &worktree_commands {
-                let record = crate::commands::verification::run_worktree_command(
-                    self,
-                    id,
-                    &item.name,
-                    &item.command,
-                    &workspace,
-                )?;
-                if !self.is_running(id) {
-                    self.mark_stopped(id);
-                    return Ok(());
-                }
-                if !record.success {
-                    return Err(worktree_command_failure(&item.name, &record));
-                }
+            self.run_setup(id, req, &root, &workspace, fresh_worktree)?;
+        } else if !defer && super::preparation::setup_deferred(Path::new(&workspace)) {
+            let before =
+                super::prepared_files::tree(Path::new(&workspace), &self.integration_directory());
+            let _prepared = before.ok().map(|before| PreparedFilesRecorder {
+                runtime: self.clone(),
+                id: id.to_string(),
+                before,
+                carried: previous
+                    .as_ref()
+                    .map(|old| old.prepared_files.clone())
+                    .unwrap_or_default(),
+            });
+            self.update(id, |run| {
+                activity(
+                    run,
+                    "Running the dependency setup an earlier request did not need.",
+                )
+            });
+            // The record stays when setup fails or is stopped, so the next turn tries again.
+            if self.run_setup(id, req, &root, &workspace, true)? {
+                super::preparation::clear_setup_deferred(Path::new(&workspace));
             }
         }
         Ok(())
+    }
+
+    /// Whether a new worktree of this request's project has dependency setup to run.
+    fn has_setup(&self, req: &RunRequest) -> bool {
+        req.prepare_command
+            .as_deref()
+            .is_some_and(|command| !command.trim().is_empty())
+            || !crate::commands::project_registry::worktree_commands(self, &req.project_id)
+                .is_empty()
+    }
+
+    /// Clones installed dependencies into a new worktree, then runs the project's setup
+    /// command and, for a new worktree, its worktree commands. Returns `false` when the
+    /// attempt was stopped meanwhile, which this marks.
+    fn run_setup(
+        &self,
+        id: &str,
+        req: &RunRequest,
+        root: &str,
+        workspace: &str,
+        fresh_worktree: bool,
+    ) -> Result<bool, String> {
+        let worktree_commands = if fresh_worktree {
+            crate::commands::project_registry::worktree_commands(self, &req.project_id)
+        } else {
+            Vec::new()
+        };
+        let prepare = req
+            .prepare_command
+            .as_deref()
+            .filter(|command| !command.trim().is_empty());
+        if fresh_worktree {
+            self.clone_dependencies(
+                id,
+                root,
+                workspace,
+                prepare.or(worktree_commands.first().map(|item| item.command.as_str())),
+            )?;
+        }
+        // Xcode builds write `.jackalope/DerivedData` through `JACKALOPE_DERIVED_DATA`.
+        crate::commands::tasks::preparation::exclude_marker(Path::new(workspace));
+        if let Some(command) = prepare {
+            let record = crate::commands::verification::prepare(self, id, command, workspace)?;
+            if !self.is_running(id) {
+                self.mark_stopped(id);
+                return Ok(false);
+            }
+            if !record.success {
+                return Err(preparation_failure(&record));
+            }
+        }
+        for item in &worktree_commands {
+            let record = crate::commands::verification::run_worktree_command(
+                self,
+                id,
+                &item.name,
+                &item.command,
+                workspace,
+            )?;
+            if !self.is_running(id) {
+                self.mark_stopped(id);
+                return Ok(false);
+            }
+            if !record.success {
+                return Err(worktree_command_failure(&item.name, &record));
+            }
+        }
+        Ok(true)
     }
 
     /// Starts recording which files preparation leaves in the attempt's workspace. The record
@@ -1168,15 +1233,22 @@ impl TaskRuntime {
             if persistent {
                 cmd.args(["--input-format", "stream-json"]);
             }
+            // Nothing answers Claude Code's own question tool in a session Jackalope
+            // runs; questions go through the bridge's ask_user.
             if read_only {
                 cmd.args([
                     "--permission-mode",
                     "default",
                     "--disallowedTools",
-                    "Edit,Write,MultiEdit,NotebookEdit",
+                    "Edit,Write,MultiEdit,NotebookEdit,AskUserQuestion",
                 ]);
             } else {
-                cmd.args(["--permission-mode", "acceptEdits"]);
+                cmd.args([
+                    "--permission-mode",
+                    "acceptEdits",
+                    "--disallowedTools",
+                    "AskUserQuestion",
+                ]);
             }
             if let Some(ref old) = previous {
                 crate::commands::previews::ensure_idle(&old.workspace)?;
@@ -1755,6 +1827,16 @@ impl TaskRuntime {
                 );
             }
         }
+        // Gemini CLI has no MCP flag; it reads the bridge from a settings file of
+        // this attempt, removed when the attempt ends.
+        let _gemini_settings = match &req.coordination {
+            Some(context) if adapter == "gemini" => Some(gemini::deliver_bridge(
+                &mut cmd,
+                self.directory.join(format!("{id}.gemini.json")),
+                &context.endpoint,
+            )?),
+            _ => None,
+        };
         let acp_servers = if spec.protocol == Protocol::Acp {
             crate::commands::mcp::acp_servers(&project_mcp, &cmd)?
         } else {
@@ -2165,6 +2247,41 @@ impl TaskRuntime {
     }
     pub(in crate::commands) fn run_snapshot(&self, id: &str) -> Option<TaskRun> {
         self.inner.lock().ok()?.runs.get(id).cloned()
+    }
+    /// What workspace preparation left in the worktree at `workspace` (a canonical path), from
+    /// the newest attempt that worked there. Empty for a project checkout, where every
+    /// uncommitted file is the person's to see.
+    pub(in crate::commands) fn prepared_in(
+        &self,
+        workspace: &Path,
+    ) -> Vec<super::prepared_files::PreparedFile> {
+        let Some(name) = workspace.file_name() else {
+            return Vec::new();
+        };
+        let mut candidates: Vec<(String, String)> = self.inner.lock().map_or_else(
+            |_| Vec::new(),
+            |inner| {
+                inner
+                    .runs
+                    .values()
+                    .filter(|run| {
+                        !run.prepared_files.is_empty()
+                            && run.workspace != run.project_path
+                            && Path::new(&run.workspace)
+                                .file_name()
+                                .is_some_and(|other| other.eq_ignore_ascii_case(name))
+                    })
+                    .map(|run| (run.started_at.clone(), run.id.clone()))
+                    .collect()
+            },
+        );
+        candidates.sort_by(|a, b| b.0.cmp(&a.0));
+        candidates
+            .into_iter()
+            .filter_map(|(_, id)| self.run_snapshot(&id))
+            .find(|run| dunce::canonicalize(&run.workspace).ok().as_deref() == Some(workspace))
+            .map(|run| run.prepared_files)
+            .unwrap_or_default()
     }
     /// Each loaded attempt's ID and whether it is still running or finishing,
     /// without copying the records.

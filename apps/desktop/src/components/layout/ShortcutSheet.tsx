@@ -51,7 +51,7 @@ export function ShortcutSheet() {
             !(tabsAsRange && TABS.includes(action.id)),
         ).map((action): [string, string] => [action.label, displayBinding(bindings[action.id])]),
         ...(group === 'Open work' && tabsAsRange
-          ? [['Go to tab 1–9', `${mod}+1…9`] as [string, string]]
+          ? [['Go to open work 1–9', `${mod}+1…9`] as [string, string]]
           : []),
         ...(FIXED[group] ?? []),
       ],

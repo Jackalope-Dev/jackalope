@@ -33,7 +33,7 @@ type TabNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 export type KeybindingId =
   | 'search'
   | 'newWork'
-  | 'overview'
+  | 'nextNeedsYou'
   | 'settings'
   | 'terminal'
   | 'sidebar'
@@ -80,11 +80,12 @@ export const KEYBINDING_ACTIONS: readonly KeybindingAction[] = [
     when: 'anywhere',
   },
   {
-    id: 'overview',
+    id: 'nextNeedsYou',
     group: 'Workspace',
-    label: 'Open overview',
-    binding: 'Mod+Shift+O',
+    label: 'Go to the next work that needs you',
+    binding: 'Mod+Shift+U',
     when: 'anywhere',
+    repeat: true,
   },
   { id: 'settings', group: 'Workspace', label: 'Settings', binding: 'Mod+,', when: 'anywhere' },
   {
@@ -134,7 +135,7 @@ export const KEYBINDING_ACTIONS: readonly KeybindingAction[] = [
   {
     id: 'nextTab',
     group: 'Open work',
-    label: 'Next tab',
+    label: 'Next open work',
     binding: 'Ctrl+Tab',
     when: 'anywhere',
     repeat: true,
@@ -142,7 +143,7 @@ export const KEYBINDING_ACTIONS: readonly KeybindingAction[] = [
   {
     id: 'previousTab',
     group: 'Open work',
-    label: 'Previous tab',
+    label: 'Previous open work',
     binding: 'Ctrl+Shift+Tab',
     when: 'anywhere',
     repeat: true,
@@ -151,7 +152,7 @@ export const KEYBINDING_ACTIONS: readonly KeybindingAction[] = [
     (number): KeybindingAction => ({
       id: `tab${number}`,
       group: 'Open work',
-      label: number === 9 ? 'Go to tab 9 or the last tab' : `Go to tab ${number}`,
+      label: number === 9 ? 'Go to open work 9 or the last' : `Go to open work ${number}`,
       binding: `Mod+${number}`,
       when: 'anywhere',
       repeat: true,

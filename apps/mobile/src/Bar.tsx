@@ -1,4 +1,3 @@
-import { AgentCharacter } from '@jackalope/brand/agent-character';
 import { ChevronLeft } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { ProviderMark } from '../../desktop/src/components/agents/ProviderMark';
@@ -38,29 +37,20 @@ export function Avatar({ agent, working }: { agent?: string; working?: boolean }
   return (
     <span
       className="agent-avatar"
-      data-size="sm"
+      data-size="xs"
       data-state={working ? 'working' : 'idle'}
       aria-hidden="true"
     >
-      <ProviderMark provider={agentProvider(agent)} size={24} />
+      <ProviderMark provider={agentProvider(agent)} size={16} />
     </span>
   );
 }
 
-/**
- * The agent's character at card size, in the desktop's shapes: it bobs while the agent
- * works and tilts while it waits on you, only when that is true.
- */
-export function Character({
-  agent,
-  state,
-}: {
-  agent?: string;
-  state: 'idle' | 'working' | 'waiting';
-}) {
+/** The bare provider mark, small enough to sit in a row's trailing note. */
+export function AgentMark({ agent }: { agent: string }) {
   return (
-    <span className="mobile-character" data-state={state} aria-hidden="true">
-      <AgentCharacter provider={agentProvider(agent)} state={state} />
+    <span className="mobile-agent-mark" aria-hidden="true">
+      <ProviderMark provider={agentProvider(agent)} size={14} />
     </span>
   );
 }

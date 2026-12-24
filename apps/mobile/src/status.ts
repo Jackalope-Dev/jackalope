@@ -1,5 +1,6 @@
 import {
   latestTasks,
+  type RemoteChanges,
   type Snapshot,
   sessionStatus,
   taskStatus,
@@ -7,6 +8,7 @@ import {
   waitingSessions,
   workTitle,
 } from '@jackalope/contracts/remote';
+import { isActive } from '@jackalope/contracts/runs';
 import { withoutLeadingId } from '../../desktop/src/lib/task-title.ts';
 
 /** "now", "5m", "3h", "2d": short enough for a list row. */
@@ -33,7 +35,31 @@ export interface WorkRow {
   status: WorkStatus;
   /** A conversation opens to its thread; a task to its result. */
   conversation: boolean;
+  /** What the agent is doing right now, while it works. */
+  step?: string;
+  /** What a result waiting for review changed, when its computer has said. */
+  changes?: RemoteChanges;
 }
+
+/** "3 files · +120 −14", or "No changes" when the computer found none. */
+export function changesLabel(changes: RemoteChanges) {
+  if (!changes.files) return 'No changes';
+  const lines = [
+    changes.added > 0 && `+${changes.added}`,
+    changes.removed > 0 && `−${changes.removed}`,
+  ]
+    .filter(Boolean)
+    .join(' ');
+  return [`${changes.files} file${changes.files === 1 ? '' : 's'}`, lines]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/**
+ * Whether there may be changes to review. Only a computer that counted none rules it out;
+ * one that has not said (an older version, or a count still running) may have some.
+ */
+export const mayHaveChanges = (changes: RemoteChanges | undefined) => changes?.files !== 0;
 
 export function workRows(snapshot: Snapshot | null): WorkRow[] {
   const tasks = latestTasks(snapshot);
@@ -58,6 +84,8 @@ export function workRows(snapshot: Snapshot | null): WorkRow[] {
       startedAt: task.startedAt,
       status: taskStatus(task),
       conversation: Boolean(task.sessionId),
+      step: isActive(task) ? task.activity.at(-1) : undefined,
+      changes: task.status === 'review' && !isActive(task) ? task.changes : undefined,
     })),
   ];
 }
@@ -71,18 +99,45 @@ function newestFirst(a: WorkRow, b: WorkRow) {
 /** Queued and paused work is still underway, as the desktop lists it, not finished. */
 const UNDERWAY = new Set(['Queued', 'Paused']);
 
-function groupOf(status: WorkStatus) {
+const GROUPS = ['Needs you', 'Working', 'Ready to review', 'Recent'] as const;
+export type WorkGroup = (typeof GROUPS)[number];
+
+/** A question or a failure blocks work until the person acts; a finished result can wait. */
+function groupOf(status: WorkStatus): WorkGroup {
+  if (status.label === 'Ready to review') return 'Ready to review';
   if (status.needsYou) return 'Needs you';
-  return status.working || UNDERWAY.has(status.label) ? 'Working' : 'Finished';
+  return status.working || UNDERWAY.has(status.label) ? 'Working' : 'Recent';
 }
 
 /** Rows sorted and grouped by what they need from the person; empty groups are kept. */
-export function groupWork<T extends WorkRow>(rows: T[]): [string, T[]][] {
+export function groupWork<T extends WorkRow>(rows: T[]): [WorkGroup, T[]][] {
   const sorted = [...rows].sort(newestFirst);
-  return (['Needs you', 'Working', 'Finished'] as const).map((group) => [
-    group,
-    sorted.filter((row) => groupOf(row.status) === group),
-  ]);
+  return GROUPS.map((group) => [group, sorted.filter((row) => groupOf(row.status) === group)]);
+}
+
+/** How a status reads at a glance: the kind picks its icon and colour, `short` is its label. */
+export type StatusKind =
+  | 'question'
+  | 'attention'
+  | 'working'
+  | 'review'
+  | 'done'
+  | 'stopped'
+  | 'paused'
+  | 'queued';
+
+const MARKS: Record<string, { kind: StatusKind; short: string }> = {
+  'Needs your answer': { kind: 'question', short: 'Question' },
+  'Needs attention': { kind: 'attention', short: 'Needs attention' },
+  Working: { kind: 'working', short: 'Working' },
+  'Ready to review': { kind: 'review', short: 'Review' },
+  Done: { kind: 'done', short: 'Done' },
+  Stopped: { kind: 'stopped', short: 'Stopped' },
+  Paused: { kind: 'paused', short: 'Paused' },
+};
+
+export function statusMark(status: Pick<WorkStatus, 'label'>) {
+  return MARKS[status.label] ?? { kind: 'queued' as const, short: status.label || 'Queued' };
 }
 
 /**
@@ -143,3 +198,6 @@ export function lastSeen(iso: string | undefined, now = Date.now()) {
   const ago = since(iso, now);
   return ago === 'now' ? 'last seen just now' : `last seen ${ago} ago`;
 }
+
+/** A fragment such as "last seen 2h ago" as the start of a sentence. */
+export const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);

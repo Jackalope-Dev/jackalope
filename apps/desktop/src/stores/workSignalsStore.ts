@@ -7,7 +7,7 @@ import type { ChangeStats, TaskRun } from '../lib/run-types';
 import { taskChangeStats } from '../lib/task-client';
 import { visibleInterval } from '../lib/visible-interval';
 
-export { compactElapsed, isUnread, openSignalKey, signalKey } from '../lib/work-signals';
+export { compactElapsed, isUnread, openSignalKey } from '../lib/work-signals';
 
 interface WorkSignalsState {
   /** Work finished before this time is never reported as unread (first run of this feature). */

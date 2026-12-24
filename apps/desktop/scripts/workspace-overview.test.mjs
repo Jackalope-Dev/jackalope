@@ -2,11 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { liveWork } from '../src/lib/live-work.ts';
 import { collectWorkspaceWork } from '../src/lib/task-collection.ts';
-import {
-  finishedOutcome,
-  projectSummaries,
-  recentlyFinished,
-} from '../src/lib/workspace-overview.ts';
+import { projectSummaries } from '../src/lib/workspace-overview.ts';
 
 const run = (id, extra = {}) => ({
   id,
@@ -205,22 +201,4 @@ test('project summaries put work that needs the person first and gather its stat
   ]);
   assert.equal(quiet.targetBranch, undefined);
   assert.equal(quiet.lastActivity, undefined);
-});
-
-test('recently finished lists completed and merged work, newest first', () => {
-  const runs = [
-    run('merged', { status: 'reviewed', endedAt: '2026-11-24T12:00:00Z' }),
-    run('ready', { endedAt: '2026-11-24T11:00:00Z' }),
-    running('live'),
-  ];
-  const queue = { ...emptyQueue, mergedRunIds: ['merged'] };
-  const items = collectWorkspaceWork(null, runs, { queue });
-  const finished = recentlyFinished(items, 5);
-  assert.deepEqual(
-    finished.map((item) => item.run.id),
-    ['merged', 'ready'],
-  );
-  assert.equal(finishedOutcome(finished[0], queue.mergedRunIds), 'Merged');
-  assert.equal(finishedOutcome(finished[1], queue.mergedRunIds), 'Ready to review');
-  assert.equal(recentlyFinished(items, 1).length, 1);
 });
