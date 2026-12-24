@@ -41,7 +41,8 @@ this computer** runs the same scan later.
 1. Open a Git repository with at least one commit (Project settings → Integrations →
    Cloudflare Artifacts can make the first one). Choose the agent you want.
    Project setup asks for the project, its agents and an optional first-task
-   draft. Decisions, Git behavior and appearance start from defaults that you can
+   draft. On first run a task typed there is sent when setup ends, so you land in its
+   conversation; in plan mode, or with no agent ready, it waits as a draft. Decisions, Git behavior and appearance start from defaults that you can
    change in Project settings.
 2. Setup detects preparation, check and preview commands automatically without
    running them or replacing saved choices. Review or edit them in Project settings
@@ -57,9 +58,9 @@ this computer** runs the same scan later.
    with their reason recorded.
 6. Ask for another iteration if necessary. A continuation keeps its original
    agent profile. To use another account, start a separate task.
-7. Choose **Review and merge**, running or canceling any queued messages first. The
-   Merge view prepares the merge into your target branch; inspect the combined
-   changes there or under Changes. Configured checks must pass for the exact current file snapshot.
+7. Choose **Review and merge**, running or canceling any queued messages first. Review
+   is one page: its top section prepares the merge into your target branch, with checks
+   and the changed files below it. Configured checks must pass for the exact current file snapshot.
    Merge into the target branch is an explicit action that also records your approval,
    then the task workspace is removed unless you keep it. Commits use your configured attribution policy.
    Continue in a new chat to build on the integrated result.
@@ -71,7 +72,9 @@ in the worktree before preparing another integration. Source worktrees are kept.
 
 Use **Changes since my last review** to inspect the next iteration against a saved
 review position. Marking files seen does not accept them. **Inbox**, at the top of
-the sidebar, shows work waiting on you across your projects. Optional usefulness ratings and review time are saved
+the sidebar, shows work waiting on you across your projects, what is running and how
+each project stands; answer a question on its card, or press Ctrl+Shift+U (Command+Shift+U
+on a Mac) to open the next work that needs you. Optional usefulness ratings and review time are saved
 locally with each task. **Usage & quota** shows account limits and recorded token activity.
 
 **Session limits** can pause after a number of batches or at an estimated dollar

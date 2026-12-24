@@ -261,6 +261,7 @@ export function OnboardingProjectStep({
                 id="onboarding-path"
                 className="task-input"
                 placeholder="Paste a repository path"
+                autoFocus
                 value={path}
                 required
                 disabled={!desktop || busy}

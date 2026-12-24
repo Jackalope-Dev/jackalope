@@ -41,8 +41,9 @@ release dates.
 - [ ] Accept the companion's newer screens on Android and iOS devices against a current
   and an older desktop host: earlier-message loading and live activity, each question
   shape, per-file review, merge and pull request confirmation sheets, retry, agent and
-  model choice, photo attachments, usage limits, settings, pull to refresh and
-  change-aware polling.
+  model choice, photo attachments, usage limits, settings, pull to refresh,
+  change-aware polling, change counts on work waiting for review, Undo on a one-tap
+  answer and the reply bar above the Android keyboard.
 - [ ] Put Jackalope Relay (`apps/relay`) to use: deploy it with its domain (owner
   approval), set `JACKALOPE_RELAY_URL` for desktop release builds, then
   accept relay pairing between an installed desktop and Android and iOS devices on
@@ -59,14 +60,18 @@ release dates.
   host keeps execution ownership.
 - [ ] Decide whether browser tools should reach cloud machines through an authenticated
   DevTools proxy.
-- [ ] Move the computer image to the bundled agent-browser version (it pins 0.41.1) and
-  give bot and task computers batches, role and name targets and `expect`.
+- [ ] Publish the computer image (its definition installs the bundled agent-browser
+  0.45.1; the image workflow has not run) and accept the browser tools' batches, role and
+  name targets and `expect` on a built image. Give desktop control on bot and task
+  computers the same batches, targets and `expect`, and decide whether a pay, send or
+  delete click there should wait for the person as it does on this device.
 - [ ] Extend the browser and Screen tools: JPEG screenshots, attaching to the person's own
   Chrome with consent, recorded flows that replay, and a streamed Screen view in place of
   polling.
 - [ ] Accept the browser and desktop tool results with real agents in the installed app on
   Windows and macOS: deltas, batched steps, role targets, `expect`, annotated
-  screenshots, network inspection, workspace uploads and the confirm requirement.
+  screenshots, network inspection, workspace uploads and the Allow once question before a
+  pay, send or delete click.
 - [ ] Add AT-SPI accessibility actions and stable refs to the in-sandbox agent.
 
 ## Agents and task execution
@@ -249,8 +254,14 @@ release dates.
   desktop, and settings sync turned off mid-sync.
 - [ ] Design a skills directory for browsing and submitting shared skills, replacing the
   Coming later section on the Skills page. Today sharing means exporting a folder.
+- [ ] Accept the Agents checklist in an installed app on each platform: each status with
+  its one action, Set up all across a sign-in and an install, Update for an npm agent and
+  for one with its own update command, and what an agent gets matching what a task shows.
+  Run a Gemini CLI task that calls a Jackalope tool through its per-task settings file,
+  including on a device with its own system settings, and Grok and Antigravity tasks at a
+  chosen effort.
 - [ ] Accept plugins in the installed app against real marketplaces: adding by
-  `owner/repo`, Git address and link, a refresh that fails, the consent sheet for a plugin
+  `owner/repo`, Git address, link and a folder on this computer, a refresh that fails, the consent sheet for a plugin
   with hooks and MCP servers, an update whose commands changed, per-session delivery to
   Claude Code, skills and MCP servers reaching other agents, a one-project install, and
   turning off and uninstalling.

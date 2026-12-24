@@ -448,7 +448,7 @@ export function InboxPage({ onNewWork }: { onNewWork: () => void }) {
       changedFiles,
     };
     return {
-      waiting: buildCatchUp({ ...input, since: '' })?.waiting ?? [],
+      waiting: buildCatchUp({ ...input, since: '', always: true })?.waiting ?? [],
       recent: buildCatchUp({ ...input, since }),
     };
   }, [work, allRuns, queue, since, seen, changedFiles]);

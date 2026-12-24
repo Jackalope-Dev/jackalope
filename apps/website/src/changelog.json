@@ -1,5 +1,54 @@
 [
   {
+    "id": "answer-from-inbox-review-on-one-page",
+    "date": "2026-12-23",
+    "title": "Answer from Inbox, review on one page.",
+    "description": "Inbox is now the one home for your work, and Review no longer has tabs.",
+    "items": [
+      "Answer an agent's question right on its Inbox card. Every card is the same size, with one action.",
+      "Running work and each project's status moved into Inbox, replacing the separate Overview page.",
+      "Ctrl+Shift+U, or Command+Shift+U on a Mac, opens the next work that needs you.",
+      "Review shows whether the result is ready to merge, then its checks, then the changes, on one page. The reply box stays under Review and Preview.",
+      "The strip of open-work tabs is gone: the sidebar is the list, with titles on two lines and counts for each project. First run starts your first conversation as soon as setup ends."
+    ]
+  },
+  {
+    "id": "set-up-and-update-agents-in-the-app",
+    "date": "2026-12-23",
+    "title": "Set up and update agents in the app.",
+    "description": "The Agents page is now a checklist: one status and one action for each agent.",
+    "items": [
+      "Each agent shows where it stands, such as Ready, Sign in needed or Not installed, with the one step that fixes it. Set up all runs the sign-ins and installs you tick, one after another.",
+      "Update shows the exact command, runs it with its output visible and checks the agent again.",
+      "What it gets in Jackalope lists what works in full for an agent, what is partial and what is not available, with the reason.",
+      "Gemini CLI now receives Jackalope's tools directly, and Grok and Antigravity use the effort level you pick.",
+      "Apps moved under Tools and Routing under Usage, and Devices opens on pairing your phone."
+    ]
+  },
+  {
+    "id": "plugins-from-a-folder-and-a-starter-set",
+    "date": "2026-12-23",
+    "title": "Plugins from a folder, and a starter set.",
+    "description": "Jackalope's plugin directory now has eleven plugins, and any folder on your computer can be a marketplace.",
+    "items": [
+      "The default plugins cover review checklists, pull request readiness, bug hunts, tests, browser and desktop verification, security review, dependency updates, docs, release notes and getting to know a codebase. They are instructions only and run nothing when installed.",
+      "Add marketplace accepts a folder path or Choose folder. The folder is read in place, so Refresh picks up your edits while you write a plugin.",
+      "To contribute a plugin, copy plugins/example-plugin in the repository, edit its skill and run the plugin check."
+    ]
+  },
+  {
+    "id": "confirm-clicks-that-pay-send-or-delete",
+    "date": "2026-12-23",
+    "title": "You approve clicks that pay, send or delete.",
+    "description": "When an agent is about to click a control that pays, sends, publishes or deletes, in the browser or on your desktop, the click waits for you.",
+    "items": [
+      "Allow once lets that one click through, and Deny refuses it.",
+      "Nothing an agent sends can approve its own click, and projects that approve routine agent requests automatically still ask.",
+      "Pages on your own machine, such as a local preview, are not held."
+    ],
+    "note": "Browser clicks on a bot or task computer are covered by that computer's per-site question instead."
+  },
+  {
     "id": "plugins-and-marketplaces",
     "date": "2026-12-23",
     "title": "Plugins and marketplaces.",
@@ -57,8 +106,8 @@
     "description": "The jackalope command gains a board of every open conversation, rewind, find, attachments and a setup check.",
     "items": [
       "jackalope board lists every open conversation. Peek at one, answer it from the board, or jump to the next one that needs you.",
-      "C:/Program Files/Git/rewind goes back to an earlier turn and /undo reverses it. /find searches the conversation, /expand shows a step in full, and /context shows how full the context is.",
-      "C:/Program Files/Git/attach adds a file or image, a clipboard image can be pasted, and Ctrl+G opens any draft in your own editor.",
+      "/rewind goes back to an earlier turn and /undo reverses it. /find searches the conversation, /expand shows a step in full, and /context shows how full the context is.",
+      "/attach adds a file or image, a clipboard image can be pasted, and Ctrl+G opens any draft in your own editor.",
       "jackalope doctor checks the app, your agents, Git and your terminal, with a fix under each problem.",
       "jackalope logs prints a conversation, jackalope rm archives one, and supported terminals show a desktop notification when work finishes or needs you."
     ]

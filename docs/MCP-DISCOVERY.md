@@ -53,7 +53,7 @@ connection invalidates its check and discards late probe responses.
 
 ## Connected apps through Composio
 
-Agents → Apps links the person's own Composio project. The project
+Agents → Tools → Apps links the person's own Composio project. The project
 key (`ak_…`) is validated by creating a Composio tool-router session for a stable
 per-installation user, then stored with the session identifiers in the profile's
 protected integration storage; the renderer only receives a key hint. The same key
@@ -232,7 +232,7 @@ initialization budget and a four-tool, 6 KB limit. Partial, failed or larger cat
 retain ordinary discovery. Metadata remains untrusted and each call still validates
 the live schema and permissions. Include initialization and prompt bytes in comparisons.
 
-Agents → Routing includes an off-by-default Jev tool-discovery experiment.
+Agents → Usage & quota → Routing includes an off-by-default Jev tool-discovery experiment.
 In Jev mode it can promote strongly relevant tools for ambiguous searches using
 the query, at most 4,000 task characters and 32 descriptions capped at 1,200
 characters each. Exact tool names, empty-query browsing and nonempty local results

@@ -147,8 +147,10 @@ deliberately named tasks retain their titles. Existing work takes priority in th
 New work opens the composer, and secondary actions live in the work actions menu.
 Result contains earlier exchanges, agent response and the latest screenshot. Review
 opens directly to changed files, with project checks, requirements and agent evidence
-alongside. Optional review tools are disclosed. Finished work in its own worktree leads
-with one action that opens Review's Merge view, which prepares the merge as it opens: a
+alongside, on one scrolling surface: a readiness section with the merge and delivery
+actions, checks folded unless they need attention, screenshots, then the changes.
+Optional review tools are disclosed. Finished work in its own worktree leads
+with one action that opens Review at its readiness section, which prepares the merge as it opens: a
 single result prepares once per attempt, shows its commit message and keeps a button to
 retry or to update the preview after the message changes. Preparation waits while
 project checks or promised outcomes are unconfirmed. Merging accepts the work, so it
@@ -161,7 +163,9 @@ Changes load automatically for finished work; diff rendering waits until Review 
 Line comments persist locally, retain their patch revision and can be batched into a
 follow-up. Comments from an earlier patch remain visible with stale-location context;
 resolving a comment does not approve the work. Show conversation keeps the exchange
-beside Review or Preview, stacking the panels in narrow layouts.
+beside Review or Preview, stacking the panels in narrow layouts. In a conversation the
+reply box stays under Review and Preview; sending from there returns to the conversation
+and resumes a queue that Review paused.
 Long errors keep a concise summary with expandable full details. Copy output and
 Make recurring share the task actions menu. Questions and save recovery remain
 visible above the task sections. Follow-up stays visible while the content scrolls.
@@ -270,6 +274,15 @@ A project's optional preparation command authorizes a bounded, cancellable comma
 in each new task workspace before its agent starts. Continuations skip preparation.
 Preparation failure retains workspace/history and its recorded command output.
 
+A conversation turn that gets a new worktree can leave its dependency cloning,
+preparation command and worktree commands for later: when every message in the turn only
+asks, or says outright that it wants no file changes and neither asks for a change nor
+for the project to be run, the worktree is created and the agent is told setup has not
+run. A marker in the worktree's own Git directory records that, and the first later turn
+that asks for a change runs the setup before its agent starts; the marker stays when that
+setup fails or is stopped, so the next turn tries again. An agent that edits anyway still
+does so in its worktree.
+
 Non-code work runs in the project folder as it is, on whatever branch is checked out:
 no worktree, branch change, setup files, preparation or automatic checks. It does not
 reserve the checkout, so in-place work is not held up by it, and a continuation stays
@@ -303,7 +316,10 @@ attempt (`TaskRun.preparedFiles`, up to 2,000 paths) and carried by its follow-u
 a retry in the same workspace. While such a file still holds exactly what preparation
 left, it is not the attempt's change: it is absent from the changed files, line counts,
 review patch, automatic commits and the merge, and it does not keep a merged worktree
-from being cleaned up. Once the agent or the person edits it, it is a change like any
+from being cleaned up. The uncommitted-changes list of a task worktree (the status bar's
+count and the commit, delivery and pull request lists), Library, review screenshots, the
+Turn advisor and the change counts a paired phone receives leave it out too; a project
+checkout lists every uncommitted file. Once the agent or the person edits it, it is a change like any
 other. A file that already differed from the base before preparation is never recorded.
 Rewind checkpoints still save every file.
 

@@ -24,6 +24,16 @@ code reads them with `AgentSpec::feature` and `feature_note`; tests in
 connection types, effort flags, plugin delivery, side questions, install). Change the
 record with the adapter, not after it.
 
+The app shows the same record: on the Agents page an agent's menu opens **What it gets
+in Jackalope**, and Agent Configuration shows it for the selected adapter, as what works
+in full, what is partial and what is not available, each with its note
+(`components/agents/AgentSupport.tsx`). The same menu offers **Update…** for an installed
+agent whose catalog entry has an `updateCommand`: the dialog shows that command, and
+after the person clicks Update the native `agent_update` command runs it in an owned
+terminal with its output visible, then agents are checked again. Only npm or the agent's
+own executable is run; a catalog command naming any other program is refused, and an
+agent without an update command (an ACP agent) has no Update item.
+
 F is full, P is partial, – is none.
 
 | Feature | Codex | Claude Code | Grok | Kimi Code | OpenCode | Antigravity | Gemini CLI | ACP agent |

@@ -66,6 +66,13 @@ test('work the person already opened after it changed is not reported again', ()
   assert.ok(catchUp([run], { seen: { r: '2026-10-30T09:30:00.000Z' } }));
 });
 
+test('the inbox still lists a waiting call the person has already opened', () => {
+  const run = { ...base, id: 'r', taskId: 'r', verification: passed };
+  const opened = { seen: { r: '2026-10-30T10:05:00.000Z' }, always: true };
+  assert.equal(catchUp([run], opened).waiting.length, 1);
+  assert.deepEqual(catchUp([run], opened).happened, []);
+});
+
 test('a passing review names the call, its evidence, low risk and the next step', () => {
   const run = {
     ...base,

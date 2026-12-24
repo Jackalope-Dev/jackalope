@@ -106,6 +106,8 @@ export interface CatchUpInput {
   since: string;
   /** Last visit per work item, keyed like the Work list's read state. */
   seen?: Record<string, string>;
+  /** Build the summary even when nothing is new: the Inbox lists every waiting call. */
+  always?: boolean;
   /** Changed-file counts per attempt, when Jackalope has read them. */
   changedFiles?: Record<string, number>;
 }
@@ -558,6 +560,7 @@ export function buildCatchUp({
   since,
   seen = {},
   changedFiles = {},
+  always = false,
 }: CatchUpInput): CatchUp | null {
   const live = items.filter((item) => item.run || item.session || item.managed);
   const changed = new Map(live.map((item) => [item.id, changedAt(item, runs, queue)]));
@@ -601,7 +604,7 @@ export function buildCatchUp({
     ...events.filter((event) => !event.picture),
   ];
 
-  if (!ordered.length && !waiting.some((decision) => isNew(decision.item))) return null;
+  if (!always && !ordered.length && !waiting.some((decision) => isNew(decision.item))) return null;
   return {
     since,
     headline: catchUpHeadline(waiting),
