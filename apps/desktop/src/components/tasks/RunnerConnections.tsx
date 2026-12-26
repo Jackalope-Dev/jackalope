@@ -1,35 +1,33 @@
+import { describeError } from '@jackalope/contracts/errors';
 import { isActive } from '@jackalope/contracts/runs';
 import {
   Button,
+  Checkbox,
+  ConfirmDialog,
   DialogCloseButton,
   DialogContent,
   DialogHeader,
-  EmptyState,
   InlineNotice,
-  LinkButton,
-  LoadingState,
+  DropdownMenu as Menu,
   RefreshIcon,
   SegmentedControl,
-  Switch,
   useDialogFocus,
 } from '@jackalope/ui';
 import * as Dialog from '@radix-ui/react-dialog';
-import {
-  ArrowRight,
-  Check,
-  CircleAlert,
-  Copy,
-  ExternalLink,
-  Plus,
-  Settings2,
-  Star,
-  Terminal,
-} from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { ArrowRight, Download, ExternalLink, ListChecks, Plus, Star } from 'lucide-react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { agentAdapter, builtinAgents } from '../../lib/agent-catalog';
+import { agentAdapter, agentUpdateCommand, builtinAgents } from '../../lib/agent-catalog';
+import { type AgentInstallPlan, agentInstallPlan } from '../../lib/agent-install';
+import {
+  AGENT_SETUP_STATUS,
+  type AgentSetupState,
+  agentSetupState,
+  agentUsable,
+  compareSetupStates,
+  type SetupTone,
+} from '../../lib/agent-setup';
 import { openAgentConfiguration } from '../../lib/app-events';
-import { openCliTerminal } from '../../lib/cli-terminal';
 import { isTauriEnvironment, openInBrowser } from '../../lib/native/env';
 import type { Runner, TaskRun } from '../../lib/run-types';
 import { accountProfiles, useAgentAccountsStore } from '../../stores/agentAccountsStore';
@@ -41,72 +39,41 @@ import { useActiveProject } from '../../stores/projectStore';
 import { AddAgentForm } from '../agents/AddAgentForm';
 import { AgentDefaults } from '../agents/AgentDefaults';
 import { AgentInstallGuide } from '../agents/AgentInstallGuide';
+import { AgentSupport } from '../agents/AgentSupport';
+import { AgentUpdate } from '../agents/AgentUpdate';
 import { LocalAiSetup } from '../agents/LocalAiSetup';
 import { ProviderConnections } from '../agents/ProviderConnections';
 import { ProviderMark } from '../agents/ProviderMark';
+import { AgentInstall } from '../onboarding/AgentInstall';
+import { StatusList, StatusRow } from '../setup/StatusRow';
+import { OptionsMenu } from '../ui/OptionsMenu';
 import { WorkspaceHeading } from '../ui/WorkspaceHeading';
 import { WorkspacePage } from '../ui/WorkspacePage';
+import { WorkspaceSectionHeading } from '../ui/WorkspaceSectionHeading';
 import '../agents/agents-workspace.css';
-import { describeError } from '@jackalope/contracts/errors';
 
-function SetupCommandBox({
-  command,
-  label,
-  workingDir,
-}: {
-  command: string;
-  label: string;
-  workingDir?: string;
-}) {
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(command);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // clipboard access might be restricted
-    }
-  };
-  const runInTerminal = () => {
-    void openCliTerminal(workingDir || '');
-  };
-  return (
-    <div className="agent-setup-box">
-      <div className="agent-setup-header">
-        <span className="agent-setup-label">{label}</span>
-        <div className="agent-setup-actions">
-          <button
-            type="button"
-            className={`agent-setup-btn ${copied ? 'agent-setup-btn-copied' : ''}`}
-            onClick={() => void copy()}
-            title={copied ? 'Copied' : 'Copy command'}
-            aria-label={copied ? 'Copied to clipboard' : 'Copy command to clipboard'}
-          >
-            {copied ? <Check size={12} /> : <Copy size={12} />}
-            {copied ? 'Copied' : 'Copy'}
-          </button>
-          {workingDir ? (
-            <button
-              type="button"
-              className="agent-setup-btn"
-              onClick={runInTerminal}
-              title="Open a Jackalope terminal in this project. It does not run the command."
-              aria-label="Open a Jackalope terminal in this project"
-            >
-              <Terminal size={12} />
-              Terminal
-            </button>
-          ) : null}
-        </div>
-      </div>
-      <div className="agent-setup-cmd-row">
-        <code className="agent-setup-cmd" title={command}>
-          {command}
-        </code>
-      </div>
-    </div>
-  );
+const AgentSignIn = lazy(() =>
+  import('../agents/AgentSignIn').then((module) => ({ default: module.AgentSignIn })),
+);
+
+/** A step Set up all can run without leaving the page. */
+interface SetupStep {
+  kind: 'install' | 'signIn';
+  agent: string;
+  name: string;
+}
+
+interface Row {
+  runner: Runner;
+  name: string;
+  provider: string;
+  vendor?: string;
+  state: AgentSetupState;
+  enabled: boolean;
+}
+
+function canInstall(plan?: AgentInstallPlan) {
+  return !!plan && (plan.managed || (!!plan.command && plan.npm));
 }
 
 export function RunnerConnections({
@@ -154,6 +121,24 @@ export function RunnerConnections({
   const [adding, setAdding] = useState(false);
   const [checking, setChecking] = useState(false);
   const [checkError, setCheckError] = useState('');
+  const [plans, setPlans] = useState<Record<string, AgentInstallPlan | undefined>>({});
+  /** The row whose install is open, and whether it starts by itself. */
+  const [installing, setInstalling] = useState<{ agent: string; auto: boolean }>();
+  const [signIn, setSignIn] = useState<{
+    agent: string;
+    adapter: string;
+    name: string;
+    id: string;
+    profile: string;
+  }>();
+  /** The row showing what its agent gets in Jackalope. */
+  const [details, setDetails] = useState<string>();
+  const [updating, setUpdating] = useState<{ agent: string; name: string; command: string }>();
+  const [choosing, setChoosing] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [queue, setQueue] = useState<SetupStep[]>([]);
+  const [queueTotal, setQueueTotal] = useState(0);
+  const opener = useRef<HTMLElement | null>(null);
   const dialogFocus = useDialogFocus();
   const desktop = isTauriEnvironment();
   useEffect(() => {
@@ -184,37 +169,6 @@ export function RunnerConnections({
       setChecking(false);
     }
   };
-  const allAgents = [...builtinAgents, ...config.customAgents];
-  const allRunners: Runner[] = allAgents.map((agent) => {
-    const existing = runners.find((r) => r.id === agent.id);
-    if (existing) return existing;
-    return {
-      id: agent.id,
-      name: agent.name,
-      desktopInstalled: false,
-      available: false,
-      signedIn: false,
-      account: '',
-      detail:
-        'installCommand' in agent && agent.installCommand
-          ? `Install ${agent.name} CLI to connect.`
-          : 'Install and configure this agent.',
-    };
-  });
-
-  const isRunnerReady = (runner: Runner) => {
-    const enabled = config.isAgentEnabled(runner.id, scoped?.id);
-    const options = config.runnerOptions[runner.id];
-    const blockedModels = options?.restrictModels && !options.models.some((m) => m.trim());
-    const isReadyStatus = runner.signedIn || !!runner.ready;
-    return runner.available && enabled && !blockedModels && !runner.signInNeeded && isReadyStatus;
-  };
-
-  const readyRunners = allRunners.filter(
-    (runner) =>
-      isRunnerReady(runner) || runs.some((run) => run.agent === runner.id && isActive(run)),
-  );
-  const setupRunners = allRunners.filter((runner) => !readyRunners.some((r) => r.id === runner.id));
   const checkAll = async () => {
     await checkAgents();
     void capacity.fetch(false);
@@ -226,11 +180,120 @@ export function RunnerConnections({
     }
   };
 
-  const renderAgentCard = (runner: Runner, isSetupCard = false) => {
-    const custom = config.customAgents.find((agent) => agent.id === runner.id);
+  const rows: Row[] = [...builtinAgents, ...config.customAgents]
+    .map((agent) => {
+      const custom = config.customAgents.find((item) => item.id === agent.id);
+      const builtin = builtinAgents.find((item) => item.id === agent.id);
+      const runner: Runner = runners.find((item) => item.id === agent.id) ?? {
+        id: agent.id,
+        name: agent.name,
+        desktopInstalled: false,
+        available: false,
+        signedIn: false,
+        account: '',
+        detail: '',
+      };
+      const enabled = config.isAgentEnabled(runner.id, scoped?.id);
+      const options = config.runnerOptions[runner.id];
+      return {
+        runner,
+        name: custom?.name ?? runner.name,
+        provider: custom?.adapter ?? runner.id,
+        vendor: builtin?.vendor ?? (custom ? 'Added by you' : undefined),
+        enabled,
+        state: agentSetupState(runner, {
+          enabled,
+          blockedModels: !!options?.restrictModels && !options.models.some((m) => m.trim()),
+        }),
+      };
+    })
+    .sort((left, right) => compareSetupStates(left.state, right.state));
+  const installed = rows.filter((row) => row.runner.available);
+  const missing = rows.filter((row) => !row.runner.available);
+  const usable = installed.filter((row) => agentUsable(row.state));
+
+  const missingIds = missing.map((row) => row.runner.id).join(',');
+  useEffect(() => {
+    if (!desktop) return;
+    let active = true;
+    for (const id of missingIds.split(',').filter(Boolean))
+      void agentInstallPlan(id)
+        .then((plan) => {
+          if (active) setPlans((current) => ({ ...current, [id]: plan }));
+        })
+        .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [desktop, missingIds]);
+
+  /** The account a row's Sign in opens: the project's choice, else the first signed-out one. */
+  const signInTarget = (row: Row) => {
+    if (row.provider === 'antigravity') return undefined;
+    const entry = accounts[row.provider];
+    if (!entry?.view) return undefined;
+    const profiles = accountProfiles(entry.view, entry.statuses).filter(
+      (profile) => !config.disabledAccounts[row.provider]?.includes(profile.id),
+    );
+    const chosen = scoped?.preferences?.agentAccounts?.[row.provider];
+    return (
+      profiles.find((profile) => profile.id === chosen) ??
+      profiles.find((profile) => entry.statuses[profile.id]?.state === 'signedOut') ??
+      profiles[0]
+    );
+  };
+  const startSignIn = (row: Row) => {
+    const target = signInTarget(row);
+    if (!target) {
+      openAgentConfiguration(row.runner.id);
+      return false;
+    }
+    setSignIn({
+      agent: row.runner.id,
+      adapter: row.provider,
+      name: row.name,
+      id: target.id,
+      profile: target.name,
+    });
+    return true;
+  };
+
+  const steps: SetupStep[] = [
+    ...installed
+      .filter((row) => row.state === 'signIn' && signInTarget(row))
+      .map((row) => ({ kind: 'signIn' as const, agent: row.runner.id, name: row.name })),
+    ...missing
+      .filter((row) => canInstall(plans[row.runner.id]))
+      .map((row) => ({ kind: 'install' as const, agent: row.runner.id, name: row.name })),
+  ];
+  const stepKey = (step: SetupStep) => `${step.kind}:${step.agent}`;
+  const runStep = (step: SetupStep | undefined) => {
+    if (!step) return;
+    const row = rows.find((item) => item.runner.id === step.agent);
+    if (!row) return;
+    if (step.kind === 'install') setInstalling({ agent: step.agent, auto: true });
+    else if (!startSignIn(row)) setQueue([]);
+  };
+  /** Moves Set up all on after a step ends; a failed step stops it where the person can see why. */
+  const advance = (finished: SetupStep, ok = true) => {
+    setQueue((current) => {
+      if (!current.length || stepKey(current[0]) !== stepKey(finished)) return current;
+      const rest = ok ? current.slice(1) : [];
+      queueMicrotask(() => runStep(rest[0]));
+      return rest;
+    });
+  };
+  const current = queue[0];
+
+  const toggle = (row: Row, value: boolean) => {
+    setCheckError('');
+    config.toggleAgent(row.runner.id, value, scoped?.id);
+    void agentPolicySaved().catch((cause) => setCheckError(describeError(cause)));
+  };
+
+  const renderRow = (row: Row) => {
+    const { runner, state } = row;
     const builtin = builtinAgents.find((agent) => agent.id === runner.id);
-    const provider = custom?.adapter ?? runner.id;
-    const vendor = builtin?.vendor ?? (custom ? 'Custom agent' : undefined);
     const agentRuns = runs.filter(
       (run) => run.agent === runner.id && (!project || run.projectId === project.id),
     );
@@ -238,217 +301,239 @@ export function RunnerConnections({
     const waitingRun = activeRuns.find((run) =>
       run.prompts?.some((prompt) => prompt.status === 'pending'),
     );
-    const reviewRun = agentRuns.find((run) => run.status === 'review');
-    const enabled = config.isAgentEnabled(runner.id, scoped?.id);
-    const options = config.runnerOptions[runner.id];
-    const blockedModels = options?.restrictModels && !options.models.some((model) => model.trim());
-    const needsSignIn = !runner.signedIn && !!runner.signInNeeded;
-    const canStart = runner.available && enabled && !blockedModels && !needsSignIn;
-    const working = activeRuns.length > 0;
-    const status = waitingRun
-      ? 'Needs your input'
-      : working
-        ? activeRuns.every((run) => run.status === 'stopping')
-          ? 'Stopping'
-          : activeRuns.every((run) => run.status === 'starting')
-            ? 'Starting'
-            : 'Working'
-        : !enabled
-          ? 'Disabled'
-          : blockedModels
-            ? 'Choose allowed models'
-            : !runner.available
-              ? runner.desktopInstalled
-                ? 'CLI setup needed'
-                : 'CLI not found'
-              : needsSignIn
-                ? 'Sign-in needed'
-                : null;
-    const detail = working
-      ? `${activeRuns.length} active ${activeRuns.length === 1 ? 'task' : 'tasks'}`
-      : !enabled
-        ? !scoped || config.isAgentEnabled(runner.id)
-          ? scoped
-            ? 'Enable this agent for this project.'
-            : 'Enable this agent to let it take work.'
-          : 'Disabled for all projects.'
-        : blockedModels
-          ? 'The allowed model list is empty.'
-          : !runner.available || needsSignIn
-            ? runner.detail
-            : null;
-    const attention = !!waitingRun || (!working && !canStart);
-    const taskToOpen = waitingRun ?? activeRuns[0] ?? reviewRun;
+    const isDefault = defaultAgent === runner.id && row.enabled;
     const knownAccount = accountForAgent(capacity.records, runner.id);
     const genericAccount = !runner.account || runner.account === 'Current CLI account';
-    const identity = knownAccount ?? (genericAccount ? null : runner.account);
-    const accountData = accounts[provider];
-    const profiles = accountData?.view
-      ? accountProfiles(accountData.view, accountData.statuses).filter(
-          (profile) =>
-            !config.disabledAccounts[provider]?.includes(profile.id) &&
-            !scoped?.preferences?.disabledAccounts?.[provider]?.includes(profile.id) &&
-            (!scoped?.preferences?.agentAccounts?.[provider] ||
-              scoped.preferences.agentAccounts[provider] === profile.id),
-        )
-      : [];
-    const accountLabels = profiles.map((profile) => {
-      const idStr = accountData?.statuses[profile.id]?.identity;
-      return idStr && idStr !== profile.name ? `${profile.name} · ${idStr}` : idStr || profile.name;
-    });
-
-    return (
-      <article
-        key={runner.id}
-        className="agent-roster-row"
-        data-provider={provider}
-        data-default={(defaultAgent === runner.id && enabled) || undefined}
+    // Usage reads can know an account only by its id; the sign-in's own name reads better.
+    const opaque = !!knownAccount && /account [0-9a-f]{8}-[0-9a-f-]{20,}$/i.test(knownAccount);
+    const identity =
+      opaque && !genericAccount
+        ? runner.account
+        : (knownAccount ?? (genericAccount ? null : runner.account));
+    const lockedOff = !!scoped && !config.isAgentEnabled(runner.id);
+    let status: { label: string; tone: SetupTone } = AGENT_SETUP_STATUS[state];
+    if (waitingRun) status = { label: 'Needs your input', tone: 'attention' };
+    else if (activeRuns.length) status = { label: 'Working', tone: 'ready' };
+    const plan = plans[runner.id];
+    const open = installing?.agent === runner.id;
+    const adapter = agentAdapter(runner.id, config.customAgents);
+    const updateCommand = runner.available ? agentUpdateCommand(adapter) : null;
+    const showDetails = details === runner.id;
+    const detail = waitingRun
+      ? waitingRun.projectName
+      : activeRuns.length
+        ? `${activeRuns.length} active ${activeRuns.length === 1 ? 'conversation' : 'conversations'}`
+        : state === 'ready'
+          ? (identity ?? 'Signed in')
+          : state === 'installed'
+            ? 'Sign-in is checked when work starts.'
+            : state === 'off'
+              ? lockedOff
+                ? 'Turned off for all projects.'
+                : scoped
+                  ? `Turned off for ${scoped.name}.`
+                  : 'Turned off for all projects.'
+              : state === 'noModels'
+                ? 'The allowed model list is empty.'
+                : state === 'notInstalled'
+                  ? builtin?.description
+                  : state === 'signIn'
+                    ? 'Not signed in on this computer.'
+                    : runner.detail;
+    const action = waitingRun ? (
+      <Button size="sm" onClick={() => onRun(waitingRun)}>
+        Respond
+        <ArrowRight size={14} />
+      </Button>
+    ) : activeRuns.length ? (
+      <Button size="sm" variant="outline" onClick={() => onRun(activeRuns[0])}>
+        View
+        <ArrowRight size={14} />
+      </Button>
+    ) : state === 'signIn' ? (
+      <Button
+        size="sm"
+        aria-label={`Sign in to ${row.name}`}
+        onClick={(event) => {
+          opener.current = event.currentTarget;
+          startSignIn(row);
+        }}
       >
-        <button
-          type="button"
-          className="agent-configure"
-          onClick={() => openAgentConfiguration(runner.id)}
-          title={`Configure ${custom?.name ?? runner.name}`}
-          aria-label={`Configure ${custom?.name ?? runner.name}`}
+        Sign in
+      </Button>
+    ) : state === 'unchecked' ? (
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={checking || discovering}
+        onClick={() => void checkAgents()}
+      >
+        Check again
+      </Button>
+    ) : state === 'off' ? (
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={!desktop || lockedOff}
+        aria-label={`Turn on ${row.name}`}
+        onClick={() => toggle(row, true)}
+      >
+        Turn on
+      </Button>
+    ) : state === 'noModels' ? (
+      <Button size="sm" variant="outline" onClick={() => openAgentConfiguration(runner.id)}>
+        Choose models
+      </Button>
+    ) : state === 'cliNeeded' ? (
+      <AgentInstallGuide desktopInstalled compact />
+    ) : state === 'notInstalled' ? (
+      plan?.command || plan?.managed ? (
+        <Button
+          size="sm"
+          variant="outline"
+          aria-expanded={open}
+          aria-label={`Install ${row.name}`}
+          onClick={() => setInstalling(open ? undefined : { agent: runner.id, auto: false })}
         >
-          <Settings2 size={16} />
-        </button>
-        <span className="agent-roster-mark" aria-hidden="true">
-          <ProviderMark provider={provider} size={32} />
-        </span>
-        <div className="agent-roster-identity">
-          <div className="agent-roster-name">
-            <h2>{custom?.name ?? runner.name}</h2>
-            {defaultAgent === runner.id && enabled && (
+          <Download size={14} />
+          Install
+        </Button>
+      ) : builtin?.installUrl ? (
+        <Button
+          size="sm"
+          variant="outline"
+          aria-label={`${row.name} setup guide`}
+          onClick={() => void openInBrowser(builtin.installUrl)}
+        >
+          Setup guide
+          <ExternalLink size={14} />
+        </Button>
+      ) : (
+        <Button size="sm" variant="outline" onClick={() => openAgentConfiguration(runner.id)}>
+          Set path
+        </Button>
+      )
+    ) : (
+      <Button
+        size="sm"
+        variant="outline"
+        aria-label={`New work with ${row.name}`}
+        onClick={() => onNewTask(runner.id)}
+      >
+        New work
+        <ArrowRight size={14} />
+      </Button>
+    );
+    return (
+      <StatusRow
+        key={runner.id}
+        data-id={runner.id}
+        icon={<ProviderMark provider={row.provider} size={22} />}
+        title={row.name}
+        meta={
+          <>
+            {row.vendor}
+            {isDefault && (
               <span className="agent-default">
-                <Star size={12} />
-                Default agent
+                <Star size={12} aria-hidden="true" />
+                Default
               </span>
             )}
-            {custom && <span className="agent-custom">Manual</span>}
-          </div>
-          {vendor && <p className="agent-roster-vendor">{vendor}</p>}
-          {status && (
-            <p className="agent-presence" data-attention={attention || undefined}>
-              {attention && <CircleAlert size={15} />}
-              {status}
-            </p>
-          )}
-          {detail && <p className="task-muted">{detail}</p>}
-
-          {profiles.length > 0 ? (
-            <button
-              type="button"
-              className="agent-account-summary"
-              onClick={() => openAgentConfiguration(runner.id)}
-              title={accountLabels.join('\n')}
-              aria-label={`Manage ${profiles.length} ${runner.name} ${profiles.length === 1 ? 'account' : 'accounts'}`}
-            >
-              <span>
-                {profiles.length} {profiles.length === 1 ? 'account' : 'accounts'}
-              </span>
-              {accountLabels.slice(0, 2).map((label, index) => (
-                <span key={profiles[index].id} className="agent-account-summary-identity">
-                  {label}
-                </span>
-              ))}
-              {profiles.length > 2 && <span>+{profiles.length - 2} more</span>}
-            </button>
-          ) : identity ? (
-            <p className="task-muted text-xs">{identity}</p>
-          ) : null}
-          {accountData?.error && (
-            <p className="task-muted text-xs">Account list unavailable. Open Configure to retry.</p>
-          )}
-          {taskToOpen && (
-            <LinkButton className="agent-task-action" onClick={() => onRun(taskToOpen)}>
-              {waitingRun ? 'Respond to task' : working ? 'View task' : 'Review task'}
-              {taskToOpen.projectId !== project?.id && ` in ${taskToOpen.projectName}`}
-              <ArrowRight size={14} aria-hidden="true" />
-            </LinkButton>
-          )}
-        </div>
-
-        {/* Setup guidance for missing CLI or sign-in */}
-        {isSetupCard && !runner.available && builtin?.installCommand ? (
-          <SetupCommandBox
-            command={builtin.installCommand}
-            label="Install command"
-            workingDir={project?.path}
+          </>
+        }
+        detail={detail || undefined}
+        status={status.label}
+        tone={status.tone}
+        action={action}
+        menu={
+          <OptionsMenu label={`${row.name} options`}>
+            <Menu.Item onSelect={() => setDetails(showDetails ? undefined : runner.id)}>
+              {showDetails ? 'Hide what it gets' : 'What it gets in Jackalope'}
+            </Menu.Item>
+            <Menu.Item onSelect={() => openAgentConfiguration(runner.id)}>
+              Accounts, models and path
+            </Menu.Item>
+            {updateCommand && (
+              <Menu.Item
+                onSelect={() =>
+                  setUpdating({ agent: adapter, name: row.name, command: updateCommand })
+                }
+              >
+                Update…
+              </Menu.Item>
+            )}
+            {runner.available && (
+              <Menu.Item
+                disabled={!desktop || lockedOff}
+                onSelect={() => toggle(row, !row.enabled)}
+              >
+                {row.enabled ? 'Turn off' : 'Turn on'}
+                {scoped ? ` for ${scoped.name}` : ' for all projects'}
+              </Menu.Item>
+            )}
+            {builtin?.installUrl && (
+              <Menu.Item onSelect={() => void openInBrowser(builtin.installUrl)}>
+                Open setup guide
+              </Menu.Item>
+            )}
+          </OptionsMenu>
+        }
+      >
+        {showDetails && <AgentSupport adapter={adapter} />}
+        {open && (
+          <AgentInstall
+            key={`${runner.id}:${installing.auto}`}
+            agentId={runner.id}
+            agentName={row.name}
+            autoStart={installing.auto}
+            onInstalled={async () => {
+              await checkAgents();
+              setInstalling(undefined);
+              advance({ kind: 'install', agent: runner.id, name: row.name });
+            }}
+            onFailed={() => advance({ kind: 'install', agent: runner.id, name: row.name }, false)}
           />
-        ) : null}
-        {isSetupCard && runner.available && needsSignIn && builtin?.loginCommand ? (
-          <SetupCommandBox
-            command={builtin.loginCommand}
-            label="Sign-in command"
-            workingDir={project?.path}
-          />
-        ) : null}
-
-        <div className="agent-roster-action">
-          <div className="agent-enable">
-            <Switch
-              checked={enabled}
-              disabled={!desktop || (!!scoped && !config.isAgentEnabled(runner.id))}
-              onCheckedChange={(value) => {
-                setCheckError('');
-                config.toggleAgent(runner.id, value, scoped?.id);
-                void agentPolicySaved().catch((cause) => setCheckError(describeError(cause)));
-              }}
-              label={`Enable ${custom?.name ?? runner.name}${scoped ? ` for ${scoped.name}` : ' app-wide'}`}
-            />
-            <span aria-hidden="true">{enabled ? 'Enabled' : 'Disabled'}</span>
-          </div>
-          {!canStart &&
-          runner.id === 'antigravity' &&
-          runner.desktopInstalled &&
-          !runner.available ? (
-            <AgentInstallGuide desktopInstalled compact />
-          ) : !canStart && builtin?.installUrl && !runner.available ? (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void openInBrowser(builtin.installUrl)}
-            >
-              Setup guide
-              <ExternalLink size={14} />
-            </Button>
-          ) : needsSignIn && enabled ? (
-            <Button
-              aria-label={`Sign in to ${custom?.name ?? runner.name}`}
-              onClick={() => openAgentConfiguration(runner.id)}
-            >
-              Sign in
-              <ArrowRight size={16} />
-            </Button>
-          ) : (
-            <Button
-              variant="outline"
-              disabled={!canStart}
-              title={canStart ? undefined : (detail ?? status ?? undefined)}
-              aria-label={`New task with ${custom?.name ?? runner.name}`}
-              onClick={() => onNewTask(runner.id)}
-            >
-              New task
-              <ArrowRight size={16} />
-            </Button>
-          )}
-        </div>
-      </article>
+        )}
+      </StatusRow>
     );
   };
+
+  const attention = installed.length - usable.length;
+  const summary = !rows.length
+    ? ''
+    : usable.length
+      ? `${usable.length} of ${installed.length} installed ${installed.length === 1 ? 'agent is' : 'agents are'} ready${attention ? `; ${attention} ${attention === 1 ? 'needs' : 'need'} a step below` : ''}.`
+      : installed.length
+        ? 'No agent can start work yet. Finish a step below.'
+        : discovering || checking
+          ? 'Looking for agents on this computer…'
+          : 'No agent is installed yet. Install one below to start work.';
 
   return (
     <WorkspacePage className="agents-page">
       <div className="agents-page-content workspace-stack">
         <WorkspaceHeading
           title="Agents"
+          description={summary}
           action={
             <div className="workspace-actions">
-              <Button onClick={() => setAdding(true)}>
-                <Plus size={18} />
-                Add agent
-              </Button>
+              {steps.length > 0 && !current && (
+                <Button
+                  disabled={!desktop}
+                  onClick={() => {
+                    // Sign-ins start chosen. Installs download software, so the person picks
+                    // them, except the first when nothing can start work yet.
+                    const signIns = steps.filter((step) => step.kind === 'signIn');
+                    setPicked(
+                      (signIns.length || usable.length ? signIns : steps.slice(0, 1)).map(stepKey),
+                    );
+                    setChoosing(true);
+                  }}
+                >
+                  <ListChecks size={16} />
+                  Set up all
+                </Button>
+              )}
               <Button
                 variant="outline"
                 disabled={!desktop || checking || discovering || capacity.loading}
@@ -460,9 +545,31 @@ export function RunnerConnections({
                 <RefreshIcon size={16} />
                 Check again
               </Button>
+              <Button variant="outline" onClick={() => setAdding(true)}>
+                <Plus size={16} />
+                Add agent
+              </Button>
             </div>
           }
         />
+        {(checkError || error || capacity.error) && (
+          <InlineNotice tone="error">{checkError || error || capacity.error}</InlineNotice>
+        )}
+        {!desktop && !(checkError || error || capacity.error) && (
+          <InlineNotice>Finding and installing agents needs the desktop app.</InlineNotice>
+        )}
+        {current && (
+          <InlineNotice
+            action={
+              <Button size="sm" variant="outline" onClick={() => setQueue([])}>
+                Stop after this step
+              </Button>
+            }
+          >
+            Step {queueTotal - queue.length + 1} of {queueTotal}:{' '}
+            {current.kind === 'install' ? 'installing' : 'signing in to'} {current.name}.
+          </InlineNotice>
+        )}
         {project && (
           <SegmentedControl
             label="Apply agent choices to"
@@ -474,58 +581,106 @@ export function RunnerConnections({
             ]}
           />
         )}
-        {(checkError || error || capacity.error) && (
-          <InlineNotice tone="error">{checkError || error || capacity.error}</InlineNotice>
+        {installed.length > 0 && (
+          <section className="workspace-section workspace-stack">
+            <WorkspaceSectionHeading title="On this computer" />
+            <StatusList label="Installed agents">{installed.map(renderRow)}</StatusList>
+          </section>
         )}
-        <AgentDefaults key={scoped?.id ?? 'app'} projectId={scoped?.id} />
-        {!desktop && <p className="task-muted">Agent discovery requires the desktop app.</p>}
-        {allRunners.length === 0 && (discovering || checking) ? (
-          <LoadingState label="Looking for your agents…" />
-        ) : allRunners.length === 0 ? (
-          <EmptyState
-            icon={Plus}
-            title="No agents identified yet"
-            action={
-              <Button variant="outline" onClick={() => setAdding(true)}>
-                <Plus size={18} />
-                Add an agent
-              </Button>
-            }
-          />
-        ) : (
-          <div className="workspace-stack" style={{ gap: '28px' }}>
-            {readyRunners.length > 0 && (
-              <section className="agent-roster-section" aria-label="Ready agents">
-                <div className="agent-roster-section-header">
-                  <div className="agent-roster-section-title">
-                    <span>Ready</span>
-                    <span className="agent-roster-count">{readyRunners.length}</span>
-                  </div>
-                </div>
-                <div className="agent-roster">
-                  {readyRunners.map((runner) => renderAgentCard(runner, false))}
-                </div>
-              </section>
-            )}
-
-            {setupRunners.length > 0 && (
-              <section className="agent-roster-section" aria-label="Agents needing setup">
-                <div className="agent-roster-section-header">
-                  <div className="agent-roster-section-title">
-                    <span>Needs setup</span>
-                    <span className="agent-roster-count">{setupRunners.length}</span>
-                  </div>
-                </div>
-                <div className="agent-roster">
-                  {setupRunners.map((runner) => renderAgentCard(runner, true))}
-                </div>
-              </section>
-            )}
-          </div>
+        {missing.length > 0 && (
+          <section className="workspace-section workspace-stack">
+            <WorkspaceSectionHeading
+              title={installed.length ? 'More agents you can add' : 'Install an agent'}
+              description="Install shows the exact command before it runs anything."
+            />
+            <StatusList label="Agents not installed">{missing.map(renderRow)}</StatusList>
+          </section>
         )}
-        <ProviderConnections />
         <LocalAiSetup compact />
+        <ProviderConnections />
+        <AgentDefaults key={scoped?.id ?? 'app'} projectId={scoped?.id} />
       </div>
+      <ConfirmDialog
+        open={choosing}
+        onOpenChange={setChoosing}
+        variant="primary"
+        title="Set up agents"
+        description="Each step runs in turn. Installs show their command and output; sign-ins open the provider's own sign-in."
+        label={picked.length === 1 ? 'Run 1 step' : `Run ${picked.length} steps`}
+        busyLabel="Starting…"
+        disabled={!picked.length}
+        onConfirm={() => {
+          const chosen = steps.filter((step) => picked.includes(stepKey(step)));
+          setQueue(chosen);
+          setQueueTotal(chosen.length);
+          runStep(chosen[0]);
+        }}
+      >
+        <fieldset className="agent-setup-steps">
+          <legend className="sr-only">Steps to run</legend>
+          {steps.map((step) => (
+            <label key={stepKey(step)} className="agent-setup-step">
+              <Checkbox
+                checked={picked.includes(stepKey(step))}
+                onChange={(event) =>
+                  setPicked((before) =>
+                    event.target.checked
+                      ? [...before, stepKey(step)]
+                      : before.filter((key) => key !== stepKey(step)),
+                  )
+                }
+              />
+              <ProviderMark provider={agentAdapter(step.agent, config.customAgents)} size={16} />
+              <span>
+                {step.kind === 'install' ? 'Install' : 'Sign in to'} {step.name}
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      </ConfirmDialog>
+      {signIn && (
+        <Suspense fallback={null}>
+          <AgentSignIn
+            agentId={signIn.adapter}
+            agentName={signIn.name}
+            profileId={signIn.id}
+            profileName={signIn.profile}
+            returnFocus={opener.current}
+            onStatus={(next) =>
+              useAgentAccountsStore.getState().setStatus(signIn.adapter, signIn.id, next)
+            }
+            onClose={async () => {
+              const finished = signIn;
+              setSignIn(undefined);
+              const store = useAgentAccountsStore.getState();
+              const status = store.agents[finished.adapter]?.statuses[finished.id];
+              const ok = status?.state === 'signedIn' || status?.state === 'configured';
+              if (!status) void store.check(finished.adapter, finished.id);
+              void discover();
+              advance({ kind: 'signIn', agent: finished.agent, name: finished.name }, ok);
+            }}
+          />
+        </Suspense>
+      )}
+      <Dialog.Root open={!!updating} onOpenChange={(next) => !next && setUpdating(undefined)}>
+        <DialogContent {...dialogFocus}>
+          <DialogCloseButton label="Close update" />
+          <DialogHeader
+            title={`Update ${updating?.name ?? 'agent'}`}
+            description="Jackalope runs this command on this computer and shows its output here."
+          />
+          {updating && (
+            <AgentUpdate
+              agentId={updating.agent}
+              agentName={updating.name}
+              command={updating.command}
+              canRun={desktop}
+              onUpdated={checkAgents}
+              onClose={() => setUpdating(undefined)}
+            />
+          )}
+        </DialogContent>
+      </Dialog.Root>
       <Dialog.Root open={adding} onOpenChange={setAdding}>
         <DialogContent {...dialogFocus}>
           <DialogCloseButton label="Close add agent" />

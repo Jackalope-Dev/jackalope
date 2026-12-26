@@ -18,7 +18,6 @@ import {
   testCloudMachine,
 } from '../../lib/computers';
 import { isTauriEnvironment } from '../../lib/native/env';
-import { useDevicesStore } from '../../stores/devicesStore';
 import { ActionError } from '../ui/ActionError';
 import { OptionsMenu } from '../ui/OptionsMenu';
 import { PairMachineForm } from './PairMachineForm';
@@ -33,8 +32,6 @@ export function CloudMachines() {
   const [removing, setRemoving] = useState<CloudMachine | null>(null);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
-  const intent = useDevicesStore((state) => state.intent);
-  const changed = useDevicesStore((state) => state.changed);
 
   const refresh = useCallback(async () => {
     if (!isTauriEnvironment()) return;
@@ -47,11 +44,6 @@ export function CloudMachines() {
   useEffect(() => {
     void refresh().catch((cause) => setError(describeError(cause)));
   }, [refresh]);
-
-  useEffect(() => {
-    if (intent === 'add-machine' && useDevicesStore.getState().consume('add-machine'))
-      setPairing(true);
-  }, [intent]);
 
   const run = async (key: string, action: () => Promise<unknown>) => {
     setBusy(key);
@@ -143,7 +135,6 @@ export function CloudMachines() {
               onCancel={() => setPairing(false)}
               onPaired={() => {
                 setPairing(false);
-                changed();
                 void refresh().catch((cause) => setError(describeError(cause)));
               }}
             />
@@ -169,7 +160,6 @@ export function CloudMachines() {
           if (!removing) return;
           await removeCloudMachine(removing.id);
           setRemoving(null);
-          changed();
           await refresh();
         }}
       />

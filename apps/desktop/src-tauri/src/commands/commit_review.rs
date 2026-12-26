@@ -4,6 +4,7 @@ use super::{
     helper::Helper,
     project_git,
     repo::{self, command, git_exact as git, Policy},
+    tasks::{prepared_files, PreparedFile, TaskRuntime},
 };
 use crate::cli_protocol::Attribution;
 use serde::Serialize;
@@ -209,14 +210,45 @@ macro_rules! tauri_commands {
 }
 pub(crate) use tauri_commands;
 
-#[tauri::command]
-pub async fn git_working_changes(
+/// Every uncommitted change in the checkout, for callers that commit them all.
+pub(super) async fn working_changes(
     repo_path: String,
     worktree_path: String,
 ) -> Result<WorkingChanges, String> {
     tauri::async_runtime::spawn_blocking(move || changes(&checkout(&repo_path, &worktree_path)?))
         .await
         .map_err(|e| e.to_string())?
+}
+
+/// `changes` without the files workspace preparation left untouched in a task worktree,
+/// which review, change counts and merges leave out as well.
+fn without_prepared(
+    root: &Path,
+    mut changes: WorkingChanges,
+    prepared: &[PreparedFile],
+) -> WorkingChanges {
+    let untouched = prepared_files::untouched(root, prepared);
+    changes
+        .files
+        .retain(|file| file.old_path.is_some() || !untouched.contains(&file.path));
+    changes
+}
+
+#[tauri::command]
+pub async fn git_working_changes(
+    repo_path: String,
+    worktree_path: String,
+    state: State<'_, TaskRuntime>,
+) -> Result<WorkingChanges, String> {
+    let runtime = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = checkout(&repo_path, &worktree_path)?;
+        let listed = changes(&root)?;
+        let prepared = runtime.prepared_in(&root);
+        Ok(without_prepared(&root, listed, &prepared))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -793,6 +825,41 @@ mod tests {
             pull_request_terms(Some(HostKind::Bitbucket)).0,
             "Bitbucket pull request"
         );
+    }
+
+    #[test]
+    fn files_that_setup_left_untouched_are_not_listed_as_changes() {
+        let root = std::env::temp_dir().join(format!("jl-prepared-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        for args in [
+            vec!["init", "-q"],
+            vec!["config", "user.name", "Changes Test"],
+            vec!["config", "user.email", "changes@example.invalid"],
+            vec!["config", "commit.gpgsign", "false"],
+        ] {
+            git(&root, &args, Policy::Isolated).unwrap();
+        }
+        std::fs::write(root.join("src.txt"), "one\n").unwrap();
+        git(&root, &["add", "."], Policy::Isolated).unwrap();
+        git(&root, &["commit", "-qm", "base"], Policy::Isolated).unwrap();
+        let base = head(&root).unwrap();
+        let scratch = root.join(".git").join("jackalope-test");
+        let before = prepared_files::tree(&root, &scratch).unwrap();
+        std::fs::write(root.join("package-lock.json"), "{}\n").unwrap();
+        let prepared = prepared_files::capture(&root, &base, &before, &[], &scratch).unwrap();
+        std::fs::write(root.join("src.txt"), "one\ntwo\n").unwrap();
+        let paths = |prepared: &[PreparedFile]| -> Vec<String> {
+            without_prepared(&root, changes(&root).unwrap(), prepared)
+                .files
+                .into_iter()
+                .map(|file| file.path)
+                .collect()
+        };
+        assert_eq!(paths(&[]), ["package-lock.json", "src.txt"]);
+        assert_eq!(paths(&prepared), ["src.txt"]);
+        std::fs::write(root.join("package-lock.json"), "{\"edited\": true}\n").unwrap();
+        assert_eq!(paths(&prepared), ["package-lock.json", "src.txt"]);
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

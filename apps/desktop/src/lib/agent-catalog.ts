@@ -116,3 +116,65 @@ export function unsupportedConnectionAgents(
 export function answersSideQuestions(agent: string, customAgents: CustomAgents) {
   return catalogEntry(agentAdapter(agent, customAgents))?.sideQuestions ?? false;
 }
+
+type AgentFeature = keyof CatalogEntry['features'];
+
+/** Each catalog feature in plain words, in the order `docs/AGENT-SUPPORT.md` lists them. */
+const FEATURE_LABELS: Record<AgentFeature, string> = {
+  launch: 'Start work with live activity',
+  resume: 'Continue the saved conversation',
+  warmSessions: 'Fast follow-ups from a warm process',
+  modelChoice: 'Model choice',
+  effort: 'Reasoning effort',
+  images: 'Pasted images',
+  questions: 'Questions to you',
+  permissionPrompts: 'Permission prompts',
+  bridgeTools: 'Jackalope tools (coordination, browser, desktop, devices)',
+  connections: 'Your tool connections',
+  skills: 'Skills',
+  plugins: 'Plugins',
+  instructions: 'Project instructions and context',
+  usage: 'Usage',
+  contextWindow: 'Context window',
+  rewind: 'Edit from an earlier turn',
+  planMode: 'Plan without edits',
+  sideQuestions: 'Side questions',
+  historyImport: 'Conversations started outside Jackalope',
+  signInCheck: 'Sign-in checked before work starts',
+  install: 'Install from the app',
+};
+
+export interface AgentCapability {
+  id: string;
+  label: string;
+  /** What is missing, for a level that is not full. */
+  note: string;
+}
+
+/** What an agent gets in Jackalope, from the catalog's `features` and `featureNotes`. */
+export function agentCapabilities(adapter: string) {
+  const spec = catalogEntry(adapter);
+  if (!spec) return null;
+  const notes: Partial<Record<AgentFeature, string>> = spec.featureNotes;
+  const groups: Record<'full' | 'partial' | 'none', AgentCapability[]> = {
+    full: [],
+    partial: [],
+    none: [],
+  };
+  for (const id of Object.keys(FEATURE_LABELS) as AgentFeature[]) {
+    const level = spec.features[id] as keyof typeof groups;
+    groups[level]?.push({ id, label: FEATURE_LABELS[id], note: notes[id] ?? '' });
+  }
+  return groups;
+}
+
+/** The exact command that updates an agent's CLI, or null when the catalog has none. */
+export function agentUpdateCommand(adapter: string): string | null {
+  return catalogEntry(adapter)?.updateCommand ?? null;
+}
+
+/** What is missing from plugin delivery for an agent, or '' when it loads whole plugins. */
+export function pluginSupportNote(adapter: string): string {
+  const notes: Partial<Record<AgentFeature, string>> = catalogEntry(adapter)?.featureNotes ?? {};
+  return notes.plugins ?? '';
+}

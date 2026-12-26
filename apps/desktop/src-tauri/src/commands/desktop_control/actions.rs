@@ -26,6 +26,7 @@ pub(crate) const ACTIONS: &[&str] = &[
     "scroll",
     "invoke",
     "select",
+    "batch",
 ];
 
 /// Actions that change the app and consume the latest snapshot.
@@ -47,7 +48,7 @@ pub(crate) const OBSERVE: &[&str] = &["snapshot", "screenshot", "wait_for"];
 
 pub(crate) fn is_input(request: &DesktopRequest) -> bool {
     INPUT.contains(&request.action.as_str())
-        || (request.action == "focus" && request.element.is_some())
+        || (request.action == "focus" && request.targets_element())
 }
 
 /// Keys the original helpers understand; platforms without chord support accept only these.
@@ -191,6 +192,9 @@ fn text_ok(text: &str, limit: usize, newlines: bool) -> bool {
             .any(|c| c.is_control() && !(newlines && matches!(c, '\n' | '\t' | '\r')))
 }
 
+/// The stand-in action name under which a drag's destination is checked.
+const DESTINATION: &str = "drag destination";
+
 fn point(
     request: &DesktopRequest,
     element: &Option<String>,
@@ -198,6 +202,7 @@ fn point(
     y: Option<i32>,
 ) -> Result<(), String> {
     match (element, x, y) {
+        (None, None, None) if request.described() && request.action != DESTINATION => Ok(()),
         (Some(reference), None, None) if valid_ref(reference) => Ok(()),
         (Some(_), None, None) => {
             Err("Element refs look like e12. Use one from the latest snapshot.".into())
@@ -246,19 +251,58 @@ pub(crate) fn validate(request: &DesktopRequest) -> Result<(), String> {
         if !valid_ref(element) {
             return Err("Element refs look like e12. Use one from the latest snapshot.".into());
         }
+        if request.described() {
+            return Err("Target with element, or with name and role, not both.".into());
+        }
+    }
+    for (value, limit) in [(&request.name, 200), (&request.role, 60)] {
+        if value
+            .as_ref()
+            .is_some_and(|text| text.trim().is_empty() || !text_ok(text, limit, false))
+        {
+            return Err("name and role are short text without control characters.".into());
+        }
+    }
+    if let Some(expect) = &request.expect {
+        if !is_input(request) && action != "batch" {
+            return Err("expect follows an input action or a batch.".into());
+        }
+        expect.validate()?;
+    }
+    if (action == "batch") == request.steps.is_empty() {
+        return Err(if action == "batch" {
+            "Supply the steps to run.".into()
+        } else {
+            "steps belong to the batch action.".into()
+        });
     }
     match action {
+        "batch" => {
+            if request.steps.len() > super::STEP_LIMIT {
+                return Err(format!("A batch runs at most {} steps.", super::STEP_LIMIT));
+            }
+            for (index, step) in request.steps.iter().enumerate() {
+                let input = step.request(None);
+                if !is_input(&input) {
+                    return Err(format!(
+                        "Step {}: a batch runs input actions only.",
+                        index + 1
+                    ));
+                }
+                validate(&input).map_err(|error| format!("Step {}: {error}", index + 1))?;
+            }
+        }
         "request_access" => {
             super::grant::Scope::parse(request.scope.as_deref())?;
         }
         "type" if request.text.as_ref().is_none_or(String::is_empty) => {
             return Err("Supply text to type.".into())
         }
-        "set_value" if request.element.is_none() || request.text.is_none() => {
+        "set_value" if !request.targets_element() || request.text.is_none() => {
             return Err("Supply element and the new text for set_value.".into())
         }
-        "invoke" | "select" if request.element.is_none() => {
-            return Err(format!("Supply an element ref for {action}."))
+        "invoke" | "select" if !request.targets_element() => {
+            return Err(format!("Supply an element ref or name for {action}."))
         }
         "click" | "double_click" | "right_click" => {
             point(request, &request.element, request.x, request.y)?
@@ -275,7 +319,7 @@ pub(crate) fn validate(request: &DesktopRequest) -> Result<(), String> {
         "drag" => {
             point(request, &request.element, request.x, request.y)?;
             let to = DesktopRequest {
-                action: "drag destination".into(),
+                action: DESTINATION.into(),
                 ..request.clone()
             };
             point(&to, &request.to_element, request.to_x, request.to_y)?;

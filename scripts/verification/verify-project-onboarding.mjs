@@ -153,7 +153,8 @@ try {
       await page.getByRole('heading', { name: 'Describe your first task', exact: true }).waitFor();
     }
   }
-  await page.getByRole('button', { name: 'Review first task', exact: true }).click();
+  // With a request typed the last step starts it; setup itself launches nothing.
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
   await page.waitForFunction(() => !!window.setupFixture.finished);
   assert.equal(
     await page.evaluate(() => window.setupFixture.finished.project.preferences.verifyCommand),

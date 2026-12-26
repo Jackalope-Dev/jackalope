@@ -22,9 +22,11 @@ RUN npm install --global --no-fund --no-audit @openai/codex \
 
 # The browser tools of agents on this computer: agent-browser (Apache-2.0)
 # drives the Chromium above. Keep the version the desktop bundles
-# (src-tauri/build.rs); agent.py runs its native program for this processor.
-RUN npm install --global --no-fund --no-audit agent-browser@0.41.1 \
-    && chmod 0755 /usr/local/lib/node_modules/agent-browser/bin/agent-browser-linux-* \
+# (src-tauri/build.rs). agent.py runs its native program for this processor,
+# which npm installs as the optional package @agent-browser/cli-linux-<arch>-gnu;
+# the package's own launcher needs a newer Node than Debian's and is not used.
+RUN npm install --global --no-fund --no-audit agent-browser@0.45.1 \
+    && chmod 0755 /usr/local/lib/node_modules/agent-browser/node_modules/@agent-browser/cli-linux-*/bin/agent-browser \
     && npm cache clean --force
 
 # Each Debian package's notices stay in /usr/share/doc/<package>/copyright (the

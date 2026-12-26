@@ -1,0 +1,2 @@
+# A library crate: each app locks its own dependency graph.
+Cargo.lock

@@ -33,6 +33,8 @@ window.__TAURI_INTERNALS__ = { metadata: { currentWindow: { label: 'main' }, cur
  case 'agent_profile_status': return {state:'signedIn',identity:args.id+'@example.test',detail:'Browser fixture only',checkedAt:new Date().toISOString()};
  case 'agent_models': return {models:[{id:'fixture-model',name:'Fixture model',isDefault:true}],source:'fixture',account:args.agentProfileId,detail:'Fixture'};
  case 'mcp_list_servers': case 'mcp_list': case 'list_mcp_servers': return [];
+ case 'task_effort_levels': return [];
+ case 'desktop_attach_support': return {drag:false,pick:false,badge:false};
  case 'project_readiness': return {head:'fixture',branch:'main',changes:'',recentChanges:'',prepareCommand:null,verifyCommand:null,previewCommand:null,dependenciesMissing:false,missingConfiguration:[],notes:[]};
  case 'project_git_policy': return {attribution:'user',name:'Fixture',email:'fixture@example.test',cleanupAfterMerge:false,autoCheckpoint:false};
  case 'knowledge_snapshot': return {lessons:[],workflows:[],revision:0};
@@ -77,20 +79,23 @@ try {
     }),
   );
   await page.goto(url, { waitUntil: 'domcontentloaded' });
-  const workCodex = page.getByRole('switch', { name: 'Enable Codex for Work', exact: true });
-  await workCodex.waitFor();
-  await workCodex.focus();
-  await page.keyboard.press('Space');
-  assert.equal(await workCodex.getAttribute('aria-checked'), 'false');
+  // Each agent row's options menu turns it off or on for the chosen scope.
+  const options = (agent) => page.getByRole('button', { name: `${agent} options`, exact: true });
+  const item = (name) => page.getByRole('menuitem', { name, exact: true });
+  await options('Codex').waitFor();
+  await options('Codex').focus();
+  await page.keyboard.press('Enter');
+  await item('Turn off for Work').click();
+  await options('Codex').click();
+  await item('Turn on for Work').waitFor();
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Project personal', exact: true }).click();
-  assert.equal(
-    await page
-      .getByRole('switch', { name: 'Enable Codex for Personal', exact: true })
-      .getAttribute('aria-checked'),
-    'true',
-  );
+  await options('Codex').click();
+  await item('Turn off for Personal').waitFor();
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Project work', exact: true }).click();
-  await page.getByRole('button', { name: 'Configure Claude Code', exact: true }).click();
+  await options('Claude Code').click();
+  await item('Accounts, models and path').click();
   await page.getByRole('button', { name: 'Make default', exact: true }).click();
   await page.getByRole('combobox', { name: 'Claude Code project account', exact: true }).click();
   await page.getByRole('option', { name: 'Work login', exact: true }).click();
@@ -146,12 +151,9 @@ try {
     }
   }
   await page.reload({ waitUntil: 'domcontentloaded' });
-  assert.equal(
-    await page
-      .getByRole('switch', { name: 'Enable Codex for Work', exact: true })
-      .getAttribute('aria-checked'),
-    'false',
-  );
+  await options('Codex').click();
+  await item('Turn on for Work').waitFor();
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'View capture', exact: true }).click();
   // The composer's agent picker reads models for the project's account when opened.
   await page.getByRole('button', { name: /^Agent: / }).click();

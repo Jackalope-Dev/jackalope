@@ -114,8 +114,13 @@ export function sessionWork(session: LiveSession, runs: TaskRun[]) {
   ).length;
   const questions = active?.prompts?.filter((prompt) => prompt.status === 'pending') ?? [];
   const failed = latest && !isActive(latest) && sessionRunNeedsAttention(latest);
+  // Opening Review pauses the queue so a merge can be prepared. With a finished result and
+  // nothing queued that pause holds nothing back, so the result's own state shows instead.
+  // A bot's pause and a scheduled resume are the person's to act on and keep saying so.
+  const holding =
+    session.paused && (pending > 0 || !latest || !!session.persona || !!session.resumeAtReset);
   const status = session.integratedRunId
-    ? 'Integrated'
+    ? 'Merged'
     : session.closed
       ? 'Finished'
       : questions.length
@@ -126,7 +131,7 @@ export function sessionWork(session: LiveSession, runs: TaskRun[]) {
             ? 'Working'
             : session.error || failed
               ? 'Needs attention'
-              : session.paused
+              : holding
                 ? 'Paused'
                 : pending
                   ? 'Queued'

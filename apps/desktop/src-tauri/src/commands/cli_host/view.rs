@@ -78,7 +78,40 @@ pub fn session_summary(session: &LiveSession, runs: &[TaskRun]) -> protocol::Ses
         step: run
             .and_then(|run| run.progress.as_ref())
             .map(|progress| progress.label.clone()),
+        branch: run
+            .map(|run| run.branch.clone())
+            .filter(|branch| !branch.is_empty()),
     }
+}
+
+/// What the conversation's turns used in all, with the context its latest
+/// turn reports. `runs` are the conversation's own.
+pub fn context(session_id: &str, runs: &[TaskRun]) -> protocol::ContextView {
+    let mut view = protocol::ContextView::default();
+    let mut cost = Some(0.0);
+    for run in runs
+        .iter()
+        .filter(|run| run.live_session_id.as_deref() == Some(session_id))
+    {
+        view.turns += 1;
+        if !run.usage.reported {
+            view.unreported = true;
+            continue;
+        }
+        view.input += run.usage.input;
+        view.output += run.usage.output;
+        view.cache_read += run.usage.cache_read;
+        view.cache_write += run.usage.cache_write;
+        cost = cost
+            .zip(run.usage.estimated_cost_usd)
+            .map(|(total, turn)| total + turn);
+    }
+    view.cost_usd = cost.filter(|_| view.input + view.output > 0);
+    if let Some(context) = latest_run(session_id, runs).and_then(|run| run.context.as_ref()) {
+        view.used = Some(context.used);
+        view.window = context.window;
+    }
+    view
 }
 
 /// The conversation as turns: each batch of messages, then what the agent

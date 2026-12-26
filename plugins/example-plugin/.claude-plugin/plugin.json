@@ -1,0 +1,8 @@
+{
+  "name": "example-plugin",
+  "version": "1.0.0",
+  "description": "A template that shows every part of a plugin: a skill, a command, an agent, a hook and an MCP server. Copy it to start your own.",
+  "author": { "name": "Jackalope" },
+  "license": "Apache-2.0",
+  "keywords": ["example", "template"]
+}

@@ -18,6 +18,7 @@ mod opencode;
 #[cfg(test)]
 mod performance;
 pub(super) mod preparation;
+pub(in crate::commands) mod prepared_files;
 mod project_setup;
 mod prompt;
 mod resume;
@@ -51,6 +52,7 @@ pub use models::*;
 #[cfg(test)]
 pub(super) use opencode::OpenCodeConfig;
 pub use preparation::{PreparationRecord, StepProgress};
+pub use prepared_files::PreparedFile;
 pub use project_setup::*;
 use runners::discover_runner;
 pub(super) use runners::{executable, locate};
@@ -109,6 +111,16 @@ impl TaskRuntime {
         self.warm_helpers.invalidate_account(directory);
         self.claude_sessions.invalidate_account(directory);
         self.codex_sessions.invalidate_account(directory);
+    }
+
+    /// Stops the warm agent processes Jackalope keeps between turns in `workspace` or inside
+    /// it and waits for them to exit, so the folder can be removed: Windows refuses to delete
+    /// a process's working directory. A conversation that had one resumes from disk on its
+    /// next message, as it does once a warm process has idled out.
+    pub(in crate::commands) fn release_workspace(&self, workspace: &Path) {
+        drop(self.claude_sessions.take_workspace(workspace));
+        self.codex_sessions.release_workspace(workspace);
+        self.warm_helpers.release_directory(workspace);
     }
 
     /// The agent sessions loaded attempts ran or continued, without cloning run records.
@@ -791,26 +803,34 @@ pub(super) fn review_run(run: &TaskRun) -> Result<Review, String> {
         &run.workspace,
         &["ls-files", "--others", "--exclude-standard", "-z"],
     )?;
+    // What workspace preparation left untouched is not this attempt's change.
+    let prepared = prepared_files::untouched(Path::new(&run.workspace), &run.prepared_files);
     let mut files: Vec<String> = changed
         .split('\0')
         .chain(untracked.split('\0'))
-        .filter(|p| !p.is_empty())
+        .filter(|p| !p.is_empty() && !prepared.contains(*p))
         .map(String::from)
         .collect();
     files.sort();
     files.dedup();
-    let mut diff = git(
-        &run.workspace,
-        &[
-            "diff",
-            "--no-ext-diff",
-            "--no-textconv",
-            &run.base_head,
-            "--",
-        ],
-    )?;
+    let mut diff = prepared_files::without_sections(
+        &git(
+            &run.workspace,
+            &[
+                "diff",
+                "--no-ext-diff",
+                "--no-textconv",
+                &run.base_head,
+                "--",
+            ],
+        )?,
+        &prepared,
+    );
     let root = std::fs::canonicalize(&run.workspace).map_err(|e| e.to_string())?;
-    for name in untracked.split('\0').filter(|p| !p.is_empty()) {
+    for name in untracked
+        .split('\0')
+        .filter(|p| !p.is_empty() && !prepared.contains(*p))
+    {
         if diff.len() >= 120_000 {
             break;
         }
@@ -852,6 +872,63 @@ mod folder_workspace {
         assert!(plain_folder(&repo.to_string_lossy()).unwrap().is_none());
 
         let _ = std::fs::remove_dir_all(&folder);
+        let _ = std::fs::remove_dir_all(&repo);
+    }
+}
+
+#[cfg(test)]
+mod review_of_prepared_workspaces {
+    use super::*;
+
+    #[test]
+    fn review_leaves_out_what_workspace_preparation_wrote_until_it_is_edited() {
+        let repo = std::env::temp_dir().join(format!("jl-review-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&repo).unwrap();
+        let path = repo.to_string_lossy().into_owned();
+        git(&path, &["init", "-q"]).unwrap();
+        std::fs::write(repo.join("package.json"), "{}\n").unwrap();
+        std::fs::write(repo.join("src.txt"), "one\n").unwrap();
+        git(&path, &["add", "."]).unwrap();
+        git(
+            &path,
+            &[
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "commit",
+                "-qm",
+                "base",
+            ],
+        )
+        .unwrap();
+        let base = git(&path, &["rev-parse", "HEAD"]).unwrap();
+        let scratch = repo.join(".git").join("jackalope-test");
+        let before = prepared_files::tree(&repo, &scratch).unwrap();
+        std::fs::write(repo.join("package-lock.json"), "{\"lockfileVersion\": 3}\n").unwrap();
+        let prepared = prepared_files::capture(&repo, &base, &before, &[], &scratch).unwrap();
+
+        std::fs::write(repo.join("src.txt"), "one\ntwo\n").unwrap();
+        std::fs::write(repo.join("notes.txt"), "from the agent\n").unwrap();
+        let run = TaskRun {
+            workspace: path.clone(),
+            base_head: base,
+            prepared_files: prepared,
+            ..Default::default()
+        };
+        let review = review_run(&run).unwrap();
+        assert_eq!(review.files, ["notes.txt", "src.txt"]);
+        assert!(review.diff.contains("New file: notes.txt"));
+        assert!(
+            !review.diff.contains("package-lock.json"),
+            "{}",
+            review.diff
+        );
+
+        std::fs::write(repo.join("package-lock.json"), "{\"edited\": true}\n").unwrap();
+        let review = review_run(&run).unwrap();
+        assert_eq!(review.files, ["notes.txt", "package-lock.json", "src.txt"]);
+        assert!(review.diff.contains("New file: package-lock.json"));
         let _ = std::fs::remove_dir_all(&repo);
     }
 }

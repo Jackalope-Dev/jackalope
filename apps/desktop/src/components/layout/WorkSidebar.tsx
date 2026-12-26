@@ -1,6 +1,9 @@
 import { ContextMenu, cn, DropdownMenu as Menu, Tooltip } from '@jackalope/ui';
 import {
+  CheckCheck,
+  ChevronDown,
   ChevronRight,
+  ChevronUp,
   Code2,
   Copy,
   Ellipsis,
@@ -10,6 +13,8 @@ import {
   FolderOpen,
   FolderPlus,
   LayoutGrid,
+  MessageCircleQuestion,
+  MessageSquare,
   Palette,
   Pencil,
   Pin,
@@ -19,6 +24,7 @@ import {
   Star,
   StarOff,
   Trash2,
+  TriangleAlert,
   X,
 } from 'lucide-react';
 import {
@@ -26,7 +32,9 @@ import {
   type CSSProperties,
   type FocusEvent,
   forwardRef,
+  memo,
   type ReactNode,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -95,8 +103,8 @@ function useImportedByProject() {
   }, [conversations]);
 }
 
-/** Finished rows shown per project before the rest are left to the Work page. */
-const RECENT_PER_PROJECT = 3;
+/** Rows each "N more" adds to a project's list, in place. */
+const MORE_STEP = 12;
 
 /** What a closed row must change from to come back: its stage, activity or open questions. */
 function closedState(item: WorkItem) {
@@ -125,12 +133,12 @@ export function useProjectWork() {
       if (!projectId) continue;
       byProject.set(projectId, [...(byProject.get(projectId) ?? []), item]);
     }
-    for (const [projectId, items] of byProject) {
-      const sorted = [...items].sort((a, b) => STAGE_ORDER[a.stage] - STAGE_ORDER[b.stage]);
-      const live = sorted.filter((item) => item.stage !== 'finished');
-      const recent = sorted.filter((item) => item.stage === 'finished');
-      byProject.set(projectId, [...live, ...recent.slice(0, RECENT_PER_PROJECT)]);
-    }
+    // Within a stage the work list's order holds: most recent first.
+    for (const [projectId, items] of byProject)
+      byProject.set(
+        projectId,
+        [...items].sort((a, b) => STAGE_ORDER[a.stage] - STAGE_ORDER[b.stage]),
+      );
     return byProject;
   }, [work, dismissed]);
 }
@@ -154,7 +162,7 @@ function newProjectFolder(projectId?: string) {
 }
 
 /** Projects in sidebar order: each project folder's projects in folder order, then the rest. */
-function sidebarProjectOrder(
+export function sidebarProjectOrder(
   projects: Project[],
   folders: SidebarFolder[],
   placement: Record<string, string>,
@@ -481,19 +489,73 @@ function RowOptions({ label, children }: { label: string; children: ReactNode })
  * One piece of work in the tree. Pinned rows and rows in folders always show, so only the
  * rest can be closed.
  */
-function WorkRow({
-  item,
-  row,
-  folders,
-  pinned,
-  closable,
-}: {
+/** How long the pointer rests on a row before what opening it needs is loaded. */
+const PREFETCH_DELAY = 120;
+const PREFETCH_REPLIES = 10;
+let prefetching: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * Readies a conversation while the pointer rests on its row: the view's code, and the
+ * newest replies the snapshot left out, so it opens with them in place.
+ */
+function prefetchWork(item: WorkItem) {
+  clearTimeout(prefetching);
+  const session = item.session;
+  if (!session) return;
+  prefetching = setTimeout(() => {
+    void import('../sessions/LiveSessionView').catch(() => {});
+    void useLiveSessionStore
+      .getState()
+      .loadReplies(
+        session.id,
+        session.batches.slice(-PREFETCH_REPLIES).map((batch) => batch.runId),
+      )
+      .catch(() => {});
+  }, PREFETCH_DELAY);
+}
+
+/**
+ * Why a row waits on the person, as a shape as well as a colour: a question, a result to
+ * review, or a problem. The row's tooltip and accessible name spell it out.
+ */
+function NeedsYouMark({ item }: { item: WorkItem }) {
+  const question = item.run?.prompts?.some((prompt) => prompt.status === 'pending');
+  const Icon = question
+    ? MessageCircleQuestion
+    : item.stage === 'review'
+      ? CheckCheck
+      : TriangleAlert;
+  return (
+    <Icon
+      size={14}
+      aria-hidden="true"
+      className="work-sidebar-status"
+      data-tone={item.stage === 'review' && !question ? 'review' : 'attention'}
+    />
+  );
+}
+
+type WorkRowProps = {
   item: WorkItem;
   row: RowContext;
   folders: SidebarFolder[];
   pinned?: boolean;
   closable?: boolean;
-}) {
+};
+
+/** A row renders again only when what it shows changed, not whenever another row's work does. */
+const sameWorkRow = (before: WorkRowProps, after: WorkRowProps) =>
+  before.item === after.item &&
+  before.pinned === after.pinned &&
+  before.closable === after.closable &&
+  (before.folders === after.folders || (!before.folders.length && !after.folders.length)) &&
+  before.row.signals === after.row.signals &&
+  before.row.openKey === after.row.openKey &&
+  before.row.stats === after.row.stats &&
+  before.row.open === after.row.open &&
+  before.row.selected(before.item) === after.row.selected(after.item);
+
+const WorkRow = memo(function WorkRow({ item, row, folders, pinned, closable }: WorkRowProps) {
   const presence = workPresence(item);
   const selected = row.selected(item);
   const unread = isUnread(item, row.signals, row.openKey);
@@ -508,7 +570,7 @@ function WorkRow({
     .join('\n');
   const close = closable && item.stage !== 'working';
   return (
-    <li className="work-sidebar-row" data-actions={close ? 2 : 1}>
+    <li className="work-sidebar-row">
       <RowContextMenu content={<WorkMenuItems menu={ContextMenu} item={item} folders={folders} />}>
         <button
           type="button"
@@ -519,21 +581,31 @@ function WorkRow({
           data-pinned={pinned || undefined}
           title={tooltip}
           onClick={() => row.open(item)}
+          onPointerEnter={() => prefetchWork(item)}
+          onPointerLeave={() => clearTimeout(prefetching)}
+          onFocus={() => prefetchWork(item)}
         >
-          <LatestAgent agents={presence.agents} state={presence.state} size="xs" />
+          {presence.agents.length ? (
+            <LatestAgent agents={presence.agents} state={presence.state} size="xs" />
+          ) : (
+            // Work no agent has run yet keeps the avatar's slot, so titles stay in one column.
+            <span className="work-sidebar-mark" aria-hidden="true">
+              <MessageSquare size={13} />
+            </span>
+          )}
           <span className="work-sidebar-title">
             {item.title}
             {status && <span className="sr-only">, {status}</span>}
             {pinned && <span className="sr-only">, pinned</span>}
           </span>
-          <WorkSignals item={item} unread={unread} stats={change} compact />
-          {needsYou && (
-            <span
-              className="work-sidebar-state"
-              data-tone={item.stage === 'review' ? 'review' : 'attention'}
-              aria-hidden="true"
-            />
-          )}
+          {/* A row marked ready to review already says its changes have not landed. */}
+          <WorkSignals
+            item={item}
+            unread={unread}
+            stats={item.stage === 'review' ? undefined : change}
+            compact
+          />
+          {needsYou && <NeedsYouMark item={item} />}
         </button>
       </RowContextMenu>
       <span className="work-sidebar-actions">
@@ -572,7 +644,7 @@ function WorkRow({
       </span>
     </li>
   );
-}
+}, sameWorkRow);
 
 /** Edits a folder's name in place: Enter or leaving the field saves, Escape cancels. */
 function FolderName({
@@ -668,7 +740,7 @@ function FolderGroup({
   );
   return (
     <li className="work-sidebar-folder">
-      <div className="work-sidebar-row" data-actions={1}>
+      <div className="work-sidebar-row">
         {renaming ? (
           <FolderName
             folder={folder}
@@ -943,6 +1015,8 @@ export function WorkSidebar({
   onOpenGeneral: () => void;
 }) {
   const [iconFor, setIconFor] = useState<Project | null>(null);
+  // How many of a project's quiet rows "N more" has brought into its list.
+  const [shownMore, setShownMore] = useState<Record<string, number>>({});
   const projects = useProjectStore((state) => state.projects);
   const activeProject = useProjectStore((state) => state.activeProjectId);
   const collapsed = useWorkViewStore((state) => state.collapsedProjects);
@@ -992,6 +1066,12 @@ export function WorkSidebar({
   const grouped = new Set(projectFolders.map((folder) => folder.id));
   const inProjectFolder = (folderId: string) =>
     listed.filter((project) => projectPlacement[project.id] === folderId);
+  const opened = useRef(onOpen);
+  opened.current = onOpen;
+  const openRow = useCallback((item: WorkItem) => {
+    openWork(item);
+    opened.current();
+  }, []);
   const row: RowContext = {
     signals,
     openKey,
@@ -1002,10 +1082,7 @@ export function WorkSidebar({
         : item.session
           ? item.session.id === selectedSession
           : item.run?.id === selectedRun,
-    open: (item) => {
-      openWork(item);
-      onOpen();
-    },
+    open: openRow,
   };
   const general = projects.find((project) => project.id === GENERAL_PROJECT_ID);
   const projectGroup = (project: Project) => {
@@ -1013,7 +1090,8 @@ export function WorkSidebar({
     const outside = external.get(project.id) ?? [];
     const brought = imported.get(project.id) ?? [];
     const expanded = !collapsed[project.id];
-    const attention = live.filter((item) => ['attention', 'review'].includes(item.stage)).length;
+    const attention = live.filter((item) => item.stage === 'attention').length;
+    const review = live.filter((item) => item.stage === 'review').length;
     const running = live.filter((item) => item.stage === 'working').length;
     const all = allByProject.get(project.id) ?? [];
     const folderList = folders[project.id] ?? [];
@@ -1026,15 +1104,16 @@ export function WorkSidebar({
     const items = live.filter(
       (item) => !pinnedIds.has(item.id) && !folderIds.has(placement[item.id] ?? ''),
     );
-    // The tree keeps only live work: rows that need the person, are running, are unread or
-    // are open. The rest stays one click away on the project's Work page.
-    const rest = items.filter(
-      (item) =>
-        ['attention', 'review', 'working'].includes(item.stage) ||
-        isUnread(item, signals, openKey) ||
-        row.selected(item),
-    );
-    const more = items.length - rest.length;
+    // The tree leads with live work: rows that need the person, are running, are unread or
+    // are open. The quiet rest folds behind "N more", which brings it into the list.
+    const isLive = (item: WorkItem) =>
+      ['attention', 'review', 'working'].includes(item.stage) ||
+      isUnread(item, signals, openKey) ||
+      row.selected(item);
+    const quiet = items.filter((item) => !isLive(item));
+    const extra = shownMore[project.id] ?? 0;
+    const rest = [...items.filter(isLive), ...quiet.slice(0, extra)];
+    const more = quiet.length - Math.min(extra, quiet.length);
     // The project row is "where you are" when its page or its unfiltered work list is open.
     const current =
       project.id === activeProject &&
@@ -1079,16 +1158,25 @@ export function WorkSidebar({
               {hints.has(project.id) && (
                 <span className="project-tree-hint">{hints.get(project.id)}</span>
               )}
-              {!expanded && (attention > 0 || running > 0) && (
+              {!expanded && (attention > 0 || review > 0 || running > 0) && (
                 <span className="project-tree-counts">
                   {attention > 0 && (
                     <span className="project-tree-count" data-tone="attention">
+                      <TriangleAlert size={11} aria-hidden="true" />
                       {attention}
                       <span className="sr-only"> need you</span>
                     </span>
                   )}
+                  {review > 0 && (
+                    <span className="project-tree-count" data-tone="review">
+                      <CheckCheck size={11} aria-hidden="true" />
+                      {review}
+                      <span className="sr-only"> to review</span>
+                    </span>
+                  )}
                   {running > 0 && (
                     <span className="project-tree-count">
+                      <span className="project-tree-running" aria-hidden="true" />
                       {running}
                       <span className="sr-only"> running</span>
                     </span>
@@ -1158,19 +1246,43 @@ export function WorkSidebar({
             {rest.map((item) => (
               <WorkRow key={item.id} item={item} row={row} folders={folderList} closable />
             ))}
-            {more > 0 && (
-              <li className="work-sidebar-row">
-                <button
-                  type="button"
-                  className="work-sidebar-item work-sidebar-more"
-                  title={`Open all of ${project.name}'s work`}
-                  onClick={() => actions.onOpenProject(project.id, 'kanban')}
-                >
-                  <span className="work-sidebar-title">
-                    {more} more
-                    <span className="sr-only"> in {project.name}</span>
-                  </span>
-                </button>
+            {(more > 0 || extra > 0) && (
+              <li className="work-sidebar-row work-sidebar-more-row">
+                {more > 0 && (
+                  <button
+                    type="button"
+                    className="work-sidebar-item work-sidebar-more"
+                    aria-expanded={false}
+                    aria-controls={listId}
+                    onClick={() =>
+                      setShownMore((current) => ({
+                        ...current,
+                        [project.id]: extra + MORE_STEP,
+                      }))
+                    }
+                  >
+                    <ChevronDown size={13} aria-hidden="true" />
+                    <span className="work-sidebar-title">
+                      {more} more
+                      <span className="sr-only"> in {project.name}</span>
+                    </span>
+                  </button>
+                )}
+                {extra > 0 && (
+                  <button
+                    type="button"
+                    className="work-sidebar-item work-sidebar-more"
+                    aria-expanded
+                    aria-controls={listId}
+                    onClick={() => setShownMore(({ [project.id]: _, ...others }) => others)}
+                  >
+                    <ChevronUp size={13} aria-hidden="true" />
+                    <span className="work-sidebar-title">
+                      Show less
+                      <span className="sr-only"> of {project.name}</span>
+                    </span>
+                  </button>
+                )}
               </li>
             )}
           </ul>
@@ -1338,14 +1450,17 @@ export function useNeedsYouCount() {
     .filter((item) => ['attention', 'review'].includes(item.stage)).length;
 }
 
-/** The needs-you count beside the Work link. */
-export function NeedsYouCount() {
+/** The needs-you count beside Inbox, with the key that jumps to the next one while any wait. */
+export function NeedsYouCount({ hint }: { hint?: string }) {
   const count = useNeedsYouCount();
   if (!count) return null;
   return (
-    <small className="workspace-nav-count">
-      {count}
-      <span className="sr-only"> need you</span>
-    </small>
+    <>
+      {hint && <kbd className="workspace-nav-kbd">{hint}</kbd>}
+      <small className="workspace-nav-count">
+        {count}
+        <span className="sr-only"> need you</span>
+      </small>
+    </>
   );
 }

@@ -59,6 +59,7 @@ experiments! {
     ClaudeContextHook = "claude-context-hook",
     ClaudePermissionHook = "claude-permission-hook",
     ClaudeToolTiming = "claude-tool-timing",
+    ClaudeCoreTools = "claude-core-tools",
 }
 
 #[derive(Deserialize)]

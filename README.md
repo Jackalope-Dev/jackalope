@@ -59,14 +59,20 @@ so other developers can find it.
 
 - Work with Codex, Claude Code, Gemini CLI, Grok Build, OpenCode, Kimi Code and
   Antigravity, or add another ACP agent, with
-  [provider-specific capabilities and limits](docs/AGENT-SUPPORT.md).
+  [provider-specific capabilities and limits](docs/AGENT-SUPPORT.md). The Agents page
+  installs, signs in and updates them and shows what each one gets.
+- Start from Inbox: answer agent questions on their cards, see what is running and how
+  each project stands, and jump to the next work that needs you.
 - Organize projects, tasks and saved ideas, then run parallel queues in isolated worktrees.
 - Send one prompt to up to four agents and compare their results side by side.
 - Plan larger work with an agent first, then run the approved plan as one task, subtasks
   or a swarm.
-- Respond to agent questions, inspect results, run checks and review patches before integration.
+- Inspect results and review readiness, checks and the patch on one page before integration.
 - Start and rejoin conversations from the [`jackalope` terminal command](docs/CLI.md).
 - Connect MCP tools and task-owned browser sessions, and schedule recurring local work.
+  Agents ask you before a click that pays, sends or deletes.
+- Install [plugins](#plugins) from Claude Code marketplaces or a local folder, starting
+  with the eleven the app ships with.
 - Keep project guidance, codebase context, reported usage and recoverable task history together.
 - Choose accounts and models, with capacity-aware routing and bounded quota handoff.
 
@@ -74,6 +80,20 @@ Agents use your own provider accounts and may incur provider charges. Worktrees
 isolate Git changes, not the operating-system privileges of agents or tools.
 Remote execution, monetary budgets and team collaboration remain future work;
 see the [roadmap](docs/ROADMAP.md).
+
+## Plugins
+
+Jackalope installs standard Claude Code plugins and gives each agent the parts it can
+use. The [plugins](plugins/README.md) folder is the directory the app ships with:
+review, debugging, testing, verification, security and documentation skills that run
+nothing on install. To add your own:
+
+1. Copy [`plugins/example-plugin`](plugins/example-plugin/README.md) to `plugins/<your-plugin>` and edit its skill.
+2. Add an entry to `plugins/.claude-plugin/marketplace.json`.
+3. Run `node scripts/check-plugins.mjs` and open a pull request.
+
+The [plugin contributor guide](plugins/CONTRIBUTING.md) has the rules, and
+[plugins and marketplaces](docs/PLUGINS.md) explains installs and consent.
 
 ## Run from source
 
@@ -108,6 +128,7 @@ covers the toolchain, focused tests, secret checks and pull-request workflow.
 | [apps/website](apps/website) | Product website, guides and sample media |
 | [apps/server](apps/server) | Optional accounts, feedback and update services |
 | [packages](packages) | Shared branding, knowledge and packages |
+| [plugins](plugins/README.md) | The plugin directory the app ships with, and the template for new plugins |
 | [docs](docs/README.md) | User workflows, architecture and contributor reference |
 | [scripts](scripts) | Verification, dependency notices and release tooling |
 

@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { moveNewWorkDraft } from '../src/drafts.ts';
-import { groupWork, isOlder, workAction, workRows, workSummary } from '../src/status.ts';
+import {
+  changesLabel,
+  groupWork,
+  isOlder,
+  mayHaveChanges,
+  statusMark,
+  workAction,
+  workRows,
+  workSummary,
+} from '../src/status.ts';
 
 const task = (fields) => ({
   id: 'run',
@@ -71,7 +80,8 @@ test('groups put unstarted conversations first, then the newest work', () => {
     [
       ['Needs you', ['waiting', 'new', 'old']],
       ['Working', ['running']],
-      ['Finished', ['done']],
+      ['Ready to review', []],
+      ['Recent', ['done']],
     ],
   );
   assert.deepEqual(
@@ -79,9 +89,70 @@ test('groups put unstarted conversations first, then the newest work', () => {
     [
       ['Needs you', 0],
       ['Working', 0],
-      ['Finished', 0],
+      ['Ready to review', 0],
+      ['Recent', 0],
     ],
   );
+});
+
+test('finished results wait in their own group, after what blocks work', () => {
+  const groups = groupWork([
+    row('result', { label: 'Ready to review', needsYou: true, working: false }),
+    row('question', { label: 'Needs your answer', needsYou: true, working: false }),
+    row('failed', { label: 'Needs attention', needsYou: true, working: false }),
+  ]);
+  assert.deepEqual(
+    groups.map(([label, items]) => [label, items.map((item) => item.id)]),
+    [
+      ['Needs you', ['question', 'failed']],
+      ['Working', []],
+      ['Ready to review', ['result']],
+      ['Recent', []],
+    ],
+  );
+});
+
+test('a status reads as a kind and a short label, and working rows carry their step', () => {
+  assert.deepEqual(statusMark({ label: 'Needs your answer' }), {
+    kind: 'question',
+    short: 'Question',
+  });
+  assert.deepEqual(statusMark({ label: 'Ready to review' }), { kind: 'review', short: 'Review' });
+  assert.deepEqual(statusMark({ label: 'Queued' }), { kind: 'queued', short: 'Queued' });
+  const [working, finished] = workRows({
+    projects: [{ id: 'p', name: 'Site' }],
+    sessions: [],
+    tasks: [
+      task({ id: 'a', taskId: 'a', activity: ['Read the footer', 'Running tests'] }),
+      task({ id: 'b', taskId: 'b', status: 'review', activity: ['Running tests'] }),
+    ],
+  });
+  assert.equal(working.step, 'Running tests');
+  assert.equal(finished.step, undefined);
+});
+
+test('a result to review shows what it changed, and only a counted zero rules a review out', () => {
+  const counted = { files: 3, added: 120, removed: 14 };
+  const [ready, working, plain] = workRows({
+    projects: [{ id: 'p', name: 'Site' }],
+    sessions: [],
+    tasks: [
+      task({ id: 'a', taskId: 'a', status: 'review', changes: counted }),
+      task({ id: 'b', taskId: 'b', status: 'running', changes: counted }),
+      task({ id: 'c', taskId: 'c', status: 'review' }),
+    ],
+  });
+  assert.deepEqual(ready.changes, counted);
+  assert.equal(working.changes, undefined);
+  assert.equal(plain.changes, undefined);
+  assert.equal(changesLabel(counted), '3 files · +120 −14');
+  assert.equal(changesLabel({ files: 1, added: 0, removed: 2 }), '1 file · −2');
+  assert.equal(changesLabel({ files: 1, added: 0, removed: 0 }), '1 file');
+  assert.equal(changesLabel({ files: 0, added: 0, removed: 0 }), 'No changes');
+  // An older host sends no counts: the review stays on offer, as before.
+  assert.equal(mayHaveChanges(undefined), true);
+  assert.equal(mayHaveChanges(counted), true);
+  assert.equal(mayHaveChanges({ files: 0, added: 0, removed: 0 }), false);
 });
 
 test('summaries count needs and work with plurals', () => {
@@ -142,7 +213,8 @@ test('queued and paused work stays under Working, as on the desktop', () => {
     [
       ['Needs you', []],
       ['Working', ['queued', 'paused']],
-      ['Finished', ['stopped']],
+      ['Ready to review', []],
+      ['Recent', ['stopped']],
     ],
   );
 });

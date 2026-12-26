@@ -44,7 +44,7 @@ useProjectStore.setState({projects:[{id:'fixture',name:'Atlas',path:'C:/fixture'
 useExecutionStore.setState({runs:[run],runners:[],loading:false,discover:async()=>{},refresh:async()=>{}});
 useLiveSessionStore.setState({sessions:[chat],runs:[],refresh:async()=>{}});
 const params=new URLSearchParams(location.search);applyThemeTokens({...DEFAULT_THEME,isDark:params.get('theme')!=='light'});
-function Fixture(){if(params.has('missing'))return <WorkPaneWindow id='missing-run' pane='changes'/>;const session=useLiveSessionStore(s=>s.sessions[0]);return <main style={{padding:24,display:'grid',gap:12,height:'100vh',overflow:'auto'}}><p>Browser fixture · no native execution</p><WorkContext run={run}><SessionTopics session={session}/></WorkContext><button onClick={()=>saveWorkFeedback(run.taskId,run.id,'Check keyboard focus on the changed button.')}>Save pane feedback</button><ProjectVerification run={{...run,verification:{command:'pnpm test',checkedAt:'2026-09-18T00:02:00Z',result:{success:false,exitCode:1,stdout:'Failed assertion',stderr:'',durationMs:100}}}} onCorrect={async()=>{throw Error('Feedback storage full')}}/><WorkFeedbackInbox taskId={run.taskId} onFeedback={text=>{window.fixture.reply=text}}/><TranscriptResult content={'## Earlier result\\nSearchable older answer'} active={false} recent={false} onOpenLink={()=>{}}/></main>};
+function Fixture(){if(params.has('missing'))return <WorkPaneWindow id='missing-run' pane='changes'/>;const session=useLiveSessionStore(s=>s.sessions[0]);const [topics,setTopics]=React.useState(false);return <main style={{padding:24,display:'grid',gap:12,height:'100vh',overflow:'auto'}}><p>Browser fixture · no native execution</p><WorkContext run={run}/><button type='button' onClick={()=>setTopics(true)}>Topics</button><SessionTopics session={session} open={topics} onOpenChange={setTopics}/><button onClick={()=>saveWorkFeedback(run.taskId,run.id,'Check keyboard focus on the changed button.')}>Save pane feedback</button><ProjectVerification run={{...run,verification:{command:'pnpm test',checkedAt:'2026-09-18T00:02:00Z',result:{success:false,exitCode:1,stdout:'Failed assertion',stderr:'',durationMs:100}}}} onCorrect={async()=>{throw Error('Feedback storage full')}}/><WorkFeedbackInbox taskId={run.taskId} onFeedback={text=>{window.fixture.reply=text}}/><TranscriptResult content={'## Earlier result\\nSearchable older answer'} active={false} recent={false} onOpenLink={()=>{}}/></main>};
 createRoot(document.getElementById('root')).render(<Fixture/>);
 `,
 );
@@ -146,7 +146,7 @@ try {
     await page.getByText('Searchable older answer', { exact: false }).scrollIntoViewIfNeeded();
     await page.getByRole('heading', { name: 'Earlier result' }).waitFor();
     await page.getByRole('button', { name: 'Ask agent to fix' }).click();
-    await page.getByText('Error: Feedback storage full', { exact: true }).waitFor();
+    await page.getByText('Feedback storage full', { exact: false }).first().waitFor();
     assert.equal(await page.getByRole('button', { name: 'Ask agent to fix' }).isEnabled(), true);
     assert.ok(
       await page.evaluate(() =>

@@ -12,7 +12,7 @@ import {
   SegmentedControl,
 } from '@jackalope/ui';
 import { Blocks, ExternalLink, KeyRound, MoreHorizontal } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   type AppState,
   appState,
@@ -52,7 +52,7 @@ const stateLabel: Record<AppState, { label: string; variant: 'success' | 'warnin
  * Connects third-party apps through the user's own Composio project. Every
  * connected app reaches agents through one managed on-demand connection.
  */
-export function ConnectedApps() {
+export function ConnectedApps({ subnav }: { subnav?: ReactNode }) {
   const [status, setStatus] = useState<ComposioStatus | null>(null);
   const [error, setError] = useState('');
   const load = useCallback(async () => {
@@ -69,6 +69,7 @@ export function ConnectedApps() {
   return (
     <WorkspacePage className="connected-apps">
       <WorkspaceHeading title="Connected apps" />
+      {subnav}
       {!isTauriEnvironment() && (
         <InlineNotice>Connected apps are available in the desktop app.</InlineNotice>
       )}

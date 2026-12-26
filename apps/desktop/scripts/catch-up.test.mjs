@@ -7,7 +7,7 @@ import {
   catchUpHeadline,
   plainSummary,
 } from '../src/lib/catch-up.ts';
-import { collectWork, workPresence } from '../src/lib/task-collection.ts';
+import { collectWork } from '../src/lib/task-collection.ts';
 
 const since = '2026-10-30T09:00:00.000Z';
 const base = {
@@ -43,7 +43,6 @@ function catchUp(runs, extra = {}) {
     items: collectWork(null, [], runs),
     runs,
     since,
-    actionFor: (item) => workPresence(item).action,
     ...extra,
   });
 }
@@ -65,6 +64,13 @@ test('work the person already opened after it changed is not reported again', ()
   const run = { ...base, id: 'r', taskId: 'r', verification: passed };
   assert.equal(catchUp([run], { seen: { r: '2026-10-30T10:05:00.000Z' } }), null);
   assert.ok(catchUp([run], { seen: { r: '2026-10-30T09:30:00.000Z' } }));
+});
+
+test('the inbox still lists a waiting call the person has already opened', () => {
+  const run = { ...base, id: 'r', taskId: 'r', verification: passed };
+  const opened = { seen: { r: '2026-10-30T10:05:00.000Z' }, always: true };
+  assert.equal(catchUp([run], opened).waiting.length, 1);
+  assert.deepEqual(catchUp([run], opened).happened, []);
 });
 
 test('a passing review names the call, its evidence, low risk and the next step', () => {
@@ -118,7 +124,7 @@ test('a passing review names the call, its evidence, low risk and the next step'
   ]);
   assert.equal(decision.risk.level, 'low');
   assert.equal(decision.suggestion, 'Review the changes, then merge them.');
-  assert.equal(decision.action, 'Review and merge');
+  assert.equal(decision.action, 'Review changes');
 });
 
 test('a review without checks says the risk is unknown and suggests nothing', () => {
@@ -267,5 +273,5 @@ test('a failing result opens the task instead of offering a merge', () => {
   };
   const [decision] = catchUp([run]).waiting;
   assert.equal(decision.kind, 'failed-check');
-  assert.equal(decision.action, 'Open task');
+  assert.equal(decision.action, 'See failed checks');
 });

@@ -206,7 +206,8 @@ fn changed_sources(runs: &[TaskRun]) -> Vec<&TaskRun> {
 }
 
 /// Images and PDFs each source attempt added or changed since its base, committed or not,
-/// leaving out Jackalope's own folders, which are listed separately.
+/// leaving out Jackalope's own folders, which are listed separately, and what workspace
+/// preparation left untouched.
 fn changed(runs: &[TaskRun]) -> Vec<LibraryFile> {
     let mut files = Vec::new();
     for run in changed_sources(runs) {
@@ -230,6 +231,7 @@ fn changed(runs: &[TaskRun]) -> Vec<LibraryFile> {
             continue;
         };
         let untracked = repo::untracked_files(workspace, Policy::Inspection).unwrap_or_default();
+        let prepared = super::tasks::prepared_files::untouched(workspace, &run.prepared_files);
         let mut seen = HashSet::new();
         let mut kept = 0;
         for relative in diff
@@ -243,6 +245,7 @@ fn changed(runs: &[TaskRun]) -> Vec<LibraryFile> {
             }
             let ours = relative.starts_with(".jackalope/") || relative.starts_with(".worktrees/");
             if ours
+                || prepared.contains(&relative)
                 || !CHANGED_TYPES.contains(&file_extension(Path::new(&relative)).as_str())
                 || !seen.insert(relative.clone())
             {
@@ -663,6 +666,30 @@ mod tests {
         assert!(files
             .iter()
             .all(|file| file.run_id.as_deref() == Some("task")));
+
+        // An image the setup command wrote is listed only once it is edited.
+        let scratch = base.join("scratch");
+        let before = super::super::tasks::prepared_files::tree(&worktree, &scratch).unwrap();
+        std::fs::write(worktree.join("generated.png"), "setup").unwrap();
+        let mut prepared = task.clone();
+        prepared.prepared_files = super::super::tasks::prepared_files::capture(
+            &worktree,
+            &prepared.base_head,
+            &before,
+            &[],
+            &scratch,
+        )
+        .unwrap();
+        let listed = |task: &TaskRun| {
+            changed(std::slice::from_ref(task))
+                .iter()
+                .any(|file| file.name == "generated.png")
+        };
+        assert!(listed(&task));
+        assert!(!listed(&prepared));
+        std::fs::write(worktree.join("generated.png"), "edited").unwrap();
+        assert!(listed(&prepared));
+        std::fs::remove_file(worktree.join("generated.png")).unwrap();
 
         let roots = roots(&[task]);
         let allowed: HashSet<PathBuf> =

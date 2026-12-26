@@ -386,6 +386,54 @@ impl App {
         }
     }
 
+    /// Ctrl+G: edits the open plan when nothing is being typed, and otherwise
+    /// the draft.
+    pub(super) fn request_edit(&mut self) {
+        if self.editor.is_empty() && self.plan_view().is_some() {
+            self.request_plan_edit();
+        } else {
+            self.prompt_edit = true;
+        }
+    }
+
+    /// Opens the draft in `$VISUAL` or `$EDITOR` and puts what was saved back
+    /// in the input.
+    pub(super) fn edit_prompt_externally(
+        &mut self,
+        terminal: &mut ratatui::DefaultTerminal,
+        enhanced: bool,
+    ) -> Result<(), String> {
+        let draft = self.editor.text().to_string();
+        let path =
+            std::env::temp_dir().join(format!("jackalope-message-{}.md", std::process::id()));
+        std::fs::write(&path, &draft).map_err(|error| error.to_string())?;
+        super::leave_modes(enhanced);
+        ratatui::restore();
+        let status = editor_command(&path).status();
+        crossterm::terminal::enable_raw_mode().map_err(|error| error.to_string())?;
+        crossterm::execute!(std::io::stdout(), crossterm::terminal::EnterAlternateScreen)
+            .map_err(|error| error.to_string())?;
+        super::enter_modes();
+        terminal.clear().map_err(|error| error.to_string())?;
+        let edited = std::fs::read_to_string(&path).map_err(|error| error.to_string());
+        let _ = std::fs::remove_file(&path);
+        match (status, edited) {
+            (Ok(status), Ok(edited)) if status.success() => {
+                // Editors end a file with a newline the message does not want.
+                let edited = edited.replace("\r\n", "\n");
+                self.editor.set(edited.trim_end_matches('\n').to_string());
+            }
+            (Ok(_), _) => self.flash(
+                "The editor exited with an error; the draft is unchanged",
+                Tone::Warning,
+            ),
+            (Err(error), _) => {
+                self.note(format!("Could not open an editor: {error}. Set $EDITOR."))
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn edit_plan_externally(
         &mut self,
         terminal: &mut ratatui::DefaultTerminal,

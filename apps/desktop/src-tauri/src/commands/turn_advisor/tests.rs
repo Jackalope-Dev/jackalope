@@ -506,6 +506,45 @@ fn changes_are_unavailable_without_a_workspace_and_base() {
 }
 
 #[test]
+fn changes_leave_out_what_setup_left_untouched() {
+    let root = std::env::temp_dir().join(format!("jackalope-advisor-{}", Uuid::new_v4()));
+    std::fs::create_dir_all(&root).unwrap();
+    let git = |args: &[&str]| repo::git(&root, args, Policy::Isolated).unwrap();
+    git(&["init", "-q"]);
+    std::fs::write(root.join("src.txt"), "one\n").unwrap();
+    std::fs::write(root.join("yarn.lock"), "old\n").unwrap();
+    git(&["add", "."]);
+    git(&[
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@t",
+        "commit",
+        "-qm",
+        "base",
+    ]);
+    let mut run = turn("a", "x");
+    run.workspace = root.to_string_lossy().into_owned();
+    run.base_head = git(&["rev-parse", "HEAD"]);
+    let scratch = root.join(".git").join("jackalope-test");
+    let before = prepared_files::tree(&root, &scratch).unwrap();
+    std::fs::write(root.join("yarn.lock"), "resolved by setup\n").unwrap();
+    std::fs::write(root.join("setup.log"), "installed\n").unwrap();
+    run.prepared_files =
+        prepared_files::capture(&root, &run.base_head, &before, &[], &scratch).unwrap();
+    assert_eq!(changes(&run), "(No files changed.)");
+    std::fs::write(root.join("src.txt"), "one\ntwo\n").unwrap();
+    std::fs::write(root.join("notes.txt"), "from the agent\n").unwrap();
+    let text = changes(&run);
+    assert!(text.contains(" src.txt | +1 -0"), "{text}");
+    assert!(text.contains("New files: notes.txt"), "{text}");
+    assert!(text.contains("+two"), "{text}");
+    assert!(!text.contains("yarn.lock"), "{text}");
+    assert!(!text.contains("setup.log"), "{text}");
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
 fn settings_default_off_and_validate_their_limits() {
     let settings = AdvisorSettings::default();
     assert!(!settings.enabled);

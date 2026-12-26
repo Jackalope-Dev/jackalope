@@ -359,7 +359,7 @@ fn save_files(
     message: &str,
 ) -> Result<(String, integration::IntegrationSource), String> {
     let workspace = Path::new(&run.workspace);
-    let source = integration::snapshot(run, directory)?;
+    let source = integration::files_snapshot(run, directory)?;
     let commit = repo::synthetic_commit(
         workspace,
         &source.tree,
@@ -416,7 +416,7 @@ fn safety_snapshot(
     reference: &str,
 ) -> Result<SafetySnapshot, String> {
     let workspace = Path::new(&run.workspace);
-    let source = integration::snapshot(run, directory)?;
+    let source = integration::files_snapshot(run, directory)?;
     let head_tree = repo::git(workspace, &["rev-parse", "HEAD^{tree}"], Policy::Snapshot)?;
     let staged = index_tree(workspace, directory)?;
     let index = (staged != head_tree).then_some(staged);

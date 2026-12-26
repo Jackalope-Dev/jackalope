@@ -4,7 +4,7 @@ import path from 'node:path';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
 
-// Renders project setup's "We found these repositories" step and the Find projects dialog
+// Renders project setup's repository list and the Find projects dialog
 // with a fixture scan and a fake native bridge. Nothing on this computer is scanned and no
 // project is saved outside the page.
 const server = process.env.JACKALOPE_PREVIEW_URL
@@ -80,11 +80,21 @@ try {
   );
   await page.emulateMedia({ reducedMotion: 'reduce' });
 
-  // While the scan runs, setup says so and can move on to choosing a folder.
+  // The step renders at once: while the scan runs it says so, and a folder can already be
+  // chosen. That folder stays listed and chosen when the scan fills the list in.
   await page.goto(`${url}/?slow`, { waitUntil: 'domcontentloaded', timeout: 60000 });
-  await page.getByRole('heading', { name: 'Looking for your repositories' }).waitFor();
-  await page.getByRole('button', { name: 'Choose a folder or create one' }).waitFor();
-  await page.getByRole('heading', { name: 'We found these repositories' }).waitFor();
+  await page.getByRole('heading', { name: 'Choose a project' }).waitFor();
+  await page.getByText('Looking for repositories on this computer…').waitFor();
+  await page.screenshot({ path: `${output}/scanning-light.png` });
+  await page.getByRole('button', { name: 'Choose a folder…' }).click();
+  await page.getByRole('checkbox', { name: /manual/ }).waitFor();
+  await page.getByRole('checkbox', { name: /atlas/ }).waitFor();
+  assert.ok(await page.getByRole('checkbox', { name: /manual/ }).isChecked());
+  assert.ok(
+    !(await page.getByRole('checkbox', { name: /atlas/ }).isChecked()),
+    'a folder chosen during the scan is the only choice',
+  );
+  await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
 
   // The recommended ones start chosen; keyboard toggles a row.
   const choices = page.getByRole('group', { name: 'Repositories to add as projects' });
@@ -101,7 +111,7 @@ try {
   await page.getByRole('button', { name: 'Add 2 projects' }).waitFor();
 
   // Another folder joins the list, chosen.
-  await page.getByRole('button', { name: 'Add another folder…' }).click();
+  await page.getByRole('button', { name: 'Choose a folder…' }).click();
   await choices.getByRole('checkbox', { name: /manual/ }).waitFor();
   assert.ok(await choices.getByRole('checkbox', { name: /manual/ }).isChecked());
   for (const width of [1280, 960, 680]) {
@@ -148,15 +158,17 @@ try {
     { path: '/Fixture/elsewhere/manual', verify: 'pnpm test' },
   ]);
 
-  // Moving on goes to the folder picker.
+  // The manual form creates a project or takes a pasted path, and leads back to the list.
   await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
-  await page.getByRole('heading', { name: 'We found these repositories' }).waitFor();
-  await page.getByRole('button', { name: 'Choose a folder or create one' }).click();
-  await page.getByRole('heading', { name: 'Choose a project' }).waitFor();
+  await page.getByRole('checkbox', { name: /atlas/ }).waitFor();
+  await page.getByRole('button', { name: 'Create a project or paste a path' }).click();
+  await page.getByLabel('Repository folder').waitFor();
+  await page.getByRole('button', { name: 'Repositories on this computer' }).click();
+  await page.getByRole('checkbox', { name: /atlas/ }).waitFor();
 
   // Adding a project later offers the same list, without repositories that are projects.
   await page.goto(`${url}/?existing`, { waitUntil: 'domcontentloaded', timeout: 60000 });
-  await page.getByRole('heading', { name: 'We found these repositories' }).waitFor();
+  await page.getByRole('heading', { name: 'Choose a project' }).waitFor();
   await page
     .getByRole('group', { name: 'Repositories to add as projects' })
     .getByRole('checkbox', { name: /beacon/ })

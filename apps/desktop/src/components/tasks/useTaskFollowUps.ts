@@ -5,6 +5,7 @@ import { invokeNative } from '../../lib/native/transport';
 import type { TaskRun } from '../../lib/run-types';
 import type { TaskFollowUp } from '../../lib/task-followups';
 import { latestAttempt } from '../../lib/task-workflow';
+import { visibleInterval } from '../../lib/visible-interval';
 import { useExecutionStore } from '../../stores/executionStore';
 
 // Follow-ups can be queued from other windows and the terminal, so the queue is
@@ -80,10 +81,10 @@ export function useTaskFollowUps({
       }
     };
     void load();
-    const interval = setInterval(() => void load(), live ? BUSY_POLL_MS : IDLE_POLL_MS);
+    const stop = visibleInterval(() => void load(), live ? BUSY_POLL_MS : IDLE_POLL_MS);
     return () => {
       alive = false;
-      clearInterval(interval);
+      stop();
     };
   }, [run.id, run.taskId, refresh, live]);
 

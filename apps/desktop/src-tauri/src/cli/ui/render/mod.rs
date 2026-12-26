@@ -624,7 +624,22 @@ pub(super) fn status_parts(app: &App) -> (String, Color, Vec<Span<'static>>) {
     if app.sharpening {
         parts.push(Span::styled("  sharpening your draft…", accent));
     }
-    if app.scroll_top.is_some() {
+    if let Some(find) = &app.find {
+        let query: String = find.query.chars().take(24).collect();
+        parts.push(Span::styled(
+            format!(
+                "  \"{query}\" {} of {} · n/N step · Esc done",
+                find.current + 1,
+                find.matches.len()
+            ),
+            accent,
+        ));
+    } else if app.scroll_top.is_some() && app.new_below > 0 {
+        parts.push(Span::styled(
+            format!("  {} new below · Esc or End for the latest", app.new_below),
+            accent,
+        ));
+    } else if app.scroll_top.is_some() {
         parts.push(Span::styled("  scrolled back, Esc to return", muted));
     }
     if let Some((text, tone, _)) = &app.flash {

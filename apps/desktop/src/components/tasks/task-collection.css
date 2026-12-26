@@ -268,23 +268,7 @@
 }
 /* Needs-you work outside the filtered project: a quiet line, never a second list. */
 .work-elsewhere {
-  padding: 10px;
-  color: var(--color-text-secondary);
-  font-size: var(--text-sm);
-}
-.work-elsewhere-action {
-  color: var(--color-accent-ink);
-  font-weight: 500;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-.work-elsewhere-action:hover {
-  text-decoration-thickness: 2px;
-}
-.work-elsewhere-action:focus-visible {
-  outline: 2px solid var(--color-border-focus);
-  outline-offset: 2px;
-  border-radius: var(--radius-xs);
+  padding: 6px 0;
 }
 .work-subgroup {
   padding: 10px 10px 4px;

@@ -35,6 +35,18 @@ impl App {
             self.quit = true;
             return;
         }
+        // From anywhere, the board included: the next conversation waiting on you.
+        if key.code == KeyCode::Char('0') && key.modifiers.contains(KeyModifiers::ALT) && !control {
+            self.next_needing();
+            return;
+        }
+        if self.peek.is_some() {
+            if self.picker_is(PickerKind::Board) {
+                self.peek_key(key);
+                return;
+            }
+            self.peek = None;
+        }
         if self.picker.is_some() {
             self.picker_key(key);
             return;
@@ -65,8 +77,22 @@ impl App {
             && self.picker.is_none()
             && self.question().is_none()
             && self.pending_deviation().is_some();
+        let finding = self.find.is_some();
         let editor = &mut self.editor;
         match key.code {
+            // While a search is stepped through, n and N move between matches.
+            KeyCode::Char('n') if finding && !control && !alt && editor.is_empty() => {
+                self.step_find(true)
+            }
+            KeyCode::Char('N') if finding && !control && !alt && editor.is_empty() => {
+                self.step_find(false)
+            }
+            KeyCode::Esc if finding && editor.is_empty() => {
+                self.find = None;
+                self.scroll_top = None;
+            }
+            KeyCode::Char('f') if control && editor.is_empty() => editor.set("/find ".into()),
+            KeyCode::Char('v') if alt && !control => self.attach_clipboard(),
             KeyCode::Char(digit @ '1'..='9') if alt && !control => {
                 self.jump_session(digit as usize - '1' as usize)
             }
@@ -75,9 +101,11 @@ impl App {
             KeyCode::Char('z') if control => self.suspend = cfg!(unix),
             KeyCode::Char('o') if control => self.toggle_panel(),
             KeyCode::Char('t') if control => self.toggle_top_bar(),
-            KeyCode::Char('g') if control => self.request_plan_edit(),
+            KeyCode::Char('g') if control => self.request_edit(),
             KeyCode::Up if (alt || shift) && panel => self.step_change(-1),
             KeyCode::Down if (alt || shift) && panel => self.step_change(1),
+            KeyCode::Up if alt => self.step_prompt(false),
+            KeyCode::Down if alt => self.step_prompt(true),
             // Newline without sending: Shift+Enter where the terminal reports
             // it, Alt+Enter, Ctrl+J, or a trailing backslash, which works in
             // every terminal (Windows Terminal takes Alt+Enter for full screen).
@@ -158,6 +186,10 @@ impl App {
             KeyCode::Char('f') if alt => editor.set_cursor(editor.word_end()),
             KeyCode::Left => editor.set_cursor(editor.cursor().saturating_sub(1)),
             KeyCode::Right => editor.set_cursor(editor.cursor() + 1),
+            KeyCode::End if editor.is_empty() && self.scroll_top.is_some() => {
+                self.scroll_top = None;
+                self.find = None;
+            }
             KeyCode::Home if control => editor.set_cursor(0),
             KeyCode::End if control => editor.set_cursor(editor.len()),
             KeyCode::Home => editor.set_cursor(editor.line_start()),
@@ -180,6 +212,7 @@ impl App {
                 editor.insert(&character.to_string());
                 self.history_index = None;
                 self.mention_closed = false;
+                self.find = None;
             }
             _ => {}
         }
@@ -240,6 +273,11 @@ impl App {
         let Some((_, query)) = files::mention_at(text, self.editor.cursor()) else {
             return Vec::new();
         };
+        // `@file#L10-40` names lines of a file already chosen; it is sent as
+        // written, so nothing is offered that Enter would insert over it.
+        if query.contains('#') {
+            return Vec::new();
+        }
         let wanted = query.to_lowercase();
         let mut mentions: Vec<Mention> = match &self.overview {
             Some(Ok(overview)) => overview

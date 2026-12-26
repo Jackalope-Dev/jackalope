@@ -1,10 +1,14 @@
 //! Jackalope's companion app: pairs with a desktop host's remote access and relays the
 //! companion screens' actions to it. Requests leave from here, not the webview, so the
 //! host sees an ordinary authenticated client rather than a cross-site browser request.
+//! A host is reached at its HTTPS address, through the end-to-end encrypted relay, or
+//! both (see `reach`).
 
 #[path = "../../../desktop/src-tauri/src/commands/remote/pairing.rs"]
 mod pairing;
+mod reach;
 
+use jackalope_relay::RelayOffer;
 use pairing::pairing_code;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -15,17 +19,45 @@ use tauri::{Manager, State};
 #[derive(Clone, Deserialize, Serialize)]
 struct Host {
     id: String,
+    /// Its HTTPS address; empty when it was paired through the relay alone.
     origin: String,
     token: String,
     label: String,
+    /// Its relay mailbox, when it was paired from a relay code.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    relay: Option<reach::RelayRoute>,
 }
 
-/// What the screens see of a host: never its token.
+impl Host {
+    /// Whether `other` is the same computer, so pairing it again replaces this entry.
+    fn same_computer(&self, other: &Host) -> bool {
+        match (&self.relay, &other.relay) {
+            (Some(mine), Some(theirs)) => mine.host_id == theirs.host_id,
+            _ => !self.origin.is_empty() && self.origin == other.origin,
+        }
+    }
+    fn target(&self) -> reach::Target<'_> {
+        reach::Target {
+            id: &self.id,
+            origin: &self.origin,
+            relay: self.relay.as_ref(),
+            token: &self.token,
+            label: &self.label,
+        }
+    }
+}
+
+/// What the screens see of a host: never its token or keys.
 #[derive(Serialize)]
 struct PublicHost {
     id: String,
     origin: String,
     label: String,
+    /// Reached through the relay, with or without a direct address.
+    relay: bool,
+    /// Six digits the computer shows too, right after pairing through the relay.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    verification: Option<String>,
 }
 
 impl From<&Host> for PublicHost {
@@ -34,6 +66,8 @@ impl From<&Host> for PublicHost {
             id: host.id.clone(),
             origin: host.origin.clone(),
             label: host.label.clone(),
+            relay: host.relay.is_some(),
+            verification: None,
         }
     }
 }
@@ -43,6 +77,7 @@ const MAX_HOSTS: usize = 10;
 struct Companion {
     path: PathBuf,
     hosts: Mutex<Vec<Host>>,
+    sessions: reach::Sessions,
 }
 
 impl Companion {
@@ -54,6 +89,7 @@ impl Companion {
         Self {
             path,
             hosts: Mutex::new(hosts),
+            sessions: reach::Sessions::default(),
         }
     }
 
@@ -111,42 +147,21 @@ fn pairing_target(address: &str, code: Option<&str>) -> Result<(String, String),
     Ok((url.origin().ascii_serialization(), code))
 }
 
-/// `name` is what the person calls this computer, used in errors about its replies.
-async fn post(
-    origin: &str,
-    name: &str,
-    route: &str,
-    token: Option<&str>,
-    body: &Value,
-) -> Result<Value, String> {
-    let client = reqwest::Client::builder()
-        .timeout(pairing::TIMEOUT)
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|e| e.to_string())?;
-    let mut request = client.post(format!("{origin}{route}")).json(body);
-    if let Some(token) = token {
-        request = request.bearer_auth(token);
-    }
-    let mut response = request.send().await.map_err(|_| pairing::UNREACHABLE)?;
-    let status = response.status();
-    let content_type = response
-        .headers()
-        .get(reqwest::header::CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        .map(str::to_owned);
-    let mut bytes = Vec::new();
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|_| "Connection interrupted. Try again.")?
-    {
-        if bytes.len() + chunk.len() > pairing::RESPONSE_LIMIT {
-            return Err(pairing::TOO_LARGE.into());
-        }
-        bytes.extend_from_slice(&chunk);
-    }
-    pairing::reply(status.as_u16(), content_type.as_deref(), &bytes, name)
+/// A relay offer's first direct address this app would accept for pairing, else empty.
+fn direct_origin(offer: &RelayOffer) -> String {
+    offer
+        .direct
+        .iter()
+        .flatten()
+        .find_map(|address| {
+            let url = url::Url::parse(address).ok()?;
+            let plain = url.scheme() == "https"
+                && url.host_str().is_some()
+                && url.username().is_empty()
+                && url.password().is_none();
+            plain.then(|| url.origin().ascii_serialization())
+        })
+        .unwrap_or_default()
 }
 
 #[tauri::command]
@@ -193,44 +208,86 @@ async fn companion_pair(
     if name.is_empty() || name.chars().count() > 80 {
         return Err("Use a device name up to 80 characters.".into());
     }
-    let (origin, code) = pairing_target(&link, code.as_deref())?;
+    // A code that carries a relay offer pairs through the relay; anything else is a
+    // computer's own address.
+    let offer = RelayOffer::decode(&link).ok();
+    let (origin, relay, code) = match &offer {
+        Some(offer) => (
+            direct_origin(offer),
+            Some(reach::RelayRoute::from_offer(offer)),
+            String::new(),
+        ),
+        None => {
+            let (origin, code) = pairing_target(&link, code.as_deref())?;
+            (origin, None, code)
+        }
+    };
+    let mut host = Host {
+        id: String::new(),
+        origin,
+        token: String::new(),
+        label: String::new(),
+        relay,
+    };
     {
         let hosts = state.hosts.lock().map_err(|e| e.to_string())?;
-        if hosts.len() >= MAX_HOSTS && !hosts.iter().any(|host| host.origin == origin) {
+        if hosts.len() >= MAX_HOSTS && !hosts.iter().any(|saved| saved.same_computer(&host)) {
             return Err("Remove a host before pairing another.".into());
         }
     }
-    let response = post(
-        &origin,
-        &host_label(&origin, None),
-        pairing::PAIR_ROUTE,
-        None,
-        &json!({"code": code, "name": name}),
-    )
-    .await?;
-    let token = pairing::device_token(&response)?;
-    let label = host_label(&origin, response["computer"].as_str());
-    let host = Host {
-        id: response["id"]
-            .as_str()
-            .unwrap_or(token)
-            .chars()
-            .take(64)
-            .collect(),
-        origin: origin.clone(),
-        token: token.into(),
-        label,
+    let (response, verification) = match &offer {
+        Some(offer) => {
+            let (response, shown) = state.sessions.pair(offer, &name).await?;
+            (response, Some(shown))
+        }
+        None => {
+            let response = reach::direct(
+                &host.origin,
+                &host_label(&host.origin, None),
+                pairing::PAIR_ROUTE,
+                None,
+                &json!({"code": code, "name": name}),
+                None,
+            )
+            .await
+            .map_err(|error| match error {
+                reach::DirectError::NotSent => pairing::UNREACHABLE.to_string(),
+                reach::DirectError::Failed(message) => message,
+            })?;
+            (response, None)
+        }
     };
+    let token = pairing::device_token(&response)?;
+    let computer = response["computer"]
+        .as_str()
+        .or(offer.as_ref().and_then(|offer| offer.name.as_deref()));
+    // A relay-only computer has no address to fall back on for a name.
+    let label = host_label(&host.origin, computer);
+    host.label = if label.is_empty() {
+        "Computer".into()
+    } else {
+        label
+    };
+    host.id = response["id"]
+        .as_str()
+        .unwrap_or(token)
+        .chars()
+        .take(64)
+        .collect();
+    host.token = token.into();
     let mut hosts = state.hosts.lock().map_err(|e| e.to_string())?;
     let mut next = hosts.clone();
     // Pairing the same host again replaces its old entry rather than listing it twice.
-    next.retain(|saved| saved.origin != origin);
+    next.retain(|saved| !saved.same_computer(&host));
     next.push(host.clone());
     state.save(&next).map_err(|error| {
         format!("{error} Pair again with a new link; remove the unused device on the host.")
     })?;
     *hosts = next;
-    Ok(PublicHost::from(&host))
+    Ok(PublicHost {
+        verification,
+        ..PublicHost::from(&host)
+    })
 }
 
 #[tauri::command]
@@ -240,14 +297,22 @@ async fn companion_request(
     state: State<'_, Companion>,
 ) -> Result<Value, String> {
     let host = state.host(&host)?;
-    post(
-        &host.origin,
-        &host.label,
-        pairing::REQUEST_ROUTE,
-        Some(&host.token),
-        &action,
-    )
-    .await
+    // A photo is larger than the host accepts on its request route.
+    let route = if action["action"] == "attach" {
+        pairing::ATTACH_ROUTE
+    } else {
+        pairing::REQUEST_ROUTE
+    };
+    state.sessions.send(&host.target(), route, &action).await
+}
+
+/// Tells the native layer whether the app is on screen. Relay sessions are kept only
+/// while it is; each computer's next request after a return opens a new one.
+#[tauri::command]
+fn companion_foreground(visible: bool, state: State<'_, Companion>) {
+    if !visible {
+        state.sessions.close_all();
+    }
 }
 
 /// Forgets a host on this phone. The host keeps the device until it is removed there.
@@ -260,6 +325,11 @@ fn companion_forget(host: String, state: State<'_, Companion>) -> Result<(), Str
         .cloned()
         .collect();
     state.save(&next)?;
+    for removed in hosts.iter().filter(|saved| saved.id == host) {
+        if let Some(route) = &removed.relay {
+            state.sessions.close(&route.host_id);
+        }
+    }
     *hosts = next;
     Ok(())
 }
@@ -279,7 +349,8 @@ pub fn run() {
             companion_hosts,
             companion_pair,
             companion_request,
-            companion_forget
+            companion_forget,
+            companion_foreground
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Jackalope companion");
@@ -287,7 +358,61 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::{host_label, pairing_target};
+    use super::{direct_origin, host_label, pairing_target, Host};
+    use jackalope_relay::RelayOffer;
+
+    fn offer(direct: Option<Vec<&str>>) -> RelayOffer {
+        RelayOffer {
+            v: 1,
+            relay: "wss://relay.example".into(),
+            host_id: "nEWxV7Xsxw67PWwZA3TM6w".into(),
+            host_key: "ZLEBsdC-WocEvQePmJUAH8A-jp-VIvGI3RKNmEbUhGY".into(), // gitleaks:allow (public key from the relay test vectors)
+            code: Some("ABCDEFGHJK".into()),
+            name: None,
+            direct: direct.map(|list| list.into_iter().map(Into::into).collect()),
+            expires_at: None,
+        }
+    }
+
+    #[test]
+    fn a_relay_offer_is_told_apart_from_a_direct_link() {
+        let encoded = offer(None).encode().unwrap();
+        assert!(RelayOffer::decode(&format!("jackalope://pair#p={encoded}")).is_ok());
+        assert!(RelayOffer::decode(&format!("https://host.example/#pair={CODE}")).is_err());
+        assert!(RelayOffer::decode("https://host.example/").is_err());
+    }
+
+    #[test]
+    fn an_offer_gives_only_an_https_direct_address() {
+        assert_eq!(direct_origin(&offer(None)), "");
+        assert_eq!(
+            direct_origin(&offer(Some(vec![
+                "http://plain.example",
+                "https://desk.example:8443/"
+            ]))),
+            "https://desk.example:8443"
+        );
+    }
+
+    #[test]
+    fn hosts_saved_before_the_relay_still_load_and_match_by_address() {
+        let saved: Vec<Host> = serde_json::from_str(
+            r#"[{"id":"a","origin":"https://desk.example","token":"t","label":"Desk"}]"#,
+        )
+        .unwrap();
+        assert!(saved[0].relay.is_none());
+        let mut again = saved[0].clone();
+        again.id = "b".into();
+        assert!(saved[0].same_computer(&again));
+        let mut relayed = again.clone();
+        relayed.origin = String::new();
+        relayed.relay = Some(crate::reach::RelayRoute::from_offer(&offer(None)));
+        assert!(!saved[0].same_computer(&relayed));
+        let mut other = relayed.clone();
+        other.id = "c".into();
+        assert!(relayed.same_computer(&other));
+        assert!(!serde_json::to_string(&saved).unwrap().contains("relay"));
+    }
 
     const CODE: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 

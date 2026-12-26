@@ -30,6 +30,7 @@ import { queueCommand } from '../../lib/queue';
 import { appendFeedbackDraft } from '../../lib/review-feedback';
 import type { TaskRun } from '../../lib/run-types';
 import { releaseInterrupted, stopPreview } from '../../lib/task-client';
+import { agentName } from '../../stores/agentConfigStore';
 import { useExecutionStore } from '../../stores/executionStore';
 import { useManagedTaskStore } from '../../stores/managedTaskStore';
 import { useProjectStore } from '../../stores/projectStore';
@@ -816,7 +817,7 @@ export function ManagedTaskView({ task }: { task: ManagedTask }) {
                           ? 'Planning'
                           : (work.steps.find(({ run: step }) => step?.id === run.id)?.item.title ??
                             'Follow-up')}{' '}
-                        · {run.agent} · {new Date(run.startedAt).toLocaleString()}
+                        · {agentName(run.agent)} · {new Date(run.startedAt).toLocaleString()}
                       </SelectItem>
                     ))}
                   </Select>

@@ -98,7 +98,11 @@ pub(super) fn create(run: &TaskRun, directory: &Path) -> Result<Option<Checkpoin
         return Ok(None);
     }
     let staged = repo::git(path, &["write-tree"], Inspection)?;
-    if staged != parent_tree && staged != source.tree {
+    // Staging everything also stages the files preparation left, which the checkpoint omits.
+    if staged != parent_tree
+        && staged != source.tree
+        && staged != integration::files_snapshot(run, directory)?.tree
+    {
         return Err("Staged content differs from the working copy. Review the index before committing; all files are retained.".into());
     }
     policy.validate()?;

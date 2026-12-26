@@ -525,3 +525,110 @@ async fn real_agent_browser_tabs_and_diagnostics() {
     .unwrap();
     assert_eq!(scoped["dom_snippet"], "<h1>Tabs test</h1>");
 }
+
+fn step(value: Value) -> agent::Step {
+    serde_json::from_value(value).unwrap()
+}
+
+#[test]
+fn steps_become_engine_commands_without_arbitrary_execution() {
+    let command = |value: Value| agent::plan(&step(value));
+    assert_eq!(
+        command(json!({"action":"fill","selector":"@e2","text":"Ada"})).unwrap(),
+        json!({"action":"fill","value":"Ada"})
+    );
+    assert_eq!(
+        command(json!({"action":"click","role":"button","name":"Save"})).unwrap(),
+        json!({"action":"click"})
+    );
+    assert_eq!(
+        command(json!({"action":"scroll","selector":"main"})).unwrap()["action"],
+        "scrollintoview"
+    );
+    assert_eq!(
+        command(json!({"action":"wait","text":"Saved"})).unwrap(),
+        json!({"action":"wait","text":"Saved","timeout":15_000})
+    );
+    assert_eq!(
+        command(json!({"action":"wait_url","text":"**/done"})).unwrap()["action"],
+        "waitforurl"
+    );
+    assert_eq!(
+        command(json!({"action":"wait_load"})).unwrap()["state"],
+        "networkidle"
+    );
+    assert_eq!(
+        command(json!({"action":"press","text":"Enter"})).unwrap()["key"],
+        "Enter"
+    );
+    assert_eq!(
+        command(json!({"action":"back"})).unwrap(),
+        json!({"action":"back"})
+    );
+    for refused in [
+        json!({"action":"click"}),
+        json!({"action":"fill","selector":"#name"}),
+        json!({"action":"wait"}),
+        json!({"action":"wait_load","text":"idle"}),
+        json!({"action":"upload","selector":"#file"}),
+        json!({"action":"evaluate","selector":"body","text":"1"}),
+        json!({"action":"waitforfunction","text":"1"}),
+        json!({"action":"auth","selector":"body"}),
+        json!({"action":"state_save","selector":"body"}),
+        json!({"action":"click","selector":"x".repeat(2001)}),
+    ] {
+        assert!(command(refused.clone()).is_err(), "{refused}");
+    }
+}
+
+#[test]
+fn a_batch_is_validated_whole_before_any_step_runs() {
+    let input = |value: Value| serde_json::from_value::<InteractInput>(value).unwrap();
+    let single = input(json!({"action":"click","selector":"@e1"}));
+    assert_eq!(single.steps().unwrap().len(), 1);
+    assert_eq!(single.summary(), "click on @e1");
+    let batch = input(json!({"steps":[
+        {"action":"fill","name":"Email","text":"a@b.co"},
+        {"action":"click","role":"button","name":"Save"}
+    ],"expect":{"text":"Saved"}}));
+    assert_eq!(batch.steps().unwrap().len(), 2);
+    assert_eq!(batch.summary(), "2 steps");
+    let broken = input(json!({"steps":[
+        {"action":"click","selector":"@e1"},
+        {"action":"fill","selector":"@e2"}
+    ]}));
+    assert!(broken.steps().unwrap_err().starts_with("Step 2:"));
+    assert!(input(json!({})).steps().is_err());
+    assert!(
+        input(json!({"action":"click","selector":"@e1","steps":[{"action":"back"}]}))
+            .steps()
+            .is_err()
+    );
+    let long: Vec<Value> = (0..21).map(|_| json!({"action":"back"})).collect();
+    assert!(input(json!({"steps":long})).steps().is_err());
+    assert!(input(json!({"action":"back","expect":{}})).steps().is_err());
+    assert_eq!(
+        input(json!({"action":"click","role":"button","name":"Save"})).summary(),
+        "click on button Save"
+    );
+}
+
+#[test]
+fn uploads_stay_inside_the_task_workspace() {
+    let root = std::env::temp_dir().join(format!("jl-upload-{}", uuid::Uuid::new_v4()));
+    let workspace = root.join("workspace");
+    std::fs::create_dir_all(workspace.join("docs")).unwrap();
+    std::fs::write(workspace.join("docs/report.pdf"), b"pdf").unwrap();
+    std::fs::write(root.join("outside.txt"), b"secret").unwrap();
+    let inside = agent::workspace_file(&workspace, "docs/report.pdf").unwrap();
+    assert!(Path::new(&inside).is_file());
+    for refused in ["../outside.txt", "docs", "missing.txt"] {
+        assert!(
+            agent::workspace_file(&workspace, refused).is_err(),
+            "{refused}"
+        );
+    }
+    let absolute = root.join("outside.txt");
+    assert!(agent::workspace_file(&workspace, &absolute.to_string_lossy()).is_err());
+    let _ = std::fs::remove_dir_all(root);
+}

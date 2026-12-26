@@ -19,8 +19,7 @@ Project settings → Integrations under **Agents run on**; its task agents then 
 [agents on a computer](#agents-on-a-computer)). Settings → Computers lists every
 computer with its provider and this month's spend, the compute providers, agent sign-ins
 for computers and Docker's readiness;
-cloud machines are paired, tested and removed in Devices → Cloud machines, which also
-shows them on the Devices map beside phones and other computers.
+cloud machines are paired, tested and removed in Devices → Cloud machines.
 
 When a run's agent runs on a computer (see [agents on a computer](#agents-on-a-computer)),
 belongs to a bot with a computer, or belongs to a task that was given one, in that order:
@@ -661,8 +660,22 @@ when source context reads are enabled.
 
 The browser tools on the computer start agent-browser (installed in the image at the
 version this app bundles) on the computer's own Chromium, so a server the agent starts
-there is reachable at `localhost`. They take the same requests and give the same answers
-as here. Before opening a site, and on the page each command ends on, the runner asks
+there is reachable at `localhost`. The runner looks for agent-browser's program in the
+package npm installs for the processor (`@agent-browser/cli-linux-<arch>-gnu`, inside
+agent-browser or beside it) and then in agent-browser's own `bin`, where versions before
+0.45 kept it, so one `agent.py` serves either image. The tools take the requests the
+[task browser](BROWSER-AUTOMATION.md) takes here: one action or `steps`, targets by
+selector, `@e` reference or `role` and `name`, `expect`, the `wait_url`, `wait_load`,
+`back`, `forward`, `reload` and `upload` actions, snapshot `full`, `depth` and
+`max_chars`, screenshot `selector`, `full_page` and `annotate`, and a `network`
+inspection. An action answers with `ok`, the address, `changed` and the lines that changed
+(or the controls of a new page), `done` for steps, and failed requests and page errors.
+These fields are additions: a call with only the fields an older Jackalope sends runs as
+before, and no capability or protocol number changed. Three answers differ from this
+device's. A snapshot without `interactive` returns the whole tree, as it always has on a
+computer. Changed lines are listed as removed then added, not in page order. A click on a
+control that pays, sends or deletes is not held for the person; the per-site question below
+is the computer's gate. Before opening a site, and on the page each command ends on, the runner asks
 this device through `POST /v1/policy` with kind `site`; the computer's own pages
 (the protocol's loopback hosts) and non-web addresses are not asked about. This device
 answers with the computer's per-site questions and saved decisions (allow for this task,

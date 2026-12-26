@@ -73,6 +73,7 @@ pub mod process_control;
 pub mod release;
 pub mod verification;
 
+mod click_approval;
 pub mod evidence;
 pub mod knowledge;
 pub mod monitors;
@@ -80,6 +81,7 @@ pub mod outcomes;
 pub mod permission_risk;
 pub mod permission_rules;
 pub mod planning;
+pub mod plugins;
 pub mod previews;
 pub mod question_risk;
 pub mod readiness;

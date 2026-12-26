@@ -31,22 +31,47 @@ release dates.
 - [ ] Accept the optional account in installed builds: continue without an account on a clean
   profile, run a real task, connect later, and check that expiry and revocation only turn off
   account features. Update the Microsoft Store listing to say the account is optional.
-- [ ] Accept the Overview page in an installed app with real running work, previews and
-  pull requests, and load Cloudflare swarm state app-wide so swarms appear as one item.
+- [ ] Accept Inbox's running work and project status in an installed app with real running
+  work, previews and pull requests, answer a question from an Inbox card there, and load Cloudflare swarm state app-wide so swarms appear as one item.
 - [ ] Finish the Android and iOS companion (apps/mobile): push notifications when work needs
-  you (host registration of device tokens, a server relay holding the FCM and APNs
-  credentials, generic notification text), signed device builds and CI builds for both
+  you (host registration of device tokens with the relay's push gateway and a notification
+  extension that opens sealed text), signed device builds and CI builds for both
   platforms, and on-device checks of the keyboard over the reply bar, camera scanning and
   Tailscale HTTPS pairing before any store listing.
+- [ ] Accept the companion's newer screens on Android and iOS devices against a current
+  and an older desktop host: earlier-message loading and live activity, each question
+  shape, per-file review, merge and pull request confirmation sheets, retry, agent and
+  model choice, photo attachments, usage limits, settings, pull to refresh,
+  change-aware polling, change counts on work waiting for review, Undo on a one-tap
+  answer and the reply bar above the Android keyboard.
+- [ ] Put Jackalope Relay (`apps/relay`) to use: accept relay pairing between an
+  installed desktop and Android and iOS devices on separate networks, including
+  reconnect after sleep, a photo attachment and a computer that is offline. The relay is
+  deployed and the host and companion clients pass a test against it; no installed app
+  has paired through it. Register the pairing link so a phone's camera app opens it in
+  the companion.
 - [ ] Design an always-on host (Jackalope Cloud): Jackalope running on a workstation or cloud
   machine as the coordinator, with the laptop and phone as clients, so work and the phone keep
   going while the laptop is offline. Today hosts don't relay to each other and agent computers
-  depend on the desktop that drives them.
+  depend on the desktop that drives them. The relay is its first piece and carries
+  connections only.
 - [ ] Decide how a desktop coordinates work across several hosts: a combined view of every
   paired host's work, and whether new work can be routed to an available host, while each
   host keeps execution ownership.
 - [ ] Decide whether browser tools should reach cloud machines through an authenticated
   DevTools proxy.
+- [ ] Publish the computer image (its definition installs the bundled agent-browser
+  0.45.1; the image workflow has not run) and accept the browser tools' batches, role and
+  name targets and `expect` on a built image. Give desktop control on bot and task
+  computers the same batches, targets and `expect`, and decide whether a pay, send or
+  delete click there should wait for the person as it does on this device.
+- [ ] Extend the browser and Screen tools: JPEG screenshots, attaching to the person's own
+  Chrome with consent, recorded flows that replay, and a streamed Screen view in place of
+  polling.
+- [ ] Accept the browser and desktop tool results with real agents in the installed app on
+  Windows and macOS: deltas, batched steps, role targets, `expect`, annotated
+  screenshots, network inspection, workspace uploads and the Allow once question before a
+  pay, send or delete click.
 - [ ] Add AT-SPI accessibility actions and stable refs to the in-sandbox agent.
 
 ## Agents and task execution
@@ -60,6 +85,17 @@ release dates.
   `.worktreeinclude` copies, worktree commands and their failure output, stopping a marked
   terminal on merge and archive, and an automatic cleanup pass keeping and removing the
   right worktrees.
+- [ ] Leave files preparation wrote out of the secondary change lists too, such as the
+  status bar's count.
+- [ ] Accept the finish flow in installed apps on macOS and Linux: Review and merge
+  preparing the merge, the recorded approval, the Merged state, and merge and clean up
+  with a warm agent process in the worktree or a folder another program holds.
+- [ ] Show changed-line counts on the terminal board's rows, and the update's state
+  (available, downloading, ready) in `/upgrade`.
+- [ ] Accept the terminal additions in installed builds on each platform: `/doctor`,
+  `/rewind` and `/undo`, `/attach` and clipboard image paste, the external editor,
+  `jackalope board` with peek and answer, `logs`, `rm` and desktop notifications in
+  kitty, iTerm, Ghostty, WezTerm and foot.
 - [ ] Accept Codex app-server sessions in an installed app on each platform: approvals,
   Send now, Stop, and resume after a restart.
 - [ ] Accept composer side questions (Claude fork-session, `codex exec fork`) and per-send
@@ -218,6 +254,19 @@ release dates.
   desktop, and settings sync turned off mid-sync.
 - [ ] Design a skills directory for browsing and submitting shared skills, replacing the
   Coming later section on the Skills page. Today sharing means exporting a folder.
+- [ ] Accept the Agents checklist in an installed app on each platform: each status with
+  its one action, Set up all across a sign-in and an install, Update for an npm agent and
+  for one with its own update command, and what an agent gets matching what a task shows.
+  Run a Gemini CLI task that calls a Jackalope tool through its per-task settings file,
+  including on a device with its own system settings, and Grok and Antigravity tasks at a
+  chosen effort.
+- [ ] Accept plugins in the installed app against real marketplaces: adding by
+  `owner/repo`, Git address, link and a folder on this computer, a refresh that fails, the consent sheet for a plugin
+  with hooks and MCP servers, an update whose commands changed, per-session delivery to
+  Claude Code, skills and MCP servers reaching other agents, a one-project install, and
+  turning off and uninstalling.
+- [ ] Extend plugins: a hosted catalog API for the directory, a revocation list that
+  turns off withdrawn plugins, and `npm` and `archive` sources.
 - [ ] Decide whether synced free text (learned lessons and skills) should be end-to-end
   encrypted, and how a new computer would get the key.
 - [ ] Extend codebase semantic coverage, project knowledge and scheduled continuation.

@@ -20,6 +20,10 @@ account, signing key or deployment credential is needed for source contributions
 and native tasks run without a Jackalope account. Automated tests use isolated
 account fixtures.
 
+A plugin is the quickest contribution: copy `plugins/example-plugin`, write a skill and
+run `node scripts/check-plugins.mjs`. The [plugin guide](plugins/CONTRIBUTING.md) has
+the steps and the rules, and needs no native toolchain.
+
 ## Development
 
 Use Node 26.9 or later within Node 26, pnpm 10.11.0 (pinned in package.json),

@@ -1,0 +1,8 @@
+{
+  "name": "security-review",
+  "version": "1.0.0",
+  "description": "Reviews a diff for injection, leaked secrets, missing authorization, unsafe deserialization and other ways untrusted input reaches something that matters.",
+  "author": { "name": "Jackalope" },
+  "license": "Apache-2.0",
+  "keywords": ["security", "review", "audit"]
+}

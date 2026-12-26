@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo \"example-plugin is loaded. Replace this hook or delete hooks/hooks.json.\""
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,3 @@
+# Push stays "not configured" until these are set. Never commit real values.
+# APNS_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----"
+# FCM_SERVICE_ACCOUNT={"project_id":"...","client_email":"...","private_key":"..."}

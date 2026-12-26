@@ -311,6 +311,33 @@ pub enum Request {
     /// request is named as that host names it. Answers with `Response::CodeHost`;
     /// older hosts refuse it, and clients then keep GitHub's words.
     CodeHost { session_id: String },
+    /// What the conversation has used: context, tokens and estimated cost.
+    /// Answers with `Response::Context`. Older hosts refuse this request and
+    /// the ones after it, and clients say the app needs updating.
+    Context { session_id: String },
+    /// Gives the conversation a new title.
+    Rename { session_id: String, title: String },
+    /// The turns of a conversation that can be rewound to, and the rewind that
+    /// can still be undone. Answers with `Response::RewindTurns`.
+    RewindTurns { session_id: String },
+    /// Rewinds the conversation to the turn `run_id` ran, as "Edit from here"
+    /// does in the app. `latest_run_id` is the newest attempt the person saw,
+    /// so newer work refuses the rewind. Answers with `Response::Rewound`.
+    Rewind {
+        session_id: String,
+        run_id: String,
+        latest_run_id: String,
+    },
+    /// Undoes the rewind kept on attempt `run_id`.
+    UndoRewind { session_id: String, run_id: String },
+    /// The project's tool connections, skills and standing permission rules.
+    /// Answers with `Response::Capabilities`.
+    Capabilities { project_id: String },
+    /// Saves the image or text file at `path` as a prompt attachment of the
+    /// project, as pasting it in the app does. Answers with `Response::Attached`.
+    Attach { project_path: String, path: String },
+    /// Raises the window on one of the app's pages, such as `feedback`.
+    OpenPage { page: String },
 }
 
 impl Request {
@@ -333,7 +360,12 @@ impl Request {
             | Self::Learnings { .. }
             | Self::Learning { .. }
             | Self::SetLearningArchived { .. }
-            | Self::CodeHost { .. } => true,
+            | Self::CodeHost { .. }
+            | Self::Context { .. }
+            | Self::Rename { .. }
+            | Self::RewindTurns { .. }
+            | Self::Capabilities { .. }
+            | Self::OpenPage { .. } => true,
             Self::StartSession { .. }
             | Self::Send { .. }
             | Self::Draft { .. }
@@ -352,7 +384,10 @@ impl Request {
             | Self::PlanAction { .. }
             | Self::PullRequest { .. }
             | Self::BrowserProfile { .. }
-            | Self::Computer { .. } => false,
+            | Self::Computer { .. }
+            | Self::Rewind { .. }
+            | Self::UndoRewind { .. }
+            | Self::Attach { .. } => false,
         }
     }
 }
@@ -498,6 +533,64 @@ pub struct SessionSummary {
     pub agent: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub step: Option<String>,
+    /// The branch the latest run works on, for the board. Absent when it has
+    /// none or from older hosts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
+}
+
+/// What a conversation has used so far, as `/context` shows it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContextView {
+    /// Tokens in the latest turn's context, when the agent reports it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub used: Option<u64>,
+    /// The model's context window, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window: Option<u64>,
+    /// Tokens across every turn of the conversation.
+    #[serde(default)]
+    pub input: u64,
+    #[serde(default)]
+    pub output: u64,
+    #[serde(default)]
+    pub cache_read: u64,
+    #[serde(default)]
+    pub cache_write: u64,
+    /// Estimated cost in US dollars, when every turn that reported usage
+    /// carried one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost_usd: Option<f64>,
+    /// Turns counted, and whether any of them reported no usage.
+    #[serde(default)]
+    pub turns: u32,
+    #[serde(default)]
+    pub unreported: bool,
+}
+
+/// A turn a conversation can be rewound to.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RewindTurn {
+    pub run_id: String,
+    /// The newest attempt when this was read; sent back with the rewind.
+    pub latest_run_id: String,
+    /// The turn's position among the turns in effect, from 1.
+    pub turn: u32,
+    /// Turns the rewind would undo: this one and every later one.
+    pub undone: u32,
+    /// The person's own messages that started the turn.
+    pub prompt: String,
+}
+
+/// One row of `/mcp`, `/skills` or `/permissions`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CapabilityRow {
+    pub name: String,
+    #[serde(default)]
+    pub detail: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -875,6 +968,32 @@ pub enum Response {
     Computer {
         computer: Option<ComputerView>,
     },
+    Context {
+        context: ContextView,
+    },
+    /// `undo` is the attempt holding a rewind that can still be undone.
+    RewindTurns {
+        turns: Vec<RewindTurn>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        undo: Option<String>,
+    },
+    /// The rewound turn's prompt, to edit and send again.
+    Rewound {
+        prompt: String,
+    },
+    Capabilities {
+        #[serde(default)]
+        connections: Vec<CapabilityRow>,
+        #[serde(default)]
+        skills: Vec<CapabilityRow>,
+        /// Standing rules that let matching commands run without asking.
+        #[serde(default)]
+        rules: Vec<String>,
+    },
+    /// Where the attachment was saved.
+    Attached {
+        path: String,
+    },
 }
 
 /// What a code host calls a change request: GitLab's merge request, otherwise
@@ -1118,7 +1237,10 @@ fn response_timeout(request: &Request) -> Duration {
         Request::MergePrepare { .. } | Request::MergeApply { .. } | Request::PullRequest { .. } => {
             DELIVERY_TIMEOUT
         }
-        Request::Sharpen { .. } => SHARPEN_TIMEOUT,
+        // A Codex rewind forks its thread, and a large tree takes a while to restore.
+        Request::Sharpen { .. } | Request::Rewind { .. } | Request::UndoRewind { .. } => {
+            SHARPEN_TIMEOUT
+        }
         _ => RESPONSE_TIMEOUT,
     }
 }
@@ -1410,6 +1532,46 @@ mod tests {
         let none: Response =
             serde_json::from_str(r#"{"response":"computer","computer":null}"#).unwrap();
         assert!(matches!(none, Response::Computer { computer: None }));
+    }
+
+    #[test]
+    fn terminal_convenience_requests_are_additive() {
+        let context = serde_json::to_string(&Request::Context {
+            session_id: "s".into(),
+        })
+        .unwrap();
+        assert_eq!(context, r#"{"request":"context","session_id":"s"}"#);
+        let rewind: Request = serde_json::from_str(
+            r#"{"request":"rewind","session_id":"s","run_id":"r1","latest_run_id":"r3"}"#,
+        )
+        .unwrap();
+        assert!(!rewind.is_idempotent());
+        assert!(matches!(rewind, Request::Rewind { run_id, .. } if run_id == "r1"));
+        // Figures a host does not report read as absent, not as zero context.
+        let sparse: Response =
+            serde_json::from_str(r#"{"response":"context","context":{"input":10}}"#).unwrap();
+        assert!(matches!(
+            sparse,
+            Response::Context { context } if context.input == 10 && context.used.is_none()
+        ));
+        let turns: Response =
+            serde_json::from_str(r#"{"response":"rewind-turns","turns":[]}"#).unwrap();
+        assert!(matches!(turns, Response::RewindTurns { undo: None, .. }));
+        let rows: Response = serde_json::from_str(
+            r#"{"response":"capabilities","connections":[{"name":"github"}]}"#,
+        )
+        .unwrap();
+        assert!(matches!(
+            rows,
+            Response::Capabilities { connections, skills, rules }
+                if connections[0].name == "github" && skills.is_empty() && rules.is_empty()
+        ));
+        // A conversation list from an older host has no branches.
+        let summary: SessionSummary = serde_json::from_str(
+            r#"{"id":"s","title":"t","projectId":"p","paused":false,"pending":0,"error":null,"updatedAt":""}"#,
+        )
+        .unwrap();
+        assert_eq!(summary.branch, None);
     }
 
     #[test]

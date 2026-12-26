@@ -88,6 +88,19 @@ pub enum Command {
     Plans {
         json: bool,
     },
+    /// `board` / `agents`: the conversation view, opened on the board.
+    Board,
+    /// `doctor`: check what the command depends on.
+    Doctor,
+    /// `logs <id>`: print a conversation's transcript.
+    Logs {
+        id: String,
+    },
+    /// `rm <id>`: archive a conversation.
+    Remove {
+        id: String,
+        yes: bool,
+    },
     Help,
     Version,
 }
@@ -101,6 +114,8 @@ pub struct Cli {
     pub profile: Option<String>,
     /// `--init`: create a repository in the current directory when it has none.
     pub init: bool,
+    /// `--name <title>`: the title of the conversation `-p` starts.
+    pub name: Option<String>,
 }
 
 const USAGE: &str = "Run 'jackalope help' to see what is available.";
@@ -113,7 +128,7 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Cli, String>
     let (mut print, mut json, mut resume, mut help, mut version, mut init) =
         (false, false, false, false, false, false);
     let (mut pick, mut stream, mut stat, mut yes, mut ready) = (false, false, false, false, false);
-    let (mut message, mut title) = (None, None);
+    let (mut message, mut title, mut run_name) = (None, None, None);
     let mut cold_start = None;
     let (mut agent, mut model, mut profile, mut timeout) = (None, None, None, None);
     let mut compare: Option<Vec<String>> = None;
@@ -146,6 +161,7 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Cli, String>
             "--ready" => ready = true,
             "-m" | "--message" => message = Some(value("--message")?),
             "--title" => title = Some(value("--title")?),
+            "--name" => run_name = Some(value("--name")?),
             "-c" | "--continue" => resume = true,
             "-r" | "--resume" => pick = true,
             "-h" | "--help" => help = true,
@@ -189,6 +205,7 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Cli, String>
                     | "--timeout"
                     | "--message"
                     | "--title"
+                    | "--name"
             )
         {
             return Err(format!("{name} does not take a value. {USAGE}"));
@@ -374,6 +391,27 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Cli, String>
                     id: argument().ok_or("Which conversation? Run 'jackalope ls' to see them.")?,
                 }
             }
+            Some("board" | "agents") => {
+                extra(1)?;
+                Command::Board
+            }
+            Some("doctor") => {
+                extra(1)?;
+                Command::Doctor
+            }
+            Some("logs") => {
+                extra(2)?;
+                Command::Logs {
+                    id: argument().ok_or("Which conversation? Run 'jackalope ls' to see them.")?,
+                }
+            }
+            Some("rm") => {
+                extra(2)?;
+                Command::Remove {
+                    id: argument().ok_or("Which conversation? Run 'jackalope ls' to see them.")?,
+                    yes,
+                }
+            }
             Some(other) => {
                 return Err(format!("Unknown command '{other}'. {USAGE}"));
             }
@@ -409,11 +447,22 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Cli, String>
             | Command::PullRequest { .. }
             | Command::PlanApprove { .. }
             | Command::PlanRounds { .. }
+            | Command::Remove { .. }
     );
     if yes && !delivers {
         return Err(format!(
-            "--yes applies to merge, pr, plan approve and plan rounds. {USAGE}"
+            "--yes applies to merge, pr, rm, plan approve and plan rounds. {USAGE}"
         ));
+    }
+    match &command {
+        Command::Once { compare, .. } if run_name.is_some() && !compare.is_empty() => {
+            return Err(format!(
+                "--name titles one conversation; use it without --agents. {USAGE}"
+            ));
+        }
+        Command::Once { .. } => {}
+        _ if run_name.is_some() => return Err(format!("--name applies to -p. {USAGE}")),
+        _ => {}
     }
     if message.is_some() {
         return Err(format!("--message applies to merge. {USAGE}"));
@@ -468,6 +517,7 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Cli, String>
         cold_start,
         profile,
         init,
+        name: run_name,
     })
 }
 
@@ -725,6 +775,44 @@ mod tests {
         assert!(parse_line(&["-p", "--agents=a,b", "--agent", "c", "x"]).is_err());
         assert!(parse_line(&["-p", "--agents=a,b", "--model", "m", "x"]).is_err());
         assert!(parse_line(&["--agents=a,b"]).is_err());
+    }
+
+    #[test]
+    fn the_board_doctor_logs_and_rm_parse() {
+        assert_eq!(command(&["board"]), Command::Board);
+        assert_eq!(command(&["agents"]), Command::Board);
+        assert_eq!(command(&["doctor"]), Command::Doctor);
+        assert_eq!(
+            command(&["logs", "ab12"]),
+            Command::Logs { id: "ab12".into() }
+        );
+        assert_eq!(
+            command(&["rm", "ab12", "--yes"]),
+            Command::Remove {
+                id: "ab12".into(),
+                yes: true,
+            }
+        );
+        assert!(parse_line(&["logs"]).is_err());
+        assert!(parse_line(&["rm"]).is_err());
+        assert!(parse_line(&["doctor", "now"]).is_err());
+        assert!(parse_line(&["board", "--json"]).is_err());
+    }
+
+    #[test]
+    fn a_one_shot_run_can_name_its_conversation() {
+        let named = parse_line(&["-p", "--name", "Nightly fix", "fix it"]).unwrap();
+        assert_eq!(named.name.as_deref(), Some("Nightly fix"));
+        assert_eq!(
+            parse_line(&["-p", "--name=Nightly", "fix it"])
+                .unwrap()
+                .name,
+            Some("Nightly".into())
+        );
+        assert_eq!(parse_line(&["-p", "fix it"]).unwrap().name, None);
+        assert!(parse_line(&["ls", "--name", "x"]).is_err());
+        assert!(parse_line(&["--name", "x"]).is_err());
+        assert!(parse_line(&["-p", "--agents=a,b", "--name", "x", "fix"]).is_err());
     }
 
     #[test]

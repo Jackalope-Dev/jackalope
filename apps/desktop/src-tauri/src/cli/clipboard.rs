@@ -62,6 +62,90 @@ fn native(text: &str) -> bool {
     })
 }
 
+/// Saves the image on the clipboard as a PNG in the temporary folder and
+/// returns its path. `None` when the clipboard holds no image, or no tool here
+/// can read one; over SSH the clipboard is the remote machine's, not the person's.
+pub fn image() -> Option<std::path::PathBuf> {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_millis())
+        .unwrap_or_default();
+    let path = std::env::temp_dir().join(format!(
+        "jackalope-paste-{}-{stamp}.png",
+        std::process::id()
+    ));
+    let target = path.to_string_lossy().into_owned();
+    let saved = if cfg!(windows) {
+        const POWERSHELL: &str = "Add-Type -AssemblyName System.Windows.Forms,System.Drawing; \
+            $image = [Windows.Forms.Clipboard]::GetImage(); \
+            if ($null -eq $image) { exit 1 }; \
+            $image.Save($env:JACKALOPE_PASTE_PATH, [Drawing.Imaging.ImageFormat]::Png)";
+        quiet(
+            Command::new("powershell")
+                .args([
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-Sta",
+                    "-Command",
+                    POWERSHELL,
+                ])
+                .env("JACKALOPE_PASTE_PATH", &path),
+        )
+    } else if cfg!(target_os = "macos") {
+        quiet(Command::new("pngpaste").arg(&path))
+            || quiet(Command::new("osascript").args([
+                "-e",
+                "on run argv",
+                "-e",
+                "set target to open for access POSIX file (item 1 of argv) with write permission",
+                "-e",
+                "write (the clipboard as «class PNGf») to target",
+                "-e",
+                "close access target",
+                "-e",
+                "end run",
+                target.as_str(),
+            ]))
+    } else {
+        let tools: [(&str, &[&str]); 2] = [
+            ("wl-paste", &["--type", "image/png"]),
+            (
+                "xclip",
+                &["-selection", "clipboard", "-t", "image/png", "-o"],
+            ),
+        ];
+        tools.iter().any(|(program, args)| {
+            Command::new(program)
+                .args(*args)
+                .stdin(Stdio::null())
+                .stderr(Stdio::null())
+                .output()
+                .is_ok_and(|output| {
+                    output.status.success()
+                        && !output.stdout.is_empty()
+                        && std::fs::write(&path, &output.stdout).is_ok()
+                })
+        })
+    };
+    // A tool can exit cleanly having written nothing.
+    let holds_image = std::fs::metadata(&path).is_ok_and(|metadata| metadata.len() > 0);
+    if saved && holds_image {
+        Some(path)
+    } else {
+        let _ = std::fs::remove_file(&path);
+        None
+    }
+}
+
+fn quiet(command: &mut Command) -> bool {
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
 fn base64(bytes: &[u8]) -> String {
     const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);

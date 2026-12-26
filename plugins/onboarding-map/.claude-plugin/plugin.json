@@ -1,0 +1,8 @@
+{
+  "name": "onboarding-map",
+  "version": "1.0.0",
+  "description": "Maps an unfamiliar repository: what it is, how to run and check it, where things live and where to start reading.",
+  "author": { "name": "Jackalope" },
+  "license": "Apache-2.0",
+  "keywords": ["onboarding", "architecture", "exploration"]
+}

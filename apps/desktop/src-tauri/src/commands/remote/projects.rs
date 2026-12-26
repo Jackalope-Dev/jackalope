@@ -113,12 +113,14 @@ fn version(image: &str) -> String {
 }
 
 /// The snapshot's project entries. Hosts before these fields sent only `id` and `name`.
+/// `agent` is the agent new work starts with unless the companion chooses another.
 pub(super) fn entries(projects: &[RunRequest], icons: &HashMap<String, ProjectIcon>) -> Vec<Value> {
     let hints = hints(projects);
     projects
         .iter()
         .map(|project| {
-            let mut entry = json!({"id":project.project_id,"name":project.project_name});
+            let mut entry =
+                json!({"id":project.project_id,"name":project.project_name,"agent":project.agent});
             if let Some(hint) = hints.get(&project.project_id) {
                 entry["hint"] = json!(hint);
             }

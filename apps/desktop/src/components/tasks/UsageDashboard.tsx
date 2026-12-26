@@ -13,7 +13,7 @@ import {
   Table,
 } from '@jackalope/ui';
 import { ChartNoAxesColumn, Download } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { countedTaskDecisions } from '../../lib/decision-usage';
 import { isTauriEnvironment } from '../../lib/native/env';
@@ -43,7 +43,14 @@ import { JevConnectionUsage } from './JevConnectionUsage';
 import { UsageActivity } from './UsageActivity';
 import { tokenLabel, UsageInsights } from './UsageInsights';
 import { WorkflowPerformance } from './WorkflowPerformance';
-export function UsageDashboard({ onTask }: { onTask: () => void }) {
+export function UsageDashboard({
+  onTask,
+  subnav,
+}: {
+  onTask: () => void;
+  /** Links to the pages that share the Usage tab. */
+  subnav?: ReactNode;
+}) {
   const { runs, select, loading, error, historyError, refresh } = useExecutionStore(
     useShallow((s) => ({
       runs: s.runs,
@@ -328,6 +335,7 @@ export function UsageDashboard({ onTask }: { onTask: () => void }) {
           </Button>
         }
       />
+      {subnav}
       <div className="workspace-sections">
         <CapacityPanel />
         <section className="workspace-section workspace-stack" aria-label="Task usage">

@@ -57,6 +57,60 @@ const CONTENT_CHECK_MAX_FILES: usize = 5_000;
 /// Largest ignored file compared with the project checkout's copy.
 const COPY_CHECK_MAX_BYTES: u64 = 16 * 1024 * 1024;
 
+/// How long a worktree's folder may stay in use after the processes Jackalope ran there
+/// were stopped, before removal is refused.
+const RELEASE_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// Whether a process holds `folder` so that it cannot be deleted, as Windows does for every
+/// process's working directory. Asks for the access deletion needs without changing anything.
+/// Other systems delete a folder in use, so nothing is held there.
+#[cfg(windows)]
+fn held(folder: &Path) -> bool {
+    use std::os::windows::fs::OpenOptionsExt;
+    const DELETE: u32 = 0x0001_0000;
+    const SHARE_ALL: u32 = 0x7;
+    const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+    const ERROR_SHARING_VIOLATION: i32 = 32;
+    std::fs::OpenOptions::new()
+        .access_mode(DELETE)
+        .share_mode(SHARE_ALL)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+        .open(folder)
+        .is_err_and(|error| error.raw_os_error() == Some(ERROR_SHARING_VIOLATION))
+}
+
+#[cfg(not(windows))]
+fn held(_folder: &Path) -> bool {
+    false
+}
+
+/// Waits for the processes stopped in `worktree_path` to let go of it. Git drops a worktree's
+/// registration even when it cannot delete the folder, which leaves a leftover folder nothing
+/// lists as a worktree, so a folder still in use is refused before Git is asked.
+fn ensure_released(worktree_path: &str) -> Result<(), String> {
+    let folder = Path::new(worktree_path);
+    let deadline = std::time::Instant::now() + RELEASE_WAIT;
+    while held(folder) {
+        if std::time::Instant::now() >= deadline {
+            return Err(format!("Could not finish removing {worktree_path}: a process is still using this folder. Close processes using this folder and refresh."));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    Ok(())
+}
+
+/// Stops the warm agent processes Jackalope keeps in a linked worktree that is about to be
+/// removed. The folder the project is open in is left alone: it is never removed, and its
+/// `.worktrees` folder holds the other tasks' worktrees.
+pub(super) fn release(runtime: &TaskRuntime, repo_path: &str, worktree_path: &str) {
+    let (Ok(repo), Ok(worktree)) = (canonical(repo_path), canonical(worktree_path)) else {
+        return;
+    };
+    if !repo.starts_with(&worktree) {
+        runtime.release_workspace(&worktree);
+    }
+}
+
 /// The resolved path, without the `\\?\` verbatim prefix `std::fs::canonicalize` adds on
 /// Windows wherever the plain form means the same thing. Git cannot use a verbatim path as a
 /// working directory or argument (`//?/C:/…`), and every path compared here resolves through
@@ -628,9 +682,34 @@ fn untracked_within_check_limits(path: &Path) -> Result<bool, String> {
     Ok(true)
 }
 
+/// The newest attempt that prepared the worktree at `path`. What its preparation left there
+/// untouched is not content to keep: setup writes it again in the next worktree.
+fn prepared_in<'a>(path: &str, runs: &'a [TaskRun]) -> Option<&'a TaskRun> {
+    let path = canonical(path).ok()?;
+    runs.iter()
+        .filter(|run| {
+            !run.prepared_files.is_empty()
+                && !run.workspace.is_empty()
+                && canonical(&run.workspace).is_ok_and(|workspace| workspace == path)
+        })
+        .max_by(|a, b| a.started_at.cmp(&b.started_at))
+}
+
 // Require a no-op three-way merge for both the index and working copy. Comparing
 // whole trees would reject older worktrees; checking only HEAD would lose edits.
-fn content_in_target(path: &Path, head: &str, target: &str) -> Result<bool, String> {
+// Files that `prepared`'s setup left untouched count as its base has them.
+fn content_in_target(
+    path: &Path,
+    head: &str,
+    target: &str,
+    prepared: Option<&TaskRun>,
+) -> Result<bool, String> {
+    let set_aside = |scratch: &repo::Index| match prepared {
+        Some(run) => {
+            super::tasks::prepared_files::set_aside(scratch, &run.base_head, &run.prepared_files)
+        }
+        None => Ok(()),
+    };
     if !untracked_within_check_limits(path)? {
         return Ok(false);
     }
@@ -646,8 +725,10 @@ fn content_in_target(path: &Path, head: &str, target: &str) -> Result<bool, Stri
         Seed::CurrentIndex,
         Inspection,
         |scratch| {
+            set_aside(scratch)?;
             let staged = scratch.git(&["write-tree"])?;
             scratch.git(&["add", "--all", "--", "."])?;
+            set_aside(scratch)?;
             let working = scratch.git(&["write-tree"])?;
             let target_tree = repo::git_exact(
                 path,
@@ -677,6 +758,7 @@ fn content_in_target(path: &Path, head: &str, target: &str) -> Result<bool, Stri
                 );
             }
             scratch.git(&["add", "--all", "--", "."])?;
+            set_aside(scratch)?;
             if scratch.git(&["write-tree"])? != working {
                 return Err("Local files changed during inspection.".into());
             }
@@ -763,8 +845,12 @@ fn inspect_entries(
         }
         if status.recoverable {
             if let Some(head) = status.target_head.as_deref() {
-                match content_in_target(Path::new(&entries[index].path), &entries[index].head, head)
-                {
+                match content_in_target(
+                    Path::new(&entries[index].path),
+                    &entries[index].head,
+                    head,
+                    prepared_in(&entries[index].path, runs),
+                ) {
                     Ok(true) => {
                         status.content_merged = true;
                         status.blocked_reason = None;
@@ -921,6 +1007,7 @@ pub(super) fn remove_with(
     } else {
         vec!["worktree", "remove", "--", worktree_path]
     };
+    ensure_released(worktree_path)?;
     let tasks = super::tasks::rewind::tasks_using(&root, runs);
     let simulator = super::simulators::workspace_identity(worktree_path);
     repo::git_exact(Path::new(repo_path), &args, Inspection).map_err(|e| format!("Could not finish removing {worktree_path}: {e}. Close processes using this folder and refresh. If Git already removed its registration, inspect the remaining folder manually; no unverified files will be deleted."))?;
@@ -1051,6 +1138,7 @@ fn archive(
     if repo::git_exact(path, &["rev-parse", "HEAD"], Inspection)?.trim() != expected_head {
         return Err("The worktree changed. Refresh and review its status again.".into());
     }
+    ensure_released(worktree_path)?;
     let branch = wt.branch.clone();
 
     let label = sanitize_component(if branch.is_empty() {
@@ -1395,6 +1483,7 @@ pub async fn git_archive_worktree(
         if runs.iter().any(|run| run.persistence_error.is_some()) {
             return Err("Save pending task history before archiving worktrees.".into());
         }
+        release(&runtime, &repo_path, &worktree_path);
         archive(
             &repo_path,
             &worktree_path,
@@ -1426,6 +1515,7 @@ pub async fn git_cleanup_worktree(
         if runs.iter().any(|run| run.persistence_error.is_some()) {
             return Err("Save pending task history before cleaning up worktrees.".into());
         }
+        release(&runtime, &repo_path, &worktree_path);
         remove(
             &repo_path,
             &worktree_path,
@@ -1535,6 +1625,83 @@ mod tests {
                 let _ = fs::remove_dir_all(&self.root);
             }
         }
+    }
+
+    #[test]
+    fn untouched_setup_output_does_not_keep_a_merged_worktree() {
+        use crate::commands::tasks::prepared_files;
+        let f = Fixture::new("main");
+        let base = repo::git(&f.repo, &["rev-parse", "HEAD"], Inspection).unwrap();
+        let scratch = f.root.join("scratch");
+        let lockfile = f.worktree.join("package-lock.json");
+        let installed = "{\"lockfileVersion\": 3}\n";
+        let before = prepared_files::tree(&f.worktree, &scratch).unwrap();
+        fs::write(&lockfile, installed).unwrap();
+        let mut run = f.run("review");
+        run.base_head = base.clone();
+        run.prepared_files =
+            prepared_files::capture(&f.worktree, &base, &before, &[], &scratch).unwrap();
+        assert_eq!(run.prepared_files.len(), 1);
+        fs::write(f.worktree.join("file.txt"), "merged\n").unwrap();
+        repo::git_exact(&f.worktree, &["add", "file.txt"], Inspection).unwrap();
+        repo::git_exact(&f.worktree, &["commit", "-m", "change"], Inspection).unwrap();
+        repo::git_exact(&f.repo, &["merge", "--ff-only", "feature"], Inspection).unwrap();
+
+        // Without the attempt's record the lockfile is content main does not have.
+        assert!(f
+            .entry()
+            .cleanup
+            .unwrap()
+            .blocked_reason
+            .unwrap()
+            .contains("untracked files"));
+        let runs = [run];
+        let status = f.entries(&runs).remove(1).cleanup.unwrap();
+        assert_eq!(status.blocked_reason, None);
+        assert!(status.content_merged);
+
+        // Once edited it is someone's work again and keeps the worktree.
+        fs::write(&lockfile, "{\"edited\": true}\n").unwrap();
+        assert!(f
+            .entries(&runs)
+            .remove(1)
+            .cleanup
+            .unwrap()
+            .blocked_reason
+            .is_some());
+        fs::write(&lockfile, installed).unwrap();
+        f.remove(&f.entries(&runs).remove(1), &runs).unwrap();
+        assert!(!f.worktree.exists());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_worktree_a_process_still_runs_in_stays_registered_until_it_exits() {
+        let f = Fixture::new("main");
+        f.commit(&f.worktree, "merged\n");
+        repo::git_exact(&f.repo, &["merge", "--ff-only", "feature"], Inspection).unwrap();
+        let entry = f.entries(&[]).remove(1);
+        assert!(!held(&f.worktree));
+        let mut child = std::process::Command::new("ping")
+            .args(["-n", "60", "127.0.0.1"])
+            .current_dir(&f.worktree)
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        // The child opens its working directory a moment after it is created.
+        let started = std::time::Instant::now();
+        while !held(&f.worktree) && started.elapsed() < std::time::Duration::from_secs(5) {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(held(&f.worktree));
+        let error = f.remove(&entry, &[]).unwrap_err();
+        assert!(error.contains("still using this folder"), "{error}");
+        assert!(f.worktree.join("file.txt").exists());
+        assert_eq!(f.entries(&[]).len(), 2, "the worktree is still registered");
+        child.kill().unwrap();
+        child.wait().unwrap();
+        f.remove(&entry, &[]).unwrap();
+        assert!(!f.worktree.exists());
     }
 
     #[test]

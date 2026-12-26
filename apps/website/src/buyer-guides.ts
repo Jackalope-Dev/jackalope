@@ -10,9 +10,9 @@ export const buyerGuidePages: MarketingPage[] = [
   {
     path: '/guides/conductor-alternatives/',
     kind: 'Buying guide',
-    title: 'Conductor alternatives for Windows and Linux (2026)',
+    title: '6 Conductor Alternatives for Windows, Linux & Mac (2026)',
     description:
-      'Conductor, now part of Meta, runs coding agents on a Mac. Compare six alternatives for Windows, Linux and macOS by platform, license and phone access.',
+      'Looking for a Conductor alternative after the Meta acquisition? Compare 6 open-source & cross-platform coding agent workspaces for Windows, Linux, and macOS.',
     headline: 'Conductor alternatives for Windows, Linux and macOS.',
     lede: 'Conductor announced on November 4, 2026 that it is joining Meta. It first said it would wind down, then reversed that on November 13 and is still developing the Mac app. If you work on Windows or Linux, or want an open-source tool, these are the workspaces to look at, with what each one states about itself and where each is stronger.',
     image: 'tasks',
@@ -166,6 +166,7 @@ export const buyerGuidePages: MarketingPage[] = [
         ],
         links: [
           { href: '/compare/conductor/', label: 'Jackalope vs Conductor in detail' },
+          { href: '/knowledge/git-worktrees/', label: 'How Jackalope isolates Git worktrees' },
           { href: '/agents/', label: 'Agents Jackalope runs' },
           { href: '/pricing/', label: 'Jackalope pricing' },
         ],
@@ -200,6 +201,10 @@ export const buyerGuidePages: MarketingPage[] = [
       },
       { href: '/compare/', label: 'All workspace comparisons' },
       { href: '/parallel-coding-agents/', label: 'Parallel coding agents in Jackalope' },
+      {
+        href: '/blog/review-ai-generated-code-checklist/',
+        label: 'AI-generated code review checklist',
+      },
     ],
   },
   {

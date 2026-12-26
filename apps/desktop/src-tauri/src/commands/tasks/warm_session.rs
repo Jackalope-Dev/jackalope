@@ -55,6 +55,12 @@ pub(super) fn identity(cmd: &Command, extra: &str) -> [u8; 32] {
     hash.finalize().into()
 }
 
+/// Whether `directory` is `root` or inside it, whichever way each path is written.
+pub(super) fn inside(directory: &Path, root: &Path) -> bool {
+    let resolve = |path: &Path| dunce::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    !directory.as_os_str().is_empty() && resolve(directory).starts_with(resolve(root))
+}
+
 struct Parked<S> {
     session: S,
     since: Instant,
@@ -155,6 +161,18 @@ impl<S: Warm> Pool<S> {
     pub(super) fn clear(&self) {
         let gone = std::mem::take(&mut *self.entries.lock().unwrap());
         drop(gone);
+    }
+
+    /// Takes the parked processes whose working directory is `root` or inside it. Dropping
+    /// them stops them; their conversations resume from disk on the next message.
+    pub(super) fn take_workspace(&self, root: &Path) -> Vec<S> {
+        let mut entries = self.entries.lock().unwrap();
+        let (gone, keep): (Vec<Parked<S>>, Vec<Parked<S>>) = std::mem::take(&mut *entries)
+            .into_iter()
+            .partition(|entry| inside(Path::new(entry.session.workspace()), root));
+        *entries = keep;
+        drop(entries);
+        gone.into_iter().map(|entry| entry.session).collect()
     }
 
     pub(super) fn invalidate_account(&self, directory: &Path) {

@@ -119,7 +119,7 @@ export function ProviderTranscript({
             <span className="live-mascot">
               <AgentCharacter provider={agent} />
             </span>
-            <div>
+            <div className="live-bubble">
               <span className="live-author">{agentName}</span>
               <div data-find-part="0">
                 <TranscriptResult

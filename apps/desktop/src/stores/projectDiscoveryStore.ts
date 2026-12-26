@@ -22,6 +22,8 @@ interface ProjectDiscoveryState {
   /** Lists a folder the person picked themselves, chosen. */
   include: (candidate: RepositoryCandidate) => void;
   dismiss: () => void;
+  /** Returns to the list after moving past it. */
+  restore: () => void;
   /** Forgets the last scan, so the next setup looks again. */
   reset: () => void;
 }
@@ -37,11 +39,18 @@ export const useProjectDiscoveryStore = create<ProjectDiscoveryState>((set, get)
     set({ status: 'scanning', error: null });
     try {
       const scan = await scanForProjects();
-      set({
+      // Folders the person picked while the scan ran stay listed, and their choice stands:
+      // suggestions start chosen only when nothing was chosen yet.
+      set((state) => ({
         status: 'ready',
-        candidates: scan.candidates,
-        selected: [...recommendedPaths(scan.candidates)],
-      });
+        candidates: [
+          ...scan.candidates,
+          ...state.candidates.filter(
+            (picked) => !scan.candidates.some((item) => item.path === picked.path),
+          ),
+        ],
+        selected: state.selected.length ? state.selected : [...recommendedPaths(scan.candidates)],
+      }));
     } catch (error) {
       set({ status: 'failed', error: describeError(error) });
     }
@@ -60,6 +69,7 @@ export const useProjectDiscoveryStore = create<ProjectDiscoveryState>((set, get)
       selected: [...new Set([...state.selected, candidate.path])],
     })),
   dismiss: () => set({ dismissed: true }),
+  restore: () => set({ dismissed: false }),
   reset: () => {
     if (get().status !== 'scanning')
       set({ status: 'idle', candidates: [], selected: [], error: null, dismissed: false });

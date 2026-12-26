@@ -361,6 +361,9 @@
   color: var(--color-text-secondary);
   font-size: var(--text-sm);
 }
+.skill-browse p + button {
+  margin-top: 12px;
+}
 
 /* Detail dialog. */
 .skill-detail {

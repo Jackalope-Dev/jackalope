@@ -86,6 +86,18 @@ fn doing(app: &App, session: &SessionSummary) -> String {
             format!("{text} · {queued}")
         };
     }
+    if let Some(branch) = session
+        .branch
+        .as_deref()
+        .filter(|branch| !branch.is_empty())
+    {
+        let branch = brand::short_branch(branch);
+        text = if text.is_empty() {
+            branch
+        } else {
+            format!("{text} · {branch}")
+        };
+    }
     if session.project_id != app.project.id {
         let project = app.project_name(&session.project_id);
         text = if text.is_empty() {
@@ -162,7 +174,10 @@ pub fn draw(frame: &mut Frame, app: &App, picker: &Picker, area: Rect) {
 
     let title_width = width.saturating_sub(STATE_WIDTH + AGENT_WIDTH + 6) * 3 / 5;
     let doing_width = width.saturating_sub(STATE_WIDTH + AGENT_WIDTH + title_width + 6);
-    let room = usize::from(area.height).saturating_sub(lines.len() + 2);
+    let peek = peek_lines(app, width);
+    // The peek takes the lower part of the board, never more than half of it.
+    let peek_height = peek.len().min(usize::from(area.height) / 2);
+    let room = usize::from(area.height).saturating_sub(lines.len() + 2 + peek_height);
     let first = picker.selected.saturating_sub(room.saturating_sub(1));
     for (position, session) in rows.iter().enumerate().skip(first).take(room) {
         let (glyph, label, color) = state(app, session);
@@ -231,11 +246,117 @@ pub fn draw(frame: &mut Frame, app: &App, picker: &Picker, area: Rect) {
     }
     frame.render_widget(Paragraph::new(lines), area);
 
-    let hint = Line::styled(" ↑↓ choose · Enter open · type to filter · Esc back", muted);
     let bottom = Rect {
         y: area.y + area.height.saturating_sub(1),
         height: 1,
         ..area
     };
-    frame.render_widget(Paragraph::new(hint), bottom);
+    if peek_height > 0 {
+        let panel = Rect {
+            y: bottom.y.saturating_sub(peek_height as u16),
+            height: peek_height as u16,
+            ..area
+        };
+        frame.render_widget(Clear, panel);
+        // The newest lines matter most when the peek is cut to fit.
+        let skipped = peek.len() - peek_height;
+        let mut shown: Vec<Line> = peek.into_iter().skip(skipped).collect();
+        if skipped > 0 {
+            shown[0] = brand::divider(area.width);
+        }
+        frame.render_widget(
+            Paragraph::new(shown).style(brand::painted_style(Surface::Ground)),
+            panel,
+        );
+    }
+    let hint = if app.peek.is_some() {
+        " type a reply · Enter send, or open when empty · 1-9 choose an option · ↑↓ peek another · Esc back"
+    } else {
+        " ↑↓ choose · Enter open · Space peek and reply · Alt+0 next that needs you · type to filter · Esc back"
+    };
+    frame.render_widget(Paragraph::new(Line::styled(hint, muted)), bottom);
+}
+
+/// How many lines of a conversation's latest words a peek shows.
+const PEEK_LINES: usize = 8;
+
+/// The peek under the rows: what the conversation asks or last said, then the
+/// reply being typed. Empty when nothing is peeked at.
+fn peek_lines(app: &App, width: usize) -> Vec<Line<'static>> {
+    let Some(peek) = &app.peek else {
+        return Vec::new();
+    };
+    let muted = Style::default().fg(brand::muted());
+    let text = Style::default().fg(brand::text());
+    let accent = Style::default().fg(brand::accent());
+    let room = width.saturating_sub(4).max(1);
+    let title = peek
+        .view
+        .as_ref()
+        .map(|view| view.title.clone())
+        .unwrap_or_else(|| "This conversation could not be read".into());
+    let mut lines = vec![
+        brand::divider(width as u16),
+        Line::from(vec![
+            Span::styled(
+                if peek.question().is_some() {
+                    "  ASKS  "
+                } else {
+                    "  LATEST  "
+                },
+                accent.add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(brand::ellipsize(&title, room.saturating_sub(10)), muted),
+        ]),
+    ];
+    let said = peek
+        .latest()
+        .unwrap_or_else(|| "Nothing from the agent yet.".into());
+    let wrapped: Vec<String> = said
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .flat_map(|line| wrap(line, room))
+        .collect();
+    // A question is read from its start; a reply's end says where it landed.
+    let skip = if peek.question().is_some() {
+        0
+    } else {
+        wrapped.len().saturating_sub(PEEK_LINES)
+    };
+    lines.extend(
+        wrapped
+            .into_iter()
+            .skip(skip)
+            .take(PEEK_LINES)
+            .map(|line| Line::styled(format!("  {line}"), text)),
+    );
+    if let Some(question) = peek.question() {
+        for (index, option) in question.options.iter().enumerate().take(9) {
+            lines.push(Line::from(vec![
+                Span::styled(format!("  {} ", index + 1), accent),
+                Span::styled(brand::ellipsize(option, room.saturating_sub(2)), text),
+            ]));
+        }
+    }
+    lines.push(Line::from(vec![
+        Span::styled("  › ", accent),
+        Span::styled(tail(&peek.reply, room.saturating_sub(3)), text),
+        Span::styled("▏", accent),
+    ]));
+    lines
+}
+
+/// The last `width` characters of `text`, so the end being typed stays in view.
+fn tail(text: &str, width: usize) -> String {
+    let count = text.chars().count();
+    text.chars().skip(count.saturating_sub(width)).collect()
+}
+
+/// `line` cut into pieces of at most `width` characters.
+fn wrap(line: &str, width: usize) -> Vec<String> {
+    let characters: Vec<char> = line.chars().collect();
+    characters
+        .chunks(width.max(1))
+        .map(|piece| piece.iter().collect())
+        .collect()
 }

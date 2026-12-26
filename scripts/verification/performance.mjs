@@ -11,6 +11,231 @@ const output = production
   ? 'output/playwright/performance-production'
   : 'output/playwright/performance';
 await mkdir(output, { recursive: true });
+// A shell with one long conversation open and sixty others in the sidebar.
+const streamingFixture = `
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import { MotionConfig } from 'motion/react';
+import { applyThemeTokens, DEFAULT_THEME } from '@jackalope/brand/theme';
+import { Shell } from '../src/components/layout/Shell';
+import { observeRefresh } from '../src/lib/observe-refresh';
+import { useLiveSessionStore } from '../src/stores/liveSessionStore';
+import { useExecutionStore } from '../src/stores/executionStore';
+import { useOnboardingStore } from '../src/stores/onboardingStore';
+import { useProjectStore } from '../src/stores/projectStore';
+import '../src/index.css';
+import '../src/components/tasks/task-workspace.css';
+import '@jackalope/ui/styles.css';
+const count = Number(new URLSearchParams(location.search).get('count') ?? 300);
+const line = String.fromCharCode(10);
+const fence = String.fromCharCode(96).repeat(3);
+const lorem = 'The change keeps keyboard focus on the trigger, narrows the retry window and records the outcome so the next attempt can resume where this one stopped.';
+const reply = (i) => ['## Reply ' + i, ...Array.from({ length: (i % 4) + 1 }, (_, p) => lorem + ' Paragraph ' + p + ' of reply ' + i + '.'), ...(i % 3 === 0 ? [fence + 'ts' + line + 'export const value' + i + ' = ' + i + ';' + line + fence] : []), ...(i % 5 === 0 ? ['- First point for ' + i + line + '- Second point'] : [])].join(line + line);
+const at = (i) => new Date(Date.UTC(2026, 8, 1) + i * 60000).toISOString();
+const project = (p) => ({ id: 'p' + p, name: 'Project ' + p, path: '/fixture/p' + p, gitBranch: 'main', worktrees: [], preferences: {}, agentProvider: 'codex' });
+const base = (session, p) => ({ taskId: 'task-' + session, liveSessionId: session, projectId: 'p' + p, projectName: 'Project ' + p, projectPath: '/fixture/p' + p, workspace: '/fixture/p' + p + '-' + session, branch: 'session/' + session, targetBranch: 'main', baseHead: 'base', agent: 'codex', account: 'Personal', prompt: 'Fixture', sessionId: 'provider', activity: [], diagnostics: [], prompts: [], error: null, persistenceError: null, exitCode: 0, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, reported: false } });
+function conversation(id, p, turns, title) {
+  const runs = Array.from({ length: turns }, (_, i) => ({ ...base(id, p), id: id + '-r' + i, status: 'review', startedAt: at(i), endedAt: at(i), result: reply(i) }));
+  const messages = runs.map((run, i) => ({ id: id + '-m' + i, text: 'Message ' + i + ': please look at item ' + i + '.', createdAt: at(i), runId: run.id, canceled: false }));
+  const batches = runs.map((run, i) => ({ runId: run.id, messageIds: [messages[i].id], previousRunId: i ? runs[i - 1].id : null, error: null, settled: true }));
+  return { runs, session: { id, title, request: { projectId: 'p' + p, projectName: 'Project ' + p, projectPath: '/fixture/p' + p, agent: 'codex' }, createdAt: at(0), updatedAt: at(turns), paused: false, closed: false, pinned: false, draft: { text: '', revision: 0 }, error: null, messages, batches } };
+}
+const open = conversation('open', 0, count, 'Streaming conversation');
+const others = Array.from({ length: 60 }, (_, i) => conversation('s' + i, i % 5, 1 + (i % 3), 'Conversation ' + i));
+const f = (window.streamingFixture = { longTasks: [], commits: [] });
+new PerformanceObserver((list) => f.longTasks.push(...list.getEntries().map((entry) => entry.duration))).observe({ type: 'longtask', buffered: true });
+const store = useLiveSessionStore;
+f.startReply = () => {
+  const id = 'open-r' + count;
+  store.setState((s) => ({
+    sessions: s.sessions.map((item) => item.id === 'open' ? { ...item, messages: [...item.messages, { id: 'open-m' + count, text: 'Stream a reply.', createdAt: at(count), runId: id, canceled: false }], batches: [...item.batches, { runId: id, messageIds: ['open-m' + count], previousRunId: null, error: null, settled: false }] } : item),
+    runs: [...s.runs, { ...base('open', 0), id, status: 'running', startedAt: at(count), endedAt: null, result: 'Starting' }],
+  }));
+  return id;
+};
+f.append = (id, text) => store.setState((s) => ({ runs: s.runs.map((run) => (run.id === id ? { ...run, result: run.result + text } : run)) }));
+// As the app receives output: change events wake the refresh observer, which reads once.
+let waiting = '';
+f.observe = (id) => observeRefresh({
+  refresh: async () => { const text = waiting; waiting = ''; if (text) f.append(id, text); },
+  interval: () => 1500,
+  subscribe: async (changed) => { f.changed = changed; return () => {}; },
+});
+f.buffer = (text) => { waiting += text; f.changed?.(); };
+useOnboardingStore.setState({ status: 'complete' });
+useProjectStore.setState({ projects: [0, 1, 2, 3, 4].map(project), activeProjectId: 'p0' });
+useExecutionStore.setState({ runs: [], loading: false });
+store.setState({ sessions: [open.session, ...others.map((item) => item.session)], runs: [...open.runs, ...others.flatMap((item) => item.runs)], selectedId: 'open', loading: false, refresh: async () => {} });
+applyThemeTokens({ ...DEFAULT_THEME, isDark: true });
+createRoot(document.getElementById('root')).render(
+  <React.Profiler id="shell" onRender={(_id, _phase, actual) => f.commits.push(actual)}>
+    <MotionConfig reducedMotion="user"><Shell /></MotionConfig>
+  </React.Profiler>,
+);
+`;
+
+// --streaming measures only how much of the shell renders while a reply streams.
+if (process.argv.includes('--streaming')) {
+  await measureStreaming();
+  process.exit(0);
+}
+
+/**
+ * Mounts the shell with a long conversation open and other conversations in the sidebar,
+ * streams text into the open one and counts React commits, component renders, frame
+ * intervals and long tasks. Development React only: it needs the Profiler and fiber flags.
+ * --updates-per-second=50 --seconds=6 --messages=300 set the load; --through-refresh sends
+ * the updates through the store's refresh observer, as native change events arrive.
+ */
+async function measureStreaming() {
+  const option = (name, fallback) =>
+    Number(process.argv.find((arg) => arg.startsWith(`--${name}=`))?.split('=')[1] ?? fallback);
+  const rate = option('updates-per-second', 50);
+  const seconds = option('seconds', 6);
+  const messages = option('messages', 300);
+  const throughRefresh = process.argv.includes('--through-refresh');
+  const directory = join(
+    process.env.JACKALOPE_SOURCE_ROOT ?? process.cwd(),
+    'apps/desktop/scratch',
+  );
+  await mkdir(directory, { recursive: true });
+  await writeFile(join(directory, 'streaming-fixture.tsx'), streamingFixture);
+  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 840 } });
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    // Counts renders per component from the fibers each commit worked on.
+    await page.addInitScript(() => {
+      const counts = {};
+      window.renderCounts = counts;
+      const nameOf = (fiber) => {
+        const type = fiber.type;
+        if (typeof type === 'function') return type.displayName || type.name || null;
+        const inner = type && typeof type === 'object' ? type.render || type.type : null;
+        return inner?.displayName || inner?.name || type?.displayName || null;
+      };
+      const walk = (fiber) => {
+        for (let node = fiber; node; node = node.sibling) {
+          if ([0, 1, 11, 14, 15].includes(node.tag) && node.flags & 1) {
+            const name = nameOf(node);
+            if (name) counts[name] = (counts[name] || 0) + 1;
+          }
+          // A subtree that did no work keeps its previous fiber.
+          if (node.child && (!node.alternate || node.child !== node.alternate.child))
+            walk(node.child);
+        }
+      };
+      window.__REACT_DEVTOOLS_GLOBAL_HOOK__ = {
+        renderers: new Map(),
+        supportsFiber: true,
+        inject: () => 1,
+        onScheduleFiberRoot() {},
+        onCommitFiberUnmount() {},
+        onPostCommitFiberRoot() {},
+        onCommitFiberRoot(_id, root) {
+          if (window.countRenders) walk(root.current.child);
+        },
+      };
+    });
+    await page.route('**/src/main.tsx*', (route) =>
+      route.fulfill({
+        contentType: 'text/javascript',
+        body: 'import "/scratch/streaming-fixture.tsx";',
+      }),
+    );
+    await page.goto(`${url}?count=${messages}`);
+    await page
+      .locator('.live-transcript')
+      .waitFor({ timeout: 120_000 })
+      .catch(async (cause) => {
+        console.error(errors.join('\n'), (await page.locator('body').innerText()).slice(0, 2000));
+        throw cause;
+      });
+    await page.waitForTimeout(3000);
+    const result = await page.evaluate(
+      ({ rate, seconds, throughRefresh }) =>
+        new Promise((resolve) => {
+          const f = window.streamingFixture;
+          const id = f.startReply();
+          if (throughRefresh) f.observe(id);
+          setTimeout(() => {
+            f.commits = [];
+            f.longTasks = [];
+            for (const name in window.renderCounts) delete window.renderCounts[name];
+            window.countRenders = true;
+            const intervals = [];
+            let last = performance.now();
+            let done = false;
+            const frame = (now) => {
+              intervals.push(now - last);
+              last = now;
+              if (!done) requestAnimationFrame(frame);
+            };
+            requestAnimationFrame(frame);
+            let chunks = 0;
+            const began = performance.now();
+            const timer = setInterval(() => {
+              const text =
+                chunks % 12 === 11
+                  ? String.fromCharCode(10, 10)
+                  : ` streamed words ${chunks} keep arriving in this reply.`;
+              if (throughRefresh) f.buffer(text);
+              else f.append(id, text);
+              if (++chunks < rate * seconds) return;
+              clearInterval(timer);
+              setTimeout(() => {
+                done = true;
+                window.countRenders = false;
+                resolve({
+                  elapsed: performance.now() - began,
+                  chunks,
+                  intervals: intervals.slice(1),
+                  commits: f.commits,
+                  longTasks: f.longTasks,
+                  counts: { ...window.renderCounts },
+                });
+              }, 400);
+            }, 1000 / rate);
+          }, 500);
+        }),
+      { rate, seconds, throughRefresh },
+    );
+    const quantile = (values, q) => {
+      const sorted = [...values].sort((a, b) => a - b);
+      return sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))] : 0;
+    };
+    const renders = Object.entries(result.counts).sort((a, b) => b[1] - a[1]);
+    const receipt = {
+      kind: 'Browser fixture with development React; no native execution or installed acceptance',
+      path: throughRefresh ? 'refresh observer' : 'direct store updates',
+      messages,
+      updates: result.chunks,
+      seconds: Number((result.elapsed / 1000).toFixed(2)),
+      commits: result.commits.length,
+      commitsPerSecond: Number((result.commits.length / (result.elapsed / 1000)).toFixed(1)),
+      renderMs: Math.round(result.commits.reduce((sum, commit) => sum + commit, 0)),
+      renderMsP95: Number(quantile(result.commits, 0.95).toFixed(1)),
+      frameMsP50: Number(quantile(result.intervals, 0.5).toFixed(1)),
+      frameMsP95: Number(quantile(result.intervals, 0.95).toFixed(1)),
+      longTasks: result.longTasks.length,
+      longTaskMs: Math.round(result.longTasks.reduce((sum, task) => sum + task, 0)),
+      componentRenders: renders.reduce((sum, [, count]) => sum + count, 0),
+      rendersPerUpdate: Object.fromEntries(
+        ['WorkRow', 'SessionMessageRow', 'Block', 'TaskMarkdown', 'MessageTime', 'ProjectMark']
+          .filter((name) => result.counts[name])
+          .map((name) => [name, Number((result.counts[name] / result.chunks).toFixed(2))]),
+      ),
+      mostRendered: Object.fromEntries(renders.slice(0, 25)),
+      errors,
+    };
+    await writeFile(`${output}/streaming.json`, JSON.stringify(receipt, null, 2));
+    console.log(JSON.stringify(receipt, null, 2));
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+}
 const fixture = `
 import React from 'react';
 import ReactDOM from 'react-dom/client';

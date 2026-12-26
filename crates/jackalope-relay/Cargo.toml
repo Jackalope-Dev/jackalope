@@ -1,0 +1,30 @@
+[package]
+name = "jackalope-relay"
+version = "0.1.0"
+description = "Client and host ends of the Jackalope relay protocol"
+authors = ["Jackalope Contributors"]
+edition = "2021"
+license = "Apache-2.0"
+rust-version = "1.98"
+publish = false
+
+[dependencies]
+# Noise_NK_25519_AESGCM_SHA256 with pure-Rust primitives, so phones cross-compile.
+snow = { version = "0.10.3", default-features = false, features = ["std", "use-aes-gcm", "use-sha2", "use-curve25519", "use-getrandom"] }
+# Ed25519 host authentication, SHA-256 and random bytes. Already in both apps through rustls.
+ring = "0.17"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+# Mozilla's roots, as the companion's HTTPS client uses: the platform verifier needs
+# extra Java setup on Android.
+webpki-roots = "1"
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "handshake", "rustls-tls-webpki-roots"] }
+tokio = { version = "1", features = ["macros", "net", "rt", "sync", "time"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.23"
+zeroize = { version = "1", features = ["serde"] }
+url = "2"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }

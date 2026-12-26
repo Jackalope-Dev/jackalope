@@ -81,6 +81,7 @@ const sharedChecks = [
   [process.execPath, [pnpm, 'typecheck']],
   [process.execPath, [pnpm, 'test:scripts']],
   [process.execPath, [pnpm, 'check:docs']],
+  [process.execPath, ['scripts/check-plugins.mjs']],
   [process.execPath, [pnpm, 'check:tokens']],
   [process.execPath, [pnpm, 'check:swarm-bundle']],
   [process.execPath, [pnpm, 'check:changelog']],
@@ -103,6 +104,8 @@ const sharedChecks = [
 const sharedBuilds = [
   [process.execPath, [pnpm, '--filter', '@jackalope/server', 'build']],
   [process.execPath, [pnpm, 'build']],
+  // Reads the desktop dist the build above wrote.
+  [process.execPath, ['scripts/check-startup-budget.mjs']],
   [process.execPath, [pnpm, '--filter', '@jackalope/mobile', 'build']],
   [
     process.execPath,

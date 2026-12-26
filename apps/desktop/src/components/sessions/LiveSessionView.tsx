@@ -15,7 +15,17 @@ import {
   Square,
   X,
 } from 'lucide-react';
-import { type CSSProperties, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type CSSProperties,
+  lazy,
+  memo,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useAgentGaze } from '../../hooks/useAgentGaze';
 import { openAgentConfiguration } from '../../lib/app-events';
 import { BOT_BATCH_ALLOWANCE, batchLimitReached } from '../../lib/bot-conversations';
@@ -32,8 +42,8 @@ import {
   sessionWork,
 } from '../../lib/live-session';
 import { isTauriEnvironment, openExternalUrl } from '../../lib/native/env';
-import { groupRewound, isRewound } from '../../lib/rewind';
-import type { TaskRun } from '../../lib/run-types';
+import { groupRewound, isRewound, rewindOption } from '../../lib/rewind';
+import type { ChangeStats, TaskRun } from '../../lib/run-types';
 import { sessionMarkdown } from '../../lib/session-export';
 import { replyOmitted } from '../../lib/session-replies';
 import { respondToPrompt, stopTask } from '../../lib/task-client';
@@ -49,14 +59,14 @@ import { useChangeStats } from '../../stores/workSignalsStore';
 import { useWorkViewStore } from '../../stores/workViewStore';
 import { BotAvatar, botStyle } from '../bots/BotAvatar';
 import { BotCardView } from '../bots/BotCardView';
-import { TaskLearning } from '../knowledge/TaskLearning';
+import { ContextReceipt } from '../knowledge/TaskLearning';
 import { AgentQuestion } from '../tasks/AgentQuestion';
 import { AgentScreen } from '../tasks/AgentScreen';
 import { DecisionTrail } from '../tasks/DecisionTrail';
 import { DesktopPermissionNotice } from '../tasks/DesktopPermissionNotice';
 import { EditFromHereButton, RewindUndoNotice, RewoundTurns } from '../tasks/EditFromHere';
 import { MergeReview } from '../tasks/MergeReview';
-import { ResultReview } from '../tasks/ResultReview';
+import { ResultReview, type ReviewSection } from '../tasks/ResultReview';
 import { deliveryHandoff, TaskDelivery } from '../tasks/TaskDelivery';
 import { TaskLiveActivity } from '../tasks/TaskLiveActivity';
 import { TaskPreview } from '../tasks/TaskPreview';
@@ -188,6 +198,7 @@ export function LiveSessionView({
         ? saved
         : 'conversation';
   });
+  const [reviewSection, setReviewSection] = useState<ReviewSection>('changes');
   useEffect(() => {
     useWorkViewStore.getState().remember(`session:${session.id}`, tab);
   }, [session.id, tab]);
@@ -207,6 +218,7 @@ export function LiveSessionView({
           ? 'changes'
           : 'conversation',
     );
+    if (['integrate', 'delivery'].includes(section)) setReviewSection('delivery');
   }, [workRequest, session.id, session.batches]);
   const [addition, setAddition] = useState<{
     text: string;
@@ -305,13 +317,16 @@ export function LiveSessionView({
       current = false;
     };
   }, [deviceWorkspace]);
+  // Approving moves a result from review to reviewed without touching its files, so the
+  // loaded review stays; any other change of attempt, state or pause reads it again.
+  const reviewKey = `${latest?.id}:${latest?.status === 'reviewed' ? 'review' : latest?.status}`;
   useEffect(() => {
-    const attempt = `${latest?.id}:${latest?.status}:${session.paused}`;
+    const attempt = `${reviewKey}:${session.paused}`;
     if (reviewAttempt.current !== attempt) {
       reviewAttempt.current = attempt;
       setReview(null);
     }
-  }, [latest?.id, latest?.status, session.paused]);
+  }, [reviewKey, session.paused]);
   const windowAction = async (action: 'minimize' | 'close') => {
     try {
       const { getCurrentWindow } = await import('@tauri-apps/api/window');
@@ -325,16 +340,21 @@ export function LiveSessionView({
   // Review holds queued messages so the diff stays put; leaving Review lets them run again
   // when Review was what paused the conversation.
   const pausedForReview = useRef(false);
-  const showReview = () => {
+  const showReview = (section?: ReviewSection) => {
     setTab('changes');
+    if (section) setReviewSection(section);
     if (!latest || active || integrated) return;
     if (!session.paused) pausedForReview.current = true;
     void act(async () => {
       await sessionCommand('action', { id: session.id, action: 'pause' });
-      reviewAttempt.current = `${latest.id}:${latest.status}:true`;
+      reviewAttempt.current = `${reviewKey}:true`;
       setReview(await sessionCommand<SessionReview>('review', { id: session.id }));
     });
   };
+  // Work in its own worktree goes straight to the prepared merge; its changes stay one tab away.
+  const nextStep =
+    latest && !active ? taskDecision(latest, integrated, latestChanges?.files) : null;
+  const toMerge = nextStep?.section === 'integrate';
   const bot = useBotStore((state) => state.bots.find((item) => item.id === session.persona?.botId));
   // A bot's conversation wears the bot's own character and colour instead of the agent's.
   const botLook = bot ? botStyle(bot.appearance, bot.agent) : null;
@@ -423,7 +443,7 @@ export function LiveSessionView({
                                     session,
                                     useLiveSessionStore.getState().runs,
                                     latest?.agent && latest.agent !== 'auto'
-                                      ? latest.agent
+                                      ? agentName(latest.agent)
                                       : 'Jackalope',
                                   );
                                 },
@@ -459,7 +479,12 @@ export function LiveSessionView({
                   {
                     id: 'context',
                     label: 'Task context',
-                    content: () => <WorkContextDetails run={latest} />,
+                    content: () => (
+                      <>
+                        <WorkContextDetails run={latest} />
+                        <ContextReceipt run={latest} />
+                      </>
+                    ),
                   },
                 ]
               : []),
@@ -576,8 +601,8 @@ export function LiveSessionView({
         !integrated &&
         tab !== 'changes' &&
         !!latestChanges?.files && (
-          <Button disabled={busy} onClick={showReview}>
-            Review changes
+          <Button disabled={busy} onClick={() => showReview(toMerge ? 'delivery' : 'changes')}>
+            {toMerge && nextStep ? nextStep.action : 'Review changes'}
           </Button>
         )}
     </>
@@ -587,145 +612,51 @@ export function LiveSessionView({
     await refresh();
     await append(prompt);
   };
+  // Handlers and the full run list reach rows through a ref, so a row renders again only
+  // when its own message, reply or state changes and not for every streamed update.
+  const currentActions: RowActions = {
+    runs,
+    act,
+    requestReply,
+    rewound,
+    showReview,
+    onOpenSession,
+    formatted: formatted.current,
+  };
+  const rowActions = useRef(currentActions);
+  rowActions.current = currentActions;
   /** `searchable` is false inside a rewound group, whose text find leaves out. */
   const renderMessage = (message: SessionMessage, searchable = true) => {
     const batch = message.runId ? batchById.get(message.runId) : undefined;
     const run = message.runId ? runById.get(message.runId) : undefined;
     const lastInBatch = batch?.messageIds.at(-1) === message.id;
-    const origin = message.origin;
-    const incoming = origin && origin.kind !== 'card';
+    const firstInBatch = batch?.messageIds[0] === message.id;
+    const editable = !!run && firstInBatch && !integrated && !session.closed;
+    const option = editable && run ? rewindOption(runs, run) : undefined;
+    const reviewable =
+      simple && lastInBatch && !!run && run.id === latest?.id && !isActive(run) && !integrated;
     return (
-      <>
-        <article
-          className={`live-message ${incoming ? 'live-incoming' : 'live-sent'}`}
-          data-origin={origin?.kind}
-          data-canceled={message.canceled || undefined}
-        >
-          {incoming ? (
-            <MessageOriginLabel origin={origin} onOpenSession={onOpenSession} />
-          ) : (
-            <span className={`live-author${origin ? '' : ' sr-only'}`}>
-              {origin ? `You answered “${origin.label}”` : 'You'}
-            </span>
-          )}
-          <p data-find-part={searchable ? 0 : undefined}>{message.text}</p>
-          <div className="live-receipt">
-            {message.canceled
-              ? 'Canceled'
-              : run
-                ? isActive(run)
-                  ? 'Working'
-                  : sessionRunNeedsAttention(run)
-                    ? 'Needs attention'
-                    : ''
-                : batch?.error
-                  ? 'Needs attention'
-                  : 'Queued'}
-            {!message.runId && !message.canceled && (
-              <button
-                type="button"
-                className="live-cancel"
-                aria-label="Cancel queued message"
-                onClick={() =>
-                  void act(() =>
-                    sessionCommand('action', {
-                      id: session.id,
-                      action: 'cancel-message',
-                      messageId: message.id,
-                    }),
-                  )
-                }
-              >
-                <X size={12} aria-hidden="true" />
-              </button>
-            )}
-            <MessageTime at={message.createdAt} />
-            <CopyButton className="live-copy" size="sm" text={message.text} label="Copy" />
-            {run && batch?.messageIds[0] === message.id && !integrated && !session.closed && (
-              <EditFromHereButton runs={runs} run={run} onRewound={rewound} />
-            )}
-          </div>
-        </article>
-        {lastInBatch && run && (run.result || replyOmitted(run)) && (
-          <article className="live-message live-reply">
-            <span className="live-mascot">
-              <AgentCharacter
-                provider={character(run.agent)}
-                state={isActive(run) ? 'working' : 'idle'}
-              />
-            </span>
-            <div>
-              <span className="live-author">
-                {session.persona?.name ?? (run.agent === 'auto' ? 'Jackalope' : run.agent)}
-              </span>
-              <div data-find-part={searchable ? 1 : undefined}>
-                {replyOmitted(run) ? (
-                  <OmittedReply
-                    chars={run.resultChars ?? 0}
-                    failed={!!replyFailure?.ids.includes(run.id)}
-                    onLoad={() => requestReply(run.id)}
-                  />
-                ) : (
-                  <Suspense fallback={<p>{run.result}</p>}>
-                    <TranscriptResult
-                      recent={recentBatches.has(run.id) || formatted.current.has(run.id)}
-                      onFormatted={() => formatted.current.add(run.id)}
-                      content={run.result}
-                      active={isActive(run)}
-                      onOpenLink={(url) => void act(() => openExternalUrl(url))}
-                    />
-                  </Suspense>
-                )}
-              </div>
-              {!isActive(run) && !!run.result && (
-                <div className="live-receipt">
-                  {run.endedAt && <MessageTime at={run.endedAt} />}
-                  <CopyButton
-                    className="live-copy"
-                    size="sm"
-                    text={run.result}
-                    label="Copy reply"
-                  />
-                  <ReadAloudButton className="live-copy" text={run.result} />
-                </div>
-              )}
-            </div>
-          </article>
-        )}
-        {lastInBatch && run && !!run.decisions?.length && (
-          <div className="live-card live-trail">
-            <DecisionTrail attempts={[run]} />
-          </div>
-        )}
-        {lastInBatch &&
-          run &&
-          cardsByRun.get(run.id)?.map((card) => (
-            <div key={card.id} className="live-card">
-              <BotCardView card={card} />
-            </div>
-          ))}
-        {simple &&
-          lastInBatch &&
-          run?.id === latest?.id &&
-          run &&
-          !isActive(run) &&
-          !integrated &&
-          !!latestChanges?.files && (
-            <div className="live-review-cta">
-              <span>
-                Changed {latestChanges.files} {latestChanges.files === 1 ? 'file' : 'files'}
-                <small>
-                  +{latestChanges.added} −{latestChanges.removed}
-                </small>
-              </span>
-              <Button disabled={busy} onClick={showReview}>
-                Review changes
-              </Button>
-            </div>
-          )}
-      </>
+      <SessionMessageRow
+        message={message}
+        run={run}
+        searchable={searchable}
+        sessionId={session.id}
+        lastInBatch={lastInBatch}
+        batchFailed={!!batch?.error}
+        rewind={option ? `${option.state}:${'reason' in option ? option.reason : ''}` : ''}
+        author={session.persona?.name}
+        look={botLook}
+        canOpenSession={!!onOpenSession}
+        failed={!!run && !!replyFailure?.ids.includes(run.id)}
+        recent={!!run && (recentBatches.has(run.id) || formatted.current.has(run.id))}
+        cards={lastInBatch && run ? cardsByRun.get(run.id) : undefined}
+        changes={reviewable ? latestChanges : undefined}
+        busy={reviewable && busy}
+        actions={rowActions}
+      />
     );
   };
+  const withComposer = tab === 'conversation' || tab === 'changes' || tab === 'preview';
   return (
     <section
       className={`live-session${detached ? ' live-session-detached' : ''}`}
@@ -968,7 +899,12 @@ export function LiveSessionView({
             }}
             items={[
               { id: 'conversation', label: 'Conversation' },
-              { id: 'changes', label: 'Review' },
+              {
+                id: 'changes',
+                label: 'Review',
+                // Changed files still to merge, so the tab says whether there is anything to review.
+                count: !integrated && latestChanges?.files ? latestChanges.files : undefined,
+              },
               ...(simple
                 ? []
                 : [
@@ -985,7 +921,13 @@ export function LiveSessionView({
         </div>
       )}
       <div className="live-columns">
-        <div className="live-conversation" hidden={tab !== 'conversation'}>
+        {/* Review and Preview keep the composer under them: a follow-up is the usual next
+            step when either finds a problem. Only the transcript steps aside. */}
+        <div
+          className="live-conversation"
+          hidden={!withComposer}
+          data-composer-only={(withComposer && tab !== 'conversation') || undefined}
+        >
           {!collapsed && (
             <Transcript
               handle={transcript}
@@ -1078,7 +1020,16 @@ export function LiveSessionView({
           <SessionComposer
             key={session.id}
             session={session}
-            onSent={() => {
+            onSent={async () => {
+              // A follow-up sent from Review returns to the conversation and lets the
+              // queue Review paused run again.
+              if (tab !== 'conversation') {
+                setTab('conversation');
+                if (pausedForReview.current) {
+                  pausedForReview.current = false;
+                  await sessionCommand('action', { id: session.id, action: 'resume' });
+                }
+              }
               transcript.current?.scrollToLatest();
               return refresh();
             }}
@@ -1115,12 +1066,14 @@ export function LiveSessionView({
                   key={latest.id}
                   run={latest}
                   review={review ?? undefined}
+                  section={reviewSection}
+                  onSectionChange={setReviewSection}
                   unavailable={
                     integrated ? (
                       <p className="live-muted">The applied patch is saved in the merge receipt.</p>
                     ) : undefined
                   }
-                  onRefresh={showReview}
+                  onRefresh={() => showReview()}
                   onCorrect={session.closed ? undefined : append}
                   evidence={
                     review && <CopyButton text={review.patchPath} label="Copy patch path" />
@@ -1150,13 +1103,13 @@ export function LiveSessionView({
                         integrated={integrated}
                         onHandoff={integrated ? nextChat : append}
                         onFollowUp={session.closed ? undefined : append}
+                        allowSave
                       />
-                      <TaskLearning run={latest} allowSave />
                     </>
                   }
                 />
               ) : latest ? (
-                <Button variant="outline" disabled={busy} onClick={showReview}>
+                <Button variant="outline" disabled={busy} onClick={() => showReview()}>
                   Load current changes
                 </Button>
               ) : (
@@ -1186,6 +1139,227 @@ export function LiveSessionView({
     </section>
   );
 }
+
+/** What a transcript row calls back into; read when used, so rows need not render for it. */
+interface RowActions {
+  runs: TaskRun[];
+  act: (work: () => unknown) => Promise<boolean>;
+  requestReply: (runId: string) => void;
+  rewound: (outcome: { prompt: string }) => Promise<void>;
+  showReview: (section?: ReviewSection) => void;
+  onOpenSession?: (id: string) => void;
+  /** Replies already formatted, by run. */
+  formatted: Set<string>;
+}
+
+interface SessionMessageRowProps {
+  message: SessionMessage;
+  run?: TaskRun;
+  searchable: boolean;
+  sessionId: string;
+  lastInBatch: boolean;
+  batchFailed: boolean;
+  /** The Edit from here state for this turn, or '' where it is not offered. */
+  rewind: string;
+  /** A bot's name, shown in place of the agent's. */
+  author?: string;
+  look: string | null;
+  canOpenSession: boolean;
+  failed: boolean;
+  recent: boolean;
+  cards?: BotCard[];
+  /** The latest result's changes, where a plain conversation offers to review them. */
+  changes?: ChangeStats;
+  busy: boolean;
+  actions: { readonly current: RowActions };
+}
+
+const sameOrigin = (before?: MessageOrigin, after?: MessageOrigin) =>
+  before === after ||
+  (!!before &&
+    !!after &&
+    before.kind === after.kind &&
+    before.label === after.label &&
+    before.botId === after.botId &&
+    before.botName === after.botName &&
+    before.sessionId === after.sessionId);
+
+/** A refreshed conversation arrives as new objects; a message is the same when its fields are. */
+const sameMessage = (before: SessionMessage, after: SessionMessage) =>
+  before === after ||
+  (before.id === after.id &&
+    before.text === after.text &&
+    before.createdAt === after.createdAt &&
+    before.runId === after.runId &&
+    before.canceled === after.canceled &&
+    sameOrigin(before.origin, after.origin));
+
+const sameMessageRow = (before: SessionMessageRowProps, after: SessionMessageRowProps) =>
+  (Object.keys(after) as (keyof SessionMessageRowProps)[]).every((key) =>
+    key === 'message' ? sameMessage(before.message, after.message) : before[key] === after[key],
+  );
+
+/**
+ * One message with the reply that finished its batch. A finished row keeps its rendered
+ * and formatted output while another reply streams.
+ */
+const SessionMessageRow = memo(function SessionMessageRow({
+  message,
+  run,
+  searchable,
+  sessionId,
+  lastInBatch,
+  batchFailed,
+  rewind,
+  author,
+  look,
+  canOpenSession,
+  failed,
+  recent,
+  cards,
+  changes,
+  busy,
+  actions,
+}: SessionMessageRowProps) {
+  const origin = message.origin;
+  const incoming = origin && origin.kind !== 'card';
+  const openLink = useCallback(
+    (url: string) => void actions.current.act(() => openExternalUrl(url)),
+    [actions],
+  );
+  const runId = run?.id;
+  const markFormatted = useCallback(() => {
+    if (runId) actions.current.formatted.add(runId);
+  }, [actions, runId]);
+  const receipt = message.canceled
+    ? 'Canceled'
+    : run
+      ? isActive(run)
+        ? 'Working'
+        : sessionRunNeedsAttention(run)
+          ? 'Needs attention'
+          : ''
+      : batchFailed
+        ? 'Needs attention'
+        : 'Queued';
+  return (
+    <>
+      <article
+        className={`live-message ${incoming ? 'live-incoming' : 'live-sent'}`}
+        data-origin={origin?.kind}
+        data-canceled={message.canceled || undefined}
+      >
+        {incoming ? (
+          <MessageOriginLabel
+            origin={origin}
+            onOpenSession={canOpenSession ? (id) => actions.current.onOpenSession?.(id) : undefined}
+          />
+        ) : (
+          <span className={`live-author${origin ? '' : ' sr-only'}`}>
+            {origin ? `You answered “${origin.label}”` : 'You'}
+          </span>
+        )}
+        <p data-find-part={searchable ? 0 : undefined}>{message.text}</p>
+        <div className="live-receipt">
+          {receipt && <span>{receipt}</span>}
+          {!message.runId && !message.canceled && (
+            <button
+              type="button"
+              className="live-cancel"
+              aria-label="Cancel queued message"
+              onClick={() =>
+                void actions.current.act(() =>
+                  sessionCommand('action', {
+                    id: sessionId,
+                    action: 'cancel-message',
+                    messageId: message.id,
+                  }),
+                )
+              }
+            >
+              <X size={12} aria-hidden="true" />
+            </button>
+          )}
+          <MessageTime at={message.createdAt} />
+          <CopyButton className="live-copy" size="sm" text={message.text} label="Copy" />
+          {run && rewind && (
+            <EditFromHereButton
+              runs={actions.current.runs}
+              run={run}
+              onRewound={(outcome) => actions.current.rewound(outcome)}
+            />
+          )}
+        </div>
+      </article>
+      {lastInBatch && run && (run.result || replyOmitted(run)) && (
+        <article className="live-message live-reply">
+          <span className="live-mascot">
+            <AgentCharacter
+              provider={look ?? run.agent}
+              state={isActive(run) ? 'working' : 'idle'}
+            />
+          </span>
+          <div>
+            <div className="live-bubble">
+              <span className="live-author">
+                {author ?? (run.agent === 'auto' ? 'Jackalope' : agentName(run.agent))}
+              </span>
+              <div data-find-part={searchable ? 1 : undefined}>
+                {replyOmitted(run) ? (
+                  <OmittedReply
+                    chars={run.resultChars ?? 0}
+                    failed={failed}
+                    onLoad={() => actions.current.requestReply(run.id)}
+                  />
+                ) : (
+                  <Suspense fallback={<p>{run.result}</p>}>
+                    <TranscriptResult
+                      recent={recent}
+                      onFormatted={markFormatted}
+                      content={run.result}
+                      active={isActive(run)}
+                      onOpenLink={openLink}
+                    />
+                  </Suspense>
+                )}
+              </div>
+            </div>
+            {!isActive(run) && !!run.result && (
+              <div className="live-receipt">
+                {run.endedAt && <MessageTime at={run.endedAt} />}
+                <CopyButton className="live-copy" size="sm" text={run.result} label="Copy reply" />
+                <ReadAloudButton className="live-copy" text={run.result} />
+              </div>
+            )}
+          </div>
+        </article>
+      )}
+      {lastInBatch && run && !!run.decisions?.length && (
+        <div className="live-card live-trail">
+          <DecisionTrail attempts={[run]} />
+        </div>
+      )}
+      {cards?.map((card) => (
+        <div key={card.id} className="live-card">
+          <BotCardView card={card} />
+        </div>
+      ))}
+      {changes && !!changes.files && (
+        <div className="live-review-cta">
+          <span>
+            Changed {changes.files} {changes.files === 1 ? 'file' : 'files'}
+            <small>
+              +{changes.added} −{changes.removed}
+            </small>
+          </span>
+          <Button disabled={busy} onClick={() => actions.current.showReview('changes')}>
+            Review changes
+          </Button>
+        </div>
+      )}
+    </>
+  );
+}, sameMessageRow);
 
 /** Says who sent a message the person did not type: a wake-up or another bot. */
 function MessageOriginLabel({
@@ -1222,23 +1396,40 @@ function MessageOriginLabel({
  * time today, and the date as well on earlier days.
  */
 function MessageTime({ at }: { at: string }) {
-  const date = new Date(at);
-  if (Number.isNaN(date.getTime())) return null;
-  const now = new Date();
-  const time = date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-  const label =
-    date.toDateString() === now.toDateString()
-      ? time
-      : `${date.toLocaleDateString(undefined, {
-          month: 'short',
-          day: 'numeric',
-          ...(date.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }),
-        })}, ${time}`;
-  return (
-    <time className="live-time" dateTime={at} title={date.toLocaleString()}>
-      {label}
+  const shown = messageTime(at, new Date().toDateString());
+  return shown ? (
+    <time className="live-time" dateTime={at} title={shown.title}>
+      {shown.label}
     </time>
-  );
+  ) : null;
+}
+
+/** Formatted times by timestamp and the day they are read on; locale formatting is slow. */
+const messageTimes = new Map<string, { label: string; title: string } | null>();
+
+function messageTime(at: string, today: string) {
+  const key = `${at}|${today}`;
+  const known = messageTimes.get(key);
+  if (known !== undefined) return known;
+  const date = new Date(at);
+  let shown: { label: string; title: string } | null = null;
+  if (!Number.isNaN(date.getTime())) {
+    const time = date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    shown = {
+      label:
+        date.toDateString() === today
+          ? time
+          : `${date.toLocaleDateString(undefined, {
+              month: 'short',
+              day: 'numeric',
+              ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }),
+            })}, ${time}`,
+      title: date.toLocaleString(),
+    };
+  }
+  if (messageTimes.size >= 4000) messageTimes.clear();
+  messageTimes.set(key, shown);
+  return shown;
 }
 
 /** A reply the snapshot left out: holds its expected height and loads once rendered. */

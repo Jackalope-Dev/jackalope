@@ -133,7 +133,7 @@ try {
   await sheet.waitFor();
   const searchRow = sheet.locator('dl > div').filter({ hasText: 'Search and commands' });
   assert.equal((await searchRow.locator('kbd').textContent()).trim(), `${modLabel}+K`);
-  assert.ok(await sheet.getByText('Go to tab 1–9').isVisible());
+  assert.ok(await sheet.getByText('Go to open work 1–9').isVisible());
   await page.keyboard.press('Escape');
   await sheet.waitFor({ state: 'hidden' });
 
@@ -154,14 +154,15 @@ try {
   );
   assert.ok(settingsNav);
 
-  await page.keyboard.press(`${mod}+Shift+O`);
-  await page.locator('button[aria-label="Overview"][aria-current="page"]').waitFor();
-  await page.keyboard.press(mac ? `${mod}+BracketLeft` : 'Alt+ArrowLeft');
-  await page
-    .locator('button[aria-label="Overview"][aria-current="page"]')
-    .waitFor({ state: 'detached' });
+  // Inbox took over the Overview page; command search still finds it by that name.
+  await page.keyboard.press(`${mod}+K`);
+  await palette.waitFor();
+  await page.keyboard.type('overview');
+  await palette.getByText('Open Inbox', { exact: true }).click();
+  await page.getByRole('heading', { level: 1, name: 'Inbox' }).waitFor();
+  await page.locator('#inbox-projects').waitFor();
 
-  // Open work tabs: Mod+digit jumps, Ctrl+Tab cycles.
+  // Open work: Mod+digit jumps and Ctrl+Tab cycles, in the sidebar's order.
   await page.keyboard.press(`${mod}+2`);
   await page.waitForFunction(() => window.keysFixture.selected() === 'second');
   await page.keyboard.press('Control+Tab');

@@ -135,6 +135,36 @@ impl RefTable {
         Ok(element)
     }
 
+    /// The ref of the one unprotected element a name, a role or both describe.
+    pub fn find(&self, role: Option<&str>, name: Option<&str>) -> Result<String, String> {
+        let described: Vec<(&str, String, &str)> = self
+            .entries
+            .iter()
+            .filter(|(_, element)| !element.protected)
+            .map(|(reference, element)| {
+                (
+                    reference.as_str(),
+                    super::compact::role(&element.role),
+                    element.name.as_str(),
+                )
+            })
+            .collect();
+        crate::commands::browser::view::find_described(
+            described
+                .iter()
+                .map(|(reference, role, name)| (*reference, role.as_str(), *name)),
+            role.map(super::compact::role).as_deref(),
+            name,
+        )
+    }
+
+    /// A ref's role and name, which tell whether it still names the same element.
+    pub fn identity(&self, reference: &str) -> Option<(&str, &str)> {
+        self.entries
+            .get(reference)
+            .map(|element| (element.role.as_str(), element.name.as_str()))
+    }
+
     /// The element's center relative to the captured window, for coordinate fallback.
     pub fn center(&self, reference: &str, area: Option<[i32; 4]>) -> Result<(i32, i32), String> {
         let element = self.resolve(reference)?;

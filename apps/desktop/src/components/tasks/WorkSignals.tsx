@@ -11,7 +11,6 @@ import {
   compactElapsed,
   isUnread,
   openSignalKey,
-  signalKey,
   useNow,
   useWorkSignalsStore,
 } from '../../stores/workSignalsStore';
@@ -28,7 +27,7 @@ export function useOpenSignalKey() {
   return openSignalKey(selectedRun, session, managed);
 }
 
-/** Marks work read when it is opened and again when the user leaves it, and keeps it in the tabs. */
+/** Marks work read when it is opened and again when the user leaves it, and keeps it among the open work the keyboard switches between. */
 export function useTrackOpenWork() {
   const key = useOpenSignalKey();
   const previous = useRef<string | null>(null);
@@ -118,4 +117,4 @@ export function WorkSignals({
   );
 }
 
-export { isUnread, signalKey };
+export { isUnread };

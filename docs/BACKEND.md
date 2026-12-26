@@ -61,7 +61,9 @@ native command. New sessions use isolation and the host's saved agent/check sett
 Coordinator/runtime safeguards still apply; no Jackalope account is needed.
 
 The allowlisted API exposes pairing and task status, detail, review, start, follow-up,
-question response, pause/resume and stop. Device tokens are random bearer credentials;
+question response, pause/resume and stop. Rows waiting for review and details of ended
+attempts can carry change counts (`changes`); see
+[the phone companion](SELF-DEVELOPMENT.md#phone-companion) for the contract. Device tokens are random bearer credentials;
 only their hashes are saved on the host. Single-use pairing codes expire after five
 minutes and are limited to twenty attempts. Native host/client records use protected
 storage; browser tokens stay on the paired origin. Revocation and project removal

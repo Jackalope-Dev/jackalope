@@ -46,7 +46,6 @@ test('defaults keep the shortcuts the app had before the registry', () => {
     const defaults = defaultKeybindings(platform);
     assert.equal(defaults.search, 'Mod+K');
     assert.equal(defaults.newWork, 'Mod+Shift+N');
-    assert.equal(defaults.overview, 'Mod+Shift+O');
     assert.equal(defaults.settings, 'Mod+,');
     assert.equal(defaults.terminal, 'Mod+J');
     assert.equal(defaults.sidebar, 'Mod+B');
@@ -192,15 +191,10 @@ test('saved bindings from before the registry keep working', () => {
   const withFind = resolveKeybindings({ ...legacy, sidebar: 'Mod+F' }, WIN);
   assert.equal(withFind.sidebar, 'Mod+F');
   assert.equal(withFind.find, '');
-  // Overview arrived the same way: a saved Mod+Shift+O keeps its action.
-  const withOverview = resolveKeybindings({ ...legacy, newWork: 'Mod+Shift+O' }, WIN);
-  assert.equal(withOverview.newWork, 'Mod+Shift+O');
-  assert.equal(withOverview.overview, '');
-  // The Overview build saved all six together, and those stay as saved.
-  assert.equal(
-    resolveKeybindings({ ...legacy, overview: 'Mod+Shift+Y' }, WIN).overview,
-    'Mod+Shift+Y',
-  );
+  // Overview's page is gone: a shortcut saved for it is dropped and the rest stay as saved.
+  const withOverview = resolveKeybindings({ ...legacy, overview: 'Mod+Shift+Y' }, WIN);
+  assert.equal(withOverview.overview, undefined);
+  assert.equal(withOverview.search, 'Mod+Shift+P');
   // Data saved by the find build itself is honoured.
   assert.equal(resolveKeybindings({ find: 'Mod+Shift+F' }, WIN).find, 'Mod+Shift+F');
   // A clash among the original actions, as in data edited by hand, restores every default.
@@ -301,8 +295,8 @@ test('export holds the changes and import replaces them after checking every ent
   assert.deepEqual(imported.overrides, { search: 'Mod+P', terminal: '' });
   assert.deepEqual(imported.ignored, []);
   // A plain object works too; unknown actions are skipped and named.
-  const plain = importKeybindings('{"newWork":"mod+shift+u","later":"Mod+L"}', MAC);
-  assert.deepEqual(plain.overrides, { newWork: 'Mod+Shift+U' });
+  const plain = importKeybindings('{"newWork":"mod+shift+y","later":"Mod+L"}', MAC);
+  assert.deepEqual(plain.overrides, { newWork: 'Mod+Shift+Y' });
   assert.deepEqual(plain.ignored, ['later']);
   // An imported binding takes a default the file does not mention.
   assert.deepEqual(importKeybindings('{"terminal":"Mod+K"}', MAC).overrides, {

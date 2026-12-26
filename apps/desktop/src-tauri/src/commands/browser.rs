@@ -1,8 +1,10 @@
+mod agent;
 mod cdp;
 mod engine;
 mod persistent;
 #[cfg(test)]
 mod tests;
+pub(crate) mod view;
 
 use super::{
     harness::{
@@ -10,6 +12,10 @@ use super::{
         BrowserSnapshotRequest, BrowserTabsRequest, ScreenshotArtifact,
     },
     process_control::ProcessTree,
+};
+pub use agent::{
+    interact, navigate_to, network, screenshot as capture_page, snapshot, InteractInput,
+    NavigateInput, ScreenshotInput, SnapshotInput,
 };
 pub(super) use persistent::{cookie_sites, ProfileWindow};
 
@@ -554,6 +560,18 @@ pub async fn browser_screenshot(
     screenshot(run_id, workspace, name, target_url, None).await
 }
 
+/// What a screenshot shows.
+#[derive(Default)]
+struct Capture {
+    /// One element instead of the page.
+    selector: Option<String>,
+    /// The whole scrollable page (the default without a selector) or only the
+    /// visible part.
+    full_page: Option<bool>,
+    /// Draw a numbered label on each control.
+    annotate: bool,
+}
+
 pub(super) async fn preview_screenshot(
     run_id: &str,
     workspace: &Path,
@@ -577,6 +595,24 @@ async fn screenshot(
     target_url: Option<String>,
     selector: Option<String>,
 ) -> Result<ScreenshotArtifact, String> {
+    let options = Capture {
+        selector,
+        ..Capture::default()
+    };
+    Ok(capture(run_id, workspace, name, target_url, options)
+        .await?
+        .0)
+}
+
+/// Saves a screenshot as a task artifact. Also returns the numbered labels an
+/// annotated capture drew, null otherwise.
+async fn capture(
+    run_id: &str,
+    workspace: &Path,
+    name: Option<String>,
+    target_url: Option<String>,
+    options: Capture,
+) -> Result<(ScreenshotArtifact, Value), String> {
     if let Some(url) = &target_url {
         validate_url(url)?;
     }
@@ -592,9 +628,16 @@ async fn screenshot(
         let capture = engine
             .directory
             .join(format!("{}.png", uuid::Uuid::new_v4()));
-        let mut request = json!({"action":"screenshot", "path":capture, "format":"png", "fullPage":selector.is_none()});
-        if let Some(selector) = selector { request["selector"] = json!(selector); }
-        engine.call(request)?;
+        let full_page = options.full_page.unwrap_or(true) && options.selector.is_none();
+        let mut request =
+            json!({"action":"screenshot", "path":capture, "format":"png", "fullPage":full_page});
+        if let Some(selector) = options.selector {
+            request["selector"] = json!(selector);
+        }
+        if options.annotate {
+            request["annotate"] = json!(true);
+        }
+        let annotations = engine.call(request)?["annotations"].clone();
         if std::fs::metadata(&capture)
             .map_err(|e| e.to_string())?
             .len()
@@ -612,7 +655,10 @@ async fn screenshot(
             .chars()
             .take(160)
             .collect();
-        super::artifacts::save_screenshot(&workspace, &bytes?, &name, &url)
+        Ok((
+            super::artifacts::save_screenshot(&workspace, &bytes?, &name, &url)?,
+            annotations,
+        ))
     })
     .await
 }
@@ -632,7 +678,12 @@ fn interaction(request: &BrowserInteractRequest) -> Result<Value, String> {
     {
         return Err("Provide a CSS selector or an @e reference from the latest snapshot.".into());
     }
-    let mut command = json!({"action":action, "selector":request.selector});
+    let mut command = json!({"action":action});
+    // The engine reads an empty selector as a target, so a wait for text or a
+    // bare key press sends none.
+    if !request.selector.is_empty() {
+        command["selector"] = json!(request.selector);
+    }
     if ["type", "fill", "select", "press"].contains(&action) {
         let text = request
             .text

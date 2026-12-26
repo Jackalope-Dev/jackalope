@@ -9,7 +9,7 @@ use crate::files;
 use crate::host::{self, ColdStart};
 use crate::protocol::{
     self, AgentState, AgentStatus, Attribution, Learning, Project, ProjectSettingsPatch, Request,
-    Response, SessionSummary, WorkspaceMode,
+    Response, RewindTurn, SessionSummary, WorkspaceMode,
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
@@ -74,6 +74,16 @@ pub enum Action {
         title: String,
         draft: bool,
     },
+    /// Run this slash command, as a row that says where a thing is changed.
+    Tell(&'static str),
+    /// Show this page of the app.
+    OpenPage(&'static str),
+    /// Ask before rewinding to before this turn.
+    ConfirmRewind(RewindTurn),
+    /// Rewind to before this turn.
+    Rewind(RewindTurn),
+    /// Undo the rewind held by this attempt.
+    UndoRewind(String),
     /// Close the list without doing anything.
     Dismiss,
 }
@@ -102,6 +112,8 @@ pub enum PickerKind {
     Deviation,
     /// Confirming a merge or pull request.
     Delivery,
+    /// A list built by the command that opened it, never rebuilt.
+    Choices,
 }
 
 pub struct Picker {
@@ -140,7 +152,7 @@ impl Picker {
         scored.into_iter().map(|(_, index)| index).collect()
     }
 
-    fn chosen(&self) -> Option<&Item> {
+    pub(super) fn chosen(&self) -> Option<&Item> {
         self.shown()
             .get(self.selected)
             .map(|index| &self.items[*index])
@@ -229,6 +241,12 @@ pub fn learning_detail(learning: &Learning) -> String {
 impl App {
     /// Whether the open picker is docked in the input's place, leaving the
     /// conversation to scroll and select as usual.
+    pub(super) fn picker_is(&self, kind: PickerKind) -> bool {
+        self.picker
+            .as_ref()
+            .is_some_and(|picker| picker.kind == kind)
+    }
+
     pub(super) fn picker_docked(&self) -> bool {
         self.picker
             .as_ref()
@@ -294,6 +312,12 @@ impl App {
             KeyCode::Char('r') if control => picker.step(true),
             KeyCode::PageUp => (0..10).for_each(|_| picker.step(false)),
             KeyCode::PageDown => (0..10).for_each(|_| picker.step(true)),
+            // Space on the board peeks at the conversation without leaving.
+            KeyCode::Char(' ') if picker.kind == PickerKind::Board && picker.filter.is_empty() => {
+                if let Some(Action::Session(id)) = picker.chosen().map(|item| item.action.clone()) {
+                    self.open_peek(id);
+                }
+            }
             // Space ticks an option of a question that takes several.
             KeyCode::Char(' ')
                 if matches!(
@@ -598,6 +622,11 @@ impl App {
             Action::ApplyMerge { plan_id, cleanup } => self.apply_merge(plan_id, cleanup),
             Action::CancelMerge => self.release_merge_pause(),
             Action::OpenPullRequest { title, draft } => self.open_pull_request(title, draft),
+            Action::Tell(command) => self.command(command),
+            Action::OpenPage(page) => self.open_page(page, "Opened in the app"),
+            Action::ConfirmRewind(turn) => self.confirm_rewind(turn),
+            Action::Rewind(turn) => self.apply_rewind(turn),
+            Action::UndoRewind(run_id) => self.undo_rewind(run_id),
             Action::Dismiss => {}
         }
     }
@@ -1174,7 +1203,7 @@ impl App {
             }
             PickerKind::Plans => ("Plans · Enter to open".to_string(), self.plan_items()),
             // Built with its prepared merge or pull request, never rebuilt.
-            PickerKind::Delivery => return,
+            PickerKind::Delivery | PickerKind::Choices => return,
             PickerKind::Deviation => {
                 let summary = self
                     .pending_deviation()

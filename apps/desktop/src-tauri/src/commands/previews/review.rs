@@ -294,7 +294,8 @@ pub fn select_pages(
 }
 
 /// Files the attempt changed since its starting commit, committed or not, as
-/// project-relative paths. Empty when there is no baseline to compare.
+/// project-relative paths, without those workspace preparation left untouched. Empty when
+/// there is no baseline to compare.
 fn changed_files(run: &TaskRun) -> Vec<String> {
     if run.base_head.is_empty() || run.workspace.is_empty() {
         return Vec::new();
@@ -327,6 +328,11 @@ fn changed_files(run: &TaskRun) -> Vec<String> {
         "--",
     ]);
     files.extend(list(&["ls-files", "--others", "--exclude-standard", "-z"]));
+    let prepared = crate::commands::tasks::prepared_files::untouched(
+        std::path::Path::new(&run.workspace),
+        &run.prepared_files,
+    );
+    files.retain(|path| !prepared.contains(path));
     files.sort_unstable();
     files.dedup();
     files.truncate(10_000);

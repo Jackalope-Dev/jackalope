@@ -1,5 +1,5 @@
 import { describeError } from '@jackalope/contracts/errors';
-import { Button, CopyButton, InlineNotice, LinkButton } from '@jackalope/ui';
+import { Button, InlineNotice, LinkButton } from '@jackalope/ui';
 import { useEffect, useRef, useState } from 'react';
 import {
   type AgentInstallPlan,
@@ -12,6 +12,7 @@ import { pollSignIn, stopSignIn } from '../../lib/agent-profiles';
 import { useManagedRuntime } from '../../lib/managed-runtime';
 import { openExternalUrl } from '../../lib/native/env';
 import { ManagedRuntimeProgress } from '../agents/ManagedRuntimeProgress';
+import { CommandLine } from '../setup/StatusRow';
 
 type Run =
   | { kind: 'idle' }
@@ -25,16 +26,21 @@ const LOG_LIMIT = 20_000;
 /**
  * Installs one agent after the person clicks Install. Shows the exact npm command
  * before it runs, streams its output and reports success so the caller can re-scan.
- * OpenCode uses the private runner where the platform supports it.
+ * OpenCode uses the private runner where the platform supports it. `autoStart` begins
+ * as soon as the plan is known, for a setup the person already started elsewhere.
  */
 export function AgentInstall({
   agentId,
   agentName,
+  autoStart = false,
   onInstalled,
+  onFailed,
 }: {
   agentId: string;
   agentName: string;
+  autoStart?: boolean;
   onInstalled: () => Promise<void>;
+  onFailed?: () => void;
 }) {
   const [plan, setPlan] = useState<AgentInstallPlan>();
   const [run, setRun] = useState<Run>({ kind: 'idle' });
@@ -66,7 +72,9 @@ export function AgentInstall({
     await onInstalled();
   };
   const fail = (message: string) => {
-    if (alive.current) setRun({ kind: 'failed', message });
+    if (!alive.current) return;
+    setRun({ kind: 'failed', message });
+    onFailed?.();
   };
 
   const installWithNpm = async () => {
@@ -136,9 +144,18 @@ export function AgentInstall({
     fail('Install canceled.');
   };
 
+  const missingNode = !!plan && !plan.managed && !plan.npm;
+  const start = () => void (plan?.managed ? installRunner() : installWithNpm());
+  const started = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: starts once, when the plan arrives
+  useEffect(() => {
+    if (!autoStart || started.current || !plan) return;
+    started.current = true;
+    if (missingNode || (!plan.command && !plan.managed)) onFailed?.();
+    else start();
+  }, [autoStart, plan]);
   if (!plan || (!plan.command && !plan.managed)) return null;
   const running = run.kind === 'running';
-  const missingNode = !plan.managed && !plan.npm;
   return (
     <div className="onboarding-install-run">
       {plan.managed ? (
@@ -146,12 +163,7 @@ export function AgentInstall({
           Downloads a verified copy of OpenCode for Jackalope. Node.js is not needed.
         </p>
       ) : (
-        plan.command && (
-          <div className="onboarding-command-box">
-            <code>{plan.command}</code>
-            <CopyButton text={plan.command} variant="outline" size="sm" />
-          </div>
-        )
+        plan.command && <CommandLine command={plan.command} />
       )}
       {missingNode && (
         <InlineNotice
@@ -195,11 +207,7 @@ export function AgentInstall({
         )
       ) : (
         <div>
-          <Button
-            size="sm"
-            disabled={missingNode}
-            onClick={() => void (plan.managed ? installRunner() : installWithNpm())}
-          >
+          <Button size="sm" variant="outline" disabled={missingNode} onClick={start}>
             {run.kind === 'failed' ? 'Retry install' : `Install ${agentName}`}
           </Button>
         </div>

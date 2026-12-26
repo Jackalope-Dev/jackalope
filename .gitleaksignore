@@ -1,3 +1,9 @@
 # Verified false positives: fake keys in agent37.rs's keys_are_checked_before_saving test.
 21e1bb565579e5c18b12c302bd9b20a4e0890c0b:apps/desktop/src-tauri/src/commands/computers/agent37.rs:stripe-access-token:579
 21e1bb565579e5c18b12c302bd9b20a4e0890c0b:apps/desktop/src-tauri/src/commands/computers/agent37.rs:stripe-access-token:580
+# Verified false positives: keys generated inside the relay tests and the relay protocol's
+# published known-answer vectors (deterministic test keys that protect nothing).
+apps/relay/test/relay.test.ts:private-key:423
+apps/relay/test/relay.test.ts:generic-api-key:455
+packages/contracts/test/relay-vectors.json:generic-api-key:91
+packages/contracts/test/relay-vectors.json:generic-api-key:116

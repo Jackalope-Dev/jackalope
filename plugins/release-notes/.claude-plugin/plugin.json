@@ -1,0 +1,7 @@
+{
+  "name": "release-notes",
+  "version": "1.0.0",
+  "description": "Writes release notes from merged work, grouped for the people who read them.",
+  "author": { "name": "Jackalope" },
+  "license": "Apache-2.0"
+}

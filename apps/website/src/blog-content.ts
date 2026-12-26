@@ -293,14 +293,14 @@ export const practicalPosts: BlogPost[] = [
     slug: 'review-ai-generated-code-checklist',
     cover: { kind: 'review', tone: 'mint', label: 'Look closer' },
     title: 'How to review AI-generated code: a checklist with examples',
-    seoTitle: 'AI code review checklist: 8 checks for generated code',
+    seoTitle: 'How to Review AI-Generated Code: 8-Step Checklist & Examples',
     category: 'Practical guides',
     author: 'caden-sumner',
     date: '2026-09-09',
-    updated: '2026-11-29',
+    updated: '2026-12-18',
     readingTime: '9 min read',
     description:
-      'An AI code review checklist with examples: eight checks for AI-generated code, from testing the promised behavior to reviewing the combined patch.',
+      'A practical 8-point checklist to review AI-generated code from Claude Code & Codex—with real bug examples, test checks, and merge gates before shipping.',
     faq: [
       {
         question: 'What should an AI code review checklist include?',
@@ -358,6 +358,10 @@ export const practicalPosts: BlogPost[] = [
           {
             label: 'Google engineering practices: what to look for in a code review',
             href: 'https://google.github.io/eng-practices/review/reviewer/looking-for.html',
+          },
+          {
+            label: 'Resolve Git index.lock and worktree locks safely',
+            href: '/knowledge/resolving-git-worktree-locks/',
           },
         ],
       },
@@ -464,6 +468,7 @@ export const practicalPosts: BlogPost[] = [
         href: '/knowledge/review-and-merge/',
       },
       { label: 'Parallel work in one review queue', href: '/parallel-coding-agents/' },
+      { label: 'Isolate parallel branches with Git worktrees', href: '/knowledge/git-worktrees/' },
       { label: 'From a brief to a considered review', href: '/blog/from-brief-to-review/' },
       {
         label: 'Coordinate Claude Code and Codex',

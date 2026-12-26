@@ -1,7 +1,7 @@
-agent-browser 0.41.1
+agent-browser 0.45.1
 Copyright 2025 Vercel Inc.
-Source: https://github.com/vercel-labs/agent-browser/tree/v0.41.1
-Source revision: 5868f7c05020e047c00e68e4abf9253cce864f41
+Source: https://github.com/vercel-labs/agent-browser/tree/v0.45.1
+Source revision: d0f06133e8e30f699c6ac7d435e4dd04c899beea
 Distributed under Apache-2.0; see LICENSE.
 
 The native executable embeds unmodified axe-core 4.12.1 under MPL-2.0.

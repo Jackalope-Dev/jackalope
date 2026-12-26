@@ -31,6 +31,10 @@ pub fn event_loop(
             app.edit_plan_externally(terminal, enhanced)?;
             redraw = true;
         }
+        if std::mem::take(&mut app.prompt_edit) {
+            app.edit_prompt_externally(terminal, enhanced)?;
+            redraw = true;
+        }
         if redraw {
             app.signal();
             // Synchronized output makes the terminal paint the frame at once
@@ -111,9 +115,15 @@ fn handle(app: &mut App, event: Event) -> bool {
         Event::Scroll(lines) => app.scroll(lines),
         Event::Paste(text) => {
             if app.picker.is_none() {
-                // Normalise pasted line endings; keep the text multi-line.
-                app.editor
-                    .insert(&text.replace("\r\n", "\n").replace('\r', "\n"));
+                // A pasted or dropped image path attaches the image, as
+                // dropping it on the app's composer does.
+                if let Some(image) = super::tools::pasted_image(&text) {
+                    app.attach_path(&image);
+                } else {
+                    // Normalise pasted line endings; keep the text multi-line.
+                    app.editor
+                        .insert(&text.replace("\r\n", "\n").replace('\r', "\n"));
+                }
             }
         }
         Event::Tick => {

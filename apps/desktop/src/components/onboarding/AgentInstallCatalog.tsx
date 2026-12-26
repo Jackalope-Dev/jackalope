@@ -1,32 +1,20 @@
-import { CopyButton, Disclosure, DisclosureSummary, InlineNotice } from '@jackalope/ui';
+import { InlineNotice } from '@jackalope/ui';
 import { ExternalLink } from 'lucide-react';
 import { useState } from 'react';
 import type { builtinAgents } from '../../lib/agent-catalog';
 import { ProviderMark } from '../agents/ProviderMark';
+import { CommandLine } from '../setup/StatusRow';
 import { AgentInstall } from './AgentInstall';
-
-/** A shell command with a copy action that reports clipboard failures. */
-export function CommandCopy({ command }: { command: string }) {
-  return (
-    <div className="onboarding-command-box">
-      <code>{command}</code>
-      <CopyButton text={command} variant="outline" size="sm" />
-    </div>
-  );
-}
 
 /**
  * Supported agents that are not installed yet, with docs and install commands.
- * `first` means nothing is installed, so the catalog starts open as the next step.
  * With `onInstalled`, each agent can be installed in the app; the callback re-scans.
  */
 export function AgentInstallCatalog({
   agents,
-  first = false,
   onInstalled,
 }: {
   agents: readonly (typeof builtinAgents)[number][];
-  first?: boolean;
   onInstalled?: (agentId: string) => Promise<void>;
 }) {
   const [installed, setInstalled] = useState<{ id: string; name: string }>();
@@ -40,12 +28,7 @@ export function AgentInstallCatalog({
   return (
     <>
       {notice}
-      <Disclosure className="onboarding-install-catalog" open={first}>
-        <DisclosureSummary>
-          {first
-            ? 'Install a supported agent'
-            : `Install other supported agents (${agents.length} available)`}
-        </DisclosureSummary>
+      <div className="onboarding-install-catalog">
         <p className="onboarding-note">
           {onInstalled
             ? 'Jackalope runs the install command shown when you click Install.'
@@ -84,12 +67,12 @@ export function AgentInstallCatalog({
                   }}
                 />
               ) : (
-                agent.installCommand && <CommandCopy command={agent.installCommand} />
+                agent.installCommand && <CommandLine command={agent.installCommand} />
               )}
             </div>
           ))}
         </div>
-      </Disclosure>
+      </div>
     </>
   );
 }

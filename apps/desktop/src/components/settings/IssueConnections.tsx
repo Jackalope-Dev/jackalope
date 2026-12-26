@@ -104,7 +104,10 @@ export function IssueConnections() {
   };
 
   return (
-    <SettingGroup title="Connected work">
+    <SettingGroup
+      title="Issue trackers"
+      description="Where Jackalope reads issues and links work back to them."
+    >
       <div className="settings-setup-body">
         <SetupList
           label="Connected issue trackers"
@@ -114,7 +117,7 @@ export function IssueConnections() {
               icon: <GitHubIcon size={16} />,
               title: 'GitHub',
               status: 'Uses the GitHub CLI',
-              description: 'Signed in through gh auth login on this Mac.',
+              description: 'Signed in through gh auth login on this computer.',
             },
             ...connections.map((connection) => ({
               id: connection.provider,
@@ -322,21 +325,26 @@ export function IssueConnections() {
           </div>
         )}
         {error && flow !== 'failed' && (
-          <InlineNotice tone="error">
+          <InlineNotice
+            tone="error"
+            action={
+              !loaded && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() =>
+                    void refresh()
+                      .then(() => setError(''))
+                      .catch((cause) => setError(describeError(cause)))
+                  }
+                >
+                  Retry
+                </Button>
+              )
+            }
+          >
             {error}
-            {!loaded && (
-              <Button
-                variant="ghost"
-                disabled={busy}
-                onClick={() =>
-                  void refresh()
-                    .then(() => setError(''))
-                    .catch((cause) => setError(describeError(cause)))
-                }
-              >
-                Retry
-              </Button>
-            )}
           </InlineNotice>
         )}
       </div>

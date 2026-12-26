@@ -2,7 +2,9 @@ import { DiscordIcon, DropdownMenu as Menu, Tooltip } from '@jackalope/ui';
 import {
   ArrowLeft,
   ArrowRight,
+  Keyboard,
   LifeBuoy,
+  Megaphone,
   Minus,
   RotateCw,
   Settings2,
@@ -44,6 +46,7 @@ export function TitleBar({
   center,
   settings,
   history,
+  workspaceHelp,
 }: {
   themePicker?: boolean;
   /** Workspace controls centred in the bar, such as search. */
@@ -52,6 +55,8 @@ export function TitleBar({
   settings?: { open: () => void; current: boolean };
   /** Back and Forward through visited pages; a step that is not there is left undefined. */
   history?: { back?: () => void; forward?: () => void };
+  /** Adds the workspace's feedback and shortcut entries to the Help menu. */
+  workspaceHelp?: { feedback: () => void; shortcuts: () => void };
 }) {
   const [isMaximized, setIsMaximized] = useState(false);
   const showThemePicker = useSettingsStore((state) => state.showThemePickerInToolbar);
@@ -219,6 +224,19 @@ export function TitleBar({
                 <DiscordIcon size={16} aria-hidden="true" />
                 Join the Discord
               </Menu.Item>
+              {workspaceHelp && (
+                <>
+                  <Menu.Item className="workspace-menu-item" onSelect={workspaceHelp.feedback}>
+                    <Megaphone size={16} aria-hidden="true" />
+                    Send feedback
+                  </Menu.Item>
+                  <Menu.Separator className="menu-separator" />
+                  <Menu.Item className="workspace-menu-item" onSelect={workspaceHelp.shortcuts}>
+                    <Keyboard size={16} aria-hidden="true" />
+                    Keyboard shortcuts
+                  </Menu.Item>
+                </>
+              )}
             </Menu.Content>
           </Menu.Portal>
         </Menu.Root>

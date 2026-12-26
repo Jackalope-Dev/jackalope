@@ -43,6 +43,7 @@ import { useWorkViewStore } from '../../stores/workViewStore';
 import { AgentStack } from '../agents/AgentAvatar';
 import { useProjectWork } from '../layout/WorkSidebar';
 import { ProjectMark } from '../projects/ProjectMark';
+import { NoticeRow } from '../ui/NoticeRow';
 import { isUnread, useOpenSignalKey, useWorkSignals, WorkSignals } from './WorkSignals';
 import './task-collection.css';
 import { describeError } from '@jackalope/contracts/errors';
@@ -149,16 +150,11 @@ export function TaskCollection({
           .filter(needsYou).length
       : 0;
   const elsewhereLine = elsewhere > 0 && (
-    <p className="work-elsewhere">
-      {elsewhere} more {elsewhere === 1 ? 'needs' : 'need'} you in other projects ·{' '}
-      <button
-        type="button"
-        className="work-elsewhere-action"
-        onClick={() => useWorkViewStore.getState().openInbox()}
-      >
-        Open Inbox
-      </button>
-    </p>
+    <div className="work-elsewhere">
+      <NoticeRow onClick={() => useWorkViewStore.getState().openInbox()}>
+        {elsewhere} more {elsewhere === 1 ? 'needs' : 'need'} you in other projects. Open Inbox
+      </NoticeRow>
+    </div>
   );
   // Small sections open by default; a toggle the person makes holds until the page reloads.
   const [finishedChoice, setFinishedChoice] = useState<boolean | null>(null);

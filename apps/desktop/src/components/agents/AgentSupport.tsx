@@ -1,79 +1,63 @@
 import { Check, Minus, X } from 'lucide-react';
-import { catalogEntry } from '../../lib/agent-catalog';
+import { type AgentCapability, agentCapabilities, catalogEntry } from '../../lib/agent-catalog';
+import './agent-support.css';
 
-type SupportState = 'yes' | 'partial' | 'no';
-const icons = { yes: Check, partial: Minus, no: X };
+function Group({
+  title,
+  state,
+  items,
+}: {
+  title: string;
+  state: 'full' | 'partial' | 'none';
+  items: AgentCapability[];
+}) {
+  if (!items.length) return null;
+  const Icon = state === 'full' ? Check : state === 'partial' ? Minus : X;
+  return (
+    <div className="agent-support-group" data-state={state}>
+      <h4>
+        <Icon size={14} aria-hidden="true" />
+        {title}
+      </h4>
+      <ul>
+        {items.map((item) => (
+          <li key={item.id}>
+            <span className="agent-support-label">{item.label}</span>
+            {state !== 'full' && item.note && (
+              <span className="agent-support-note">{item.note}</span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
+/**
+ * What one agent gets in Jackalope, from the catalog's capability record: everything that
+ * works in full, then what is partial or missing with the reason.
+ */
 export function AgentSupport({ adapter }: { adapter: string }) {
   const support = catalogEntry(adapter);
-  if (!support)
+  const groups = agentCapabilities(adapter);
+  if (!support || !groups)
     return <p className="task-muted">Choose a supported adapter to see its capabilities.</p>;
   if (support.tasksInDevelopment)
     return (
-      <p className="task-muted mt-4">
-        Separate account setup is available. Running tasks with this agent is still in development.
+      <p className="task-muted">
+        Separate account setup is available. Running work with this agent is still in development.
       </p>
     );
-  // `detail` carries the nuance as a tooltip so the page stays scannable.
-  const features: [string, SupportState, string][] = [
-    ['Project context', 'yes', 'Project context, task awareness and messages at checkpoints.'],
-    [
-      'Questions & approvals',
-      'yes',
-      support.bridge === 'mcp'
-        ? 'Questions and validation through built-in tools.'
-        : 'Questions and validation through permitted shell and network tools.',
-    ],
-    [
-      'Browser evidence',
-      support.browserEvidence === 'partial' ? 'partial' : 'yes',
-      support.browserEvidence === 'partial'
-        ? 'Read tools; browser actions may require permission.'
-        : 'Browser evidence and interaction, subject to CLI permissions.',
-    ],
-    [
-      'Project connections',
-      'yes',
-      support.direct.length
-        ? 'Selected project connections through direct and on-demand tools.'
-        : 'Selected project connections through on-demand tools.',
-    ],
-    ['History & resume', 'yes', 'Continuation, stop and saved history.'],
-    [
-      'Separate accounts',
-      support.accounts ? 'yes' : 'no',
-      support.accountsNote ??
-        (support.accounts
-          ? 'Separate accounts can be connected.'
-          : 'Uses the current CLI account only.'),
-    ],
-    [
-      'Quota reporting',
-      support.capacity ? 'yes' : 'no',
-      support.capacity
-        ? 'Subscription capacity when the account reports it.'
-        : 'No connected quota interface; usage depends on provider reports.',
-    ],
-  ];
   return (
-    <section aria-label="Agent support" className="mt-4">
-      <h3 className="text-base font-medium">Supported in Jackalope</h3>
-      <ul className="agent-support-grid">
-        {features.map(([label, state, detail]) => {
-          const Icon = icons[state];
-          return (
-            <li key={label} data-state={state} title={detail}>
-              <Icon size={14} aria-hidden="true" />
-              <span>{label}</span>
-              <span className="sr-only">
-                {state === 'yes' ? 'Supported' : state === 'partial' ? 'Limited' : 'Not supported'}.{' '}
-                {detail}
-              </span>
-            </li>
-          );
-        })}
-      </ul>
-      {support.supportNote && <p className="task-muted">{support.supportNote}</p>}
+    <section aria-label={`What ${support.name} gets in Jackalope`} className="agent-support">
+      <Group title="Full" state="full" items={groups.full} />
+      <Group title="Partial" state="partial" items={groups.partial} />
+      <Group title={`Not available for ${support.shortName}`} state="none" items={groups.none} />
+      {(support.accountsNote || support.supportNote) && (
+        <p className="task-muted">
+          {[support.accountsNote, support.supportNote].filter(Boolean).join(' ')}
+        </p>
+      )}
     </section>
   );
 }

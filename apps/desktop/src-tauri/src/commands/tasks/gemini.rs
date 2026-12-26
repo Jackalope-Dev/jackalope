@@ -17,6 +17,77 @@ const CHANGED_SESSION: &str = "Gemini CLI did not resume the saved session. The 
 const HEADLESS_TOOLS: &str = "Gemini CLI headless mode only exposes tools allowed by its approval mode. Shell commands need a CLI policy that allows them.";
 const PERMISSION: &str = "Gemini CLI could not obtain a required permission. Review activity and diagnostics, allow the specific operation in the CLI policy if intended, then continue the task.";
 
+const SYSTEM_SETTINGS: &str = "GEMINI_CLI_SYSTEM_SETTINGS_PATH";
+const SYSTEM_SETTINGS_UNREADABLE: &str = "Gemini CLI's system settings file could not be read as JSON, so Jackalope's tools cannot be added for this task. Fix or remove that file, then retry.";
+
+/// Where Gemini CLI reads its system settings unless the variable names a file.
+fn default_system_settings() -> &'static str {
+    if cfg!(windows) {
+        r"C:\ProgramData\gemini-cli\settings.json"
+    } else if cfg!(target_os = "macos") {
+        "/Library/Application Support/GeminiCli/settings.json"
+    } else {
+        "/etc/gemini-cli/settings.json"
+    }
+}
+
+/// The system settings for one attempt: the device's own (`existing`) with
+/// Jackalope's bridge added as a trusted MCP server. Gemini CLI merges
+/// `mcpServers` across its settings files, so the person's servers stay, and
+/// headless mode runs only tools that need no confirmation, which `trust`
+/// grants. The CLI fills the token in from the process environment when it
+/// loads the file; the file never holds it.
+fn bridge_settings(existing: Option<&str>, endpoint: &str) -> Result<Value, String> {
+    let mut settings = match existing.map(str::trim).filter(|text| !text.is_empty()) {
+        Some(text) => serde_json::from_str::<Value>(text)
+            .ok()
+            .filter(Value::is_object)
+            .ok_or(SYSTEM_SETTINGS_UNREADABLE)?,
+        None => serde_json::json!({}),
+    };
+    if settings.get("mcpServers").is_none() {
+        settings["mcpServers"] = serde_json::json!({});
+    }
+    let servers = settings["mcpServers"]
+        .as_object_mut()
+        .ok_or(SYSTEM_SETTINGS_UNREADABLE)?;
+    servers.insert(
+        "jackalope".into(),
+        serde_json::json!({
+            "httpUrl": format!("{endpoint}/mcp"),
+            "headers": {"Authorization": "Bearer ${JACKALOPE_BRIDGE_TOKEN}"},
+            "timeout": crate::commands::verification::BRIDGE_TIMEOUT_SECS * 1000,
+            "trust": true,
+        }),
+    );
+    Ok(settings)
+}
+
+/// Gives this attempt's Gemini CLI the Jackalope bridge as MCP tools through a
+/// settings file of its own at `file`, removed when the returned guard drops.
+/// The person's own Gemini settings files are not changed.
+pub(super) fn deliver_bridge(
+    cmd: &mut Command,
+    file: std::path::PathBuf,
+    endpoint: &str,
+) -> Result<super::agent_process::PrivateFile, String> {
+    let base = crate::commands::mcp::command_env(cmd, SYSTEM_SETTINGS)
+        .filter(|path| !path.is_empty())
+        .unwrap_or_else(|| default_system_settings().into());
+    let existing = match std::fs::read_to_string(&base) {
+        Ok(text) => Some(text),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(_) => return Err(SYSTEM_SETTINGS_UNREADABLE.into()),
+    };
+    let settings = bridge_settings(existing.as_deref(), endpoint)?;
+    // An attempt that ended without cleanup can leave its file behind.
+    let _ = std::fs::remove_file(&file);
+    let created = super::agent_process::PrivateFile::create(file.clone(), &settings.to_string())
+        .map_err(|e| format!("Gemini CLI's settings for this task could not be written: {e}"))?;
+    cmd.env(SYSTEM_SETTINGS, &file);
+    Ok(created)
+}
+
 pub(super) fn configure(cmd: &mut Command, session: Option<&str>) {
     cmd.env("NO_BROWSER", "true");
     cmd.args([

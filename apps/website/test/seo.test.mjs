@@ -135,3 +135,29 @@ test('the home page identifies the brand, its profiles and the free desktop app'
   assert.match(html, /<link rel="canonical" href="https:\/\/site\.example\.test\/" \/>/);
   assert.match(html, /<meta property="og:site_name" content="Jackalope" \/>/);
 });
+
+test('download page exposes SoftwareApplication and Q&A pages expose FAQPage', () => {
+  const downloadHtml = pageHtml('<html><head></head><body></body></html>', '/download/', origin, {
+    VITE_WINDOWS_STORE_URL: 'https://apps.microsoft.com/detail/9NM89QFJQ244',
+  });
+  const downloadGraph = JSON.parse(
+    downloadHtml.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)[1],
+  )['@graph'];
+  const app = downloadGraph.find((item) => item['@type'] === 'SoftwareApplication');
+  assert.ok(app, 'download page should include SoftwareApplication schema');
+  assert.equal(app.operatingSystem, 'Windows, macOS, Linux');
+  assert.equal(app.downloadUrl, `${origin}/download/`);
+  assert.equal(
+    downloadGraph.find((item) => item['@id'] === `${origin}/download/`).mainEntity['@id'],
+    app['@id'],
+  );
+
+  for (const path of ['/parallel-coding-agents/', '/knowledge/resolving-git-worktree-locks/']) {
+    const html = pageHtml('<html><head></head><body></body></html>', path, origin);
+    const graph = JSON.parse(
+      html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)[1],
+    )['@graph'];
+    const faq = graph.find((item) => item['@type'] === 'FAQPage');
+    assert.ok(faq && faq.mainEntity.length >= 2, `${path}: should include FAQPage schema`);
+  }
+});

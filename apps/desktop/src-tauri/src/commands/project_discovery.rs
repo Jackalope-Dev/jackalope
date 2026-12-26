@@ -5,8 +5,11 @@
 //!
 //! On macOS, looking inside Desktop, Documents, Downloads, the media folders, `~/Library`
 //! (which holds iCloud Drive) or a mounted volume asks the person for permission, so no path
-//! there is ever opened, even when a session or an editor names one. Every source is bounded
-//! by count and the whole scan by time; it runs only when the app asks for it.
+//! there is ever opened, even when a session or an editor names one. Windows and Linux do not
+//! ask, so a repository a session or an editor names under Desktop or Documents is suggested
+//! like any other; those folders are still not walked. A repository under Downloads is not
+//! suggested anywhere. Every source is bounded by count and looking through them by time; it
+//! runs only when the app asks for it.
 
 use serde::Serialize;
 use std::{
@@ -87,7 +90,8 @@ pub struct Inputs {
     pub sessions: Vec<(String, u64)>,
     /// Folders that are already projects.
     pub projects: Vec<PathBuf>,
-    /// Scratch folders: repositories there are throwaway, so they are not suggested.
+    /// Scratch folders and Downloads: repositories there are throwaway, so they are not
+    /// suggested.
     pub temporary: Vec<PathBuf>,
 }
 
@@ -118,6 +122,7 @@ impl Inputs {
                     .map(move |editor| config.join(editor).join("User/globalStorage/storage.json"))
             })
             .collect();
+        let downloads = home.join("Downloads");
         Self {
             home,
             code_folders,
@@ -128,6 +133,7 @@ impl Inputs {
                 std::env::temp_dir(),
                 PathBuf::from("/tmp"),
                 PathBuf::from("/private/tmp"),
+                downloads,
             ]
             .into_iter()
             .flat_map(|path| [dunce::canonicalize(&path).ok(), Some(path)])
@@ -491,7 +497,6 @@ pub async fn project_discovery_scan(
     let sessions = sessions.inner().clone();
     let runtime = runtime.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let deadline = Instant::now() + BUDGET;
         let home = super::platform::home_dir()
             .filter(|home| home.is_absolute())
             .ok_or("Jackalope cannot find your home folder.")?;
@@ -501,7 +506,9 @@ pub async fn project_discovery_scan(
             .into_iter()
             .map(|project| PathBuf::from(project.path))
             .collect();
-        Ok(discover(&inputs, deadline))
+        // Reading the session stores is bounded by their own index and can take the whole
+        // budget the first time, so the budget covers looking through what they name.
+        Ok(discover(&inputs, Instant::now() + BUDGET))
     })
     .await
     .map_err(|error| error.to_string())?

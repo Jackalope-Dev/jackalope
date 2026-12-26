@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "example": {
+      "command": "replace-with-your-server-command",
+      "args": ["--stdio"]
+    }
+  }
+}

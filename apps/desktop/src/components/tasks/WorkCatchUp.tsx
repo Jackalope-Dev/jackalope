@@ -9,7 +9,6 @@ import {
   type CatchUpRisk,
 } from '../../lib/catch-up';
 import { invokeNative } from '../../lib/native/transport';
-import { workPresence } from '../../lib/task-collection';
 import { openWork, useAllRuns, useWorkspaceWork } from '../../lib/work-selection';
 import { compactElapsed } from '../../lib/work-signals';
 import { useManagedTaskStore } from '../../stores/managedTaskStore';
@@ -168,7 +167,6 @@ export function WorkCatchUp() {
             since,
             seen,
             changedFiles,
-            actionFor: (item) => workPresence(item).action,
           })
         : null,
     [since, work, allRuns, queue, seen, changedFiles],

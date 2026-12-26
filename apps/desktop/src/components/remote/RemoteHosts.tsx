@@ -51,7 +51,6 @@ import {
   remoteHosts,
   removeRemoteHost,
 } from '../../lib/remote-hosts';
-import { useDevicesStore } from '../../stores/devicesStore';
 import { useHostContextStore } from '../../stores/hostContextStore';
 import { OptionsMenu } from '../ui/OptionsMenu';
 import { InvitePhone } from './InvitePhone';
@@ -144,8 +143,6 @@ export function RemoteHosts() {
   const [selected, setSelected] = useState('');
   const [adding, setAdding] = useState(false);
   const [forgetting, setForgetting] = useState(false);
-  const intent = useDevicesStore((state) => state.intent);
-  const changed = useDevicesStore((state) => state.changed);
   const [name, setName] = useState('');
   const [address, setAddress] = useState('');
   const [method, setMethod] = useState('ssh');
@@ -162,16 +159,6 @@ export function RemoteHosts() {
   const addressCheckId = useId();
   const codeCheckId = useId();
   const host = hosts.find((item) => item.id === selected) ?? hosts[0];
-  useEffect(() => {
-    if (intent === 'connect-host' && useDevicesStore.getState().consume('connect-host')) {
-      setAdding(true);
-      setPairError('');
-    }
-  }, [intent]);
-  useEffect(() => {
-    useDevicesStore.getState().setConnectingHost(busy && (adding || !hosts.length));
-  }, [busy, adding, hosts.length]);
-  useEffect(() => () => useDevicesStore.getState().setConnectingHost(false), []);
   useEffect(() => {
     useHostContextStore.setState({
       host: host && !adding ? { name: host.name, wsl: !!host.wsl, address: host.address } : null,
@@ -544,7 +531,6 @@ export function RemoteHosts() {
                     setHosts(await remoteHosts());
                     setSelected(paired.id);
                     setAdding(false);
-                    changed();
                     setCode('');
                     setReached(0);
                   } catch (cause) {
@@ -572,7 +558,6 @@ export function RemoteHosts() {
               await removeRemoteHost(host.id);
               setForgetting(false);
               setHosts(await remoteHosts());
-              changed();
             }}
           />
         )}

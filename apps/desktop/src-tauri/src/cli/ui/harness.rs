@@ -306,6 +306,7 @@ impl Harness {
                 asking: !view.questions.is_empty(),
                 agent: view.agent.clone(),
                 step: view.step.clone(),
+                branch: view.branch.clone(),
             },
         );
         host.views.insert(view.id.clone(), view);
@@ -1041,5 +1042,314 @@ mod tests {
             })
             .collect();
         assert_eq!(sent, [("rounds".to_string(), "approve".to_string())]);
+    }
+
+    /// Many short turns, every tenth of them about login.
+    fn long_conversation(harness: &mut Harness) {
+        let texts: Vec<String> = (0..40)
+            .map(|index| {
+                if index % 10 == 0 {
+                    format!("Check the login flow {index}")
+                } else {
+                    format!("Filler line {index}")
+                }
+            })
+            .collect();
+        let messages: Vec<(&str, &str)> = texts
+            .iter()
+            .enumerate()
+            .map(|(index, text)| (if index % 2 == 0 { "you" } else { "agent" }, text.as_str()))
+            .collect();
+        harness.add(conversation("c1", "Long", &messages));
+        harness.open("c1");
+        harness.render(100, 20);
+    }
+
+    #[test]
+    fn find_steps_through_the_messages_that_match() {
+        let mut harness = Harness::new();
+        long_conversation(&mut harness);
+        harness.submit("/find LOGIN");
+        let find = harness.app.find.as_ref().expect("a search");
+        assert_eq!(find.matches, [0, 10, 20, 30]);
+        assert_eq!(find.current, 3, "the newest match shows first");
+
+        harness.key_with(KeyCode::Char('N'), KeyModifiers::SHIFT);
+        assert_eq!(harness.app.find.as_ref().unwrap().current, 2);
+        assert!(harness.app.scroll_top.is_some());
+        let screen = harness.render(100, 20);
+        assert!(screen.contains("Check the login flow 20"), "{screen}");
+        assert!(harness.app.editor.is_empty(), "n and N are not typed");
+
+        harness.key(KeyCode::Char('n'));
+        assert_eq!(harness.app.find.as_ref().unwrap().current, 3);
+        harness.key(KeyCode::Esc);
+        assert!(harness.app.find.is_none());
+        assert!(harness.app.scroll_top.is_none());
+
+        harness.submit("/find nothing like this");
+        assert!(harness.app.find.is_none());
+        // Ctrl+F on an empty input starts a search.
+        harness.key_with(KeyCode::Char('f'), KeyModifiers::CONTROL);
+        assert_eq!(harness.app.editor.text(), "/find ");
+    }
+
+    #[test]
+    fn alt_arrows_step_between_your_own_messages_and_end_returns() {
+        let mut harness = Harness::new();
+        long_conversation(&mut harness);
+        harness.key_with(KeyCode::Up, KeyModifiers::ALT);
+        let first = harness.app.scroll_top.expect("scrolled to a message");
+        harness.key_with(KeyCode::Up, KeyModifiers::ALT);
+        let second = harness.app.scroll_top.expect("scrolled further");
+        assert!(second < first);
+        let rows = harness.app.message_rows.borrow().clone();
+        assert!(rows.iter().step_by(2).any(|row| *row == second), "{rows:?}");
+        harness.key_with(KeyCode::Down, KeyModifiers::ALT);
+        assert_eq!(harness.app.scroll_top, Some(first));
+
+        // Messages that arrive while scrolled back are counted, not jumped to.
+        harness.update("c1", |view| {
+            view.messages.push(Message {
+                role: "agent".into(),
+                text: "One more reply".into(),
+                sent: true,
+                attempt: None,
+                id: None,
+            });
+        });
+        assert_eq!(harness.app.new_below, 1);
+        let screen = harness.render(100, 20);
+        assert!(screen.contains("1 new below"), "{screen}");
+        harness.key(KeyCode::End);
+        assert!(harness.app.scroll_top.is_none());
+    }
+
+    #[test]
+    fn context_and_rename_ask_the_app() {
+        let mut harness = Harness::new();
+        harness.add(conversation("c1", "Fix login", &[("you", "Fix login")]));
+        harness.open("c1");
+        // An app that predates the request says so instead of showing zeros.
+        harness.submit("/context");
+        let screen = harness.render(100, 30);
+        assert!(screen.contains("needs a newer Jackalope app"), "{screen}");
+
+        harness.host.lock().unwrap().reply = Some(Box::new(|request| match request {
+            Request::Context { .. } => Some(Response::Context {
+                context: crate::protocol::ContextView {
+                    used: Some(50_000),
+                    window: Some(200_000),
+                    input: 1_200,
+                    output: 3_400,
+                    turns: 1,
+                    ..Default::default()
+                },
+            }),
+            _ => None,
+        }));
+        harness.submit("/context");
+        let screen = harness.render(100, 30);
+        assert!(
+            screen.contains("Context  50.0k of 200.0k tokens (25%)"),
+            "{screen}"
+        );
+        assert!(screen.contains("1.2k in · 3.4k out"), "{screen}");
+
+        harness.submit("/rename Login redirect loop");
+        assert!(harness.requests().iter().any(|request| matches!(
+            request,
+            Request::Rename { session_id, title }
+                if session_id == "c1" && title == "Login redirect loop"
+        )));
+    }
+
+    #[test]
+    fn rewind_asks_before_going_back_and_returns_the_message() {
+        let mut harness = Harness::new();
+        harness.add(conversation(
+            "c1",
+            "Fix login",
+            &[("you", "Fix login"), ("agent", "Done.")],
+        ));
+        harness.open("c1");
+        harness.host.lock().unwrap().reply = Some(Box::new(|request| match request {
+            Request::RewindTurns { .. } => Some(Response::RewindTurns {
+                turns: vec![crate::protocol::RewindTurn {
+                    run_id: "run-1".into(),
+                    latest_run_id: "run-2".into(),
+                    turn: 1,
+                    undone: 2,
+                    prompt: "Fix login".into(),
+                }],
+                undo: None,
+            }),
+            Request::Rewind { .. } => Some(Response::Rewound {
+                prompt: "Fix login".into(),
+            }),
+            _ => None,
+        }));
+        harness.submit("/rewind");
+        let screen = harness.render(100, 30);
+        assert!(screen.contains("1. Fix login"), "{screen}");
+        assert!(screen.contains("undoes 2 turns"), "{screen}");
+        harness.key(KeyCode::Enter);
+        let rewinds = |harness: &Harness| {
+            harness
+                .requests()
+                .iter()
+                .filter(|request| matches!(request, Request::Rewind { .. }))
+                .count()
+        };
+        assert_eq!(rewinds(&harness), 0, "choosing a turn only asks");
+        let screen = harness.render(100, 30);
+        assert!(
+            screen.contains("Rewind to before \"Fix login\"?"),
+            "{screen}"
+        );
+        harness.key(KeyCode::Enter);
+        assert!(harness.requests().iter().any(|request| matches!(
+            request,
+            Request::Rewind { run_id, latest_run_id, .. }
+                if run_id == "run-1" && latest_run_id == "run-2"
+        )));
+        assert_eq!(harness.app.editor.text(), "Fix login");
+    }
+
+    #[test]
+    fn permissions_lists_the_rules_and_where_they_change() {
+        let mut harness = Harness::new();
+        harness.host.lock().unwrap().reply = Some(Box::new(|request| match request {
+            Request::Capabilities { .. } => Some(Response::Capabilities {
+                connections: vec![crate::protocol::CapabilityRow {
+                    name: "linear".into(),
+                    detail: "project · http".into(),
+                }],
+                skills: Vec::new(),
+                rules: vec!["cargo test".into()],
+            }),
+            _ => None,
+        }));
+        harness.submit("/permissions");
+        let screen = harness.render(110, 30);
+        for expected in ["Routine requests", "cargo test", "Review or remove rules"] {
+            assert!(screen.contains(expected), "missing {expected}: {screen}");
+        }
+        harness.key(KeyCode::Esc);
+        harness.submit("/mcp");
+        let screen = harness.render(110, 30);
+        assert!(screen.contains("linear"), "{screen}");
+        assert!(screen.contains("Tool connections · 1"), "{screen}");
+    }
+
+    #[test]
+    fn the_board_peeks_and_answers_without_leaving() {
+        let mut harness = Harness::new();
+        harness.add(conversation("c1", "Fix login", &[("you", "Fix login")]));
+        let mut asking = conversation("c3", "Pick a database", &[("you", "Set up reporting")]);
+        asking.status = Some(RunStatus::Running);
+        asking.questions = vec![question(
+            &asking,
+            "Postgres or SQLite?",
+            &["Postgres", "SQLite"],
+        )];
+        harness.add(asking);
+        harness.open("c1");
+        harness.submit("/board");
+        // The conversation that needs you is the first row.
+        harness.key(KeyCode::Char(' '));
+        let screen = harness.render(110, 30);
+        for expected in ["ASKS", "Postgres or SQLite?", "1 Postgres", "2 SQLite"] {
+            assert!(screen.contains(expected), "missing {expected}: {screen}");
+        }
+        harness.key(KeyCode::Char('2'));
+        assert!(harness.requests().iter().any(|request| matches!(
+            request,
+            Request::Answer { text, .. } if text == "SQLite"
+        )));
+        assert_eq!(
+            harness.app.session.as_deref(),
+            Some("c1"),
+            "still on the board"
+        );
+        assert!(harness
+            .app
+            .picker_is(super::super::pickers::PickerKind::Board));
+
+        // A typed reply goes to the peeked conversation as its next message.
+        harness.key(KeyCode::Esc);
+        harness.key(KeyCode::Down);
+        harness.key(KeyCode::Char(' '));
+        let peeked = harness.app.peek.as_ref().expect("a peek").id.clone();
+        harness.type_text("also add tests");
+        harness.key(KeyCode::Enter);
+        assert!(harness.requests().iter().any(|request| matches!(
+            request,
+            Request::Send { session_id, text, .. }
+                if *session_id == peeked && text == "also add tests"
+        )));
+    }
+
+    #[test]
+    fn alt_zero_goes_to_the_conversation_that_needs_you() {
+        let mut harness = Harness::new();
+        harness.add(conversation("c1", "Fix login", &[("you", "Fix login")]));
+        let mut asking = conversation("c3", "Pick a database", &[("you", "Set up reporting")]);
+        asking.status = Some(RunStatus::Running);
+        asking.questions = vec![question(&asking, "Postgres or SQLite?", &[])];
+        harness.add(asking);
+        harness.open("c1");
+        harness.submit("/board");
+        harness.key_with(KeyCode::Char('0'), KeyModifiers::ALT);
+        assert_eq!(harness.app.session.as_deref(), Some("c3"));
+        assert!(!harness
+            .app
+            .picker_is(super::super::pickers::PickerKind::Board));
+    }
+
+    #[test]
+    fn ctrl_g_edits_the_draft_and_line_ranges_pass_through() {
+        let mut harness = Harness::new();
+        harness.type_text("Fix the login page");
+        harness.key_with(KeyCode::Char('g'), KeyModifiers::CONTROL);
+        assert!(harness.app.prompt_edit);
+        assert!(!harness.app.plan_edit);
+        harness.app.prompt_edit = false;
+
+        harness.type_text(" @src/main.rs#L10-40");
+        assert!(harness.app.mention_matches().is_empty());
+        harness.key(KeyCode::Enter);
+        assert!(harness.requests().iter().any(|request| matches!(
+            request,
+            Request::StartSession { text, .. }
+                if text == "Fix the login page @src/main.rs#L10-40"
+        )));
+    }
+
+    #[test]
+    fn attach_adds_the_line_the_app_writes() {
+        let mut harness = Harness::new();
+        harness.submit("/attach /no/such/file.png");
+        assert!(harness.app.editor.is_empty());
+        let image =
+            std::env::temp_dir().join(format!("jackalope-harness-{}.png", std::process::id()));
+        std::fs::write(&image, b"png").unwrap();
+        harness.type_text("Match this");
+        harness.app.attach_path(&image);
+        assert_eq!(
+            harness.app.editor.text(),
+            format!("Match this\nAttached image: {}\n", image.display())
+        );
+        let _ = std::fs::remove_file(&image);
+    }
+
+    #[test]
+    fn doctor_checks_the_app_and_this_terminal() {
+        let mut harness = Harness::new();
+        harness.submit("/doctor");
+        let screen = harness.render(120, 50);
+        for expected in ["App", "Protocol", "Git", "Notify"] {
+            assert!(screen.contains(expected), "missing {expected}: {screen}");
+        }
     }
 }

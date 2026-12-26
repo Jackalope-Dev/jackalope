@@ -1,5 +1,6 @@
 import { describeError } from '@jackalope/contracts/errors';
 import { type DependencyList, useCallback, useEffect, useRef, useState } from 'react';
+import { visibleInterval } from '../lib/visible-interval';
 
 interface Options {
   /** Reload on this interval while mounted. */
@@ -45,10 +46,11 @@ export function useNativeResource<T>(
     setLoading(enabled);
     if (!enabled) return;
     void reload();
-    const timer = pollMs ? window.setInterval(() => void reload(), pollMs) : undefined;
+    // Polling refreshes what is on screen, so it rests while the window is hidden.
+    const stop = pollMs ? visibleInterval(() => void reload(), pollMs) : undefined;
     return () => {
       generation.current++;
-      window.clearInterval(timer);
+      stop?.();
     };
   }, [...deps, enabled, pollMs, reload]);
   return { data, error, loading, reload, setData, setError };

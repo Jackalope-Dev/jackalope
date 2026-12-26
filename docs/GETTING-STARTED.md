@@ -1,10 +1,12 @@
 # Your first useful change
 
 Install Git and a supported agent CLI, then sign in using that agent's normal
-flow. Onboarding can install an agent for you: **Install** shows the exact npm
-command, runs it with its output visible and finds the agent when it finishes
-(npm agents need Node.js; OpenCode uses Jackalope's private runner where
-supported). Jackalope uses the account already on this computer unless you choose an
+flow. Onboarding and the Agents page can install an agent for you: **Install** shows
+the exact npm command, runs it with its output visible and finds the agent when it
+finishes (npm agents need Node.js; OpenCode uses Jackalope's private runner where
+supported). The Agents page lists every agent with one status (Ready, Sign in needed,
+Not installed and so on) and the one action that fixes it; **Set up all** runs the
+sign-ins and installs you tick, one after another. Jackalope uses the account already on this computer unless you choose an
 isolated account in Agents. Each provider's own subscription and permissions
 still apply.
 
@@ -15,26 +17,32 @@ opens the website in your browser; confirm the code shown in the app to connect 
 desktop. You can connect later from Settings → Jackalope account. See
 [desktop account connection](DESKTOP-ACCOUNT.md).
 
-Project setup, on first run and whenever you add a project, starts by looking for
-repositories on this computer: the folders your Claude Code and Codex conversations ran in,
+Project setup, on first run and whenever you add a project, opens on the repository
+list at once and fills it in while it looks for repositories on this computer: the folders your Claude Code and Codex conversations ran in,
 Git repositories one or two levels inside common code folders in your home (such as `~/Code`, `~/Developer`, `~/Projects`, `~/src` and
 `~/source/repos`), and folders VS Code, Cursor and Windsurf list as open or recently open
 in their `storage.json`. Worktrees count as their main checkout, and repositories that are
 already projects are left out. It reads only directory entries and Git metadata (current
 commit time and the default remote's host), never file contents. On macOS it never opens
 Desktop, Documents, Downloads, the media folders, `~/Library` (including iCloud Drive) or
-mounted volumes, so macOS does not ask for permission. The scan stops after a few seconds
-with what it found. The few with recent agent conversations or commits start chosen; **Add
-another folder…** adds one you pick, and **Choose a folder or create one** goes to choosing a
-folder instead. Each chosen repository is added with its commands detected. The agent step
-then picks one default agent for all of them, which each project can change later in
-Project settings. Command search's **Find projects on
+mounted volumes, so macOS does not ask for permission. Windows and Linux suggest a
+repository under Desktop or Documents when a conversation or an editor names it, without
+walking those folders, and a repository under Downloads is never suggested. Once the
+conversation folders are read, the scan stops after a few seconds with what it found. The few with recent agent conversations or commits start chosen, unless you
+already chose one while it was looking; a search field appears for longer lists. **Choose a
+folder…** adds one you pick at any time, and **Create a project or paste a path** goes to the
+project form instead. Each chosen repository is added with its commands detected. The agent
+step lists detected agents with the ready ones first and one preselected, and picks one
+default agent for all the projects, which each can change later in Project settings; other
+agents to install sit under **Use a different agent**. Accounts, phone pairing, plugins and
+tools wait until after the first conversation: Agents and Devices hold them. Command search's **Find projects on
 this computer** runs the same scan later.
 
 1. Open a Git repository with at least one commit (Project settings → Integrations →
    Cloudflare Artifacts can make the first one). Choose the agent you want.
    Project setup asks for the project, its agents and an optional first-task
-   draft. Decisions, Git behavior and appearance start from defaults that you can
+   draft. On first run a task typed there is sent when setup ends, so you land in its
+   conversation; in plan mode, or with no agent ready, it waits as a draft. Decisions, Git behavior and appearance start from defaults that you can
    change in Project settings.
 2. Setup detects preparation, check and preview commands automatically without
    running them or replacing saved choices. Review or edit them in Project settings
@@ -50,11 +58,11 @@ this computer** runs the same scan later.
    with their reason recorded.
 6. Ask for another iteration if necessary. A continuation keeps its original
    agent profile. To use another account, start a separate task.
-7. Open **Review**, run or cancel any queued messages, then choose **Preview merge**
-   into your target branch. Inspect the combined
-   changes. Configured checks must pass for the exact current file snapshot.
-   Merge into the target branch is an explicit action, then the task workspace
-   is removed unless you keep it. Commits use your configured attribution policy.
+7. Choose **Review and merge**, running or canceling any queued messages first. Review
+   is one page: its top section prepares the merge into your target branch, with checks
+   and the changed files below it. Configured checks must pass for the exact current file snapshot.
+   Merge into the target branch is an explicit action that also records your approval,
+   then the task workspace is removed unless you keep it. Commits use your configured attribution policy.
    Continue in a new chat to build on the integrated result.
 
 Your target checkout must be on the selected branch and free of local changes.
@@ -64,7 +72,9 @@ in the worktree before preparing another integration. Source worktrees are kept.
 
 Use **Changes since my last review** to inspect the next iteration against a saved
 review position. Marking files seen does not accept them. **Inbox**, at the top of
-the sidebar, shows work waiting on you across your projects. Optional usefulness ratings and review time are saved
+the sidebar, shows work waiting on you across your projects, what is running and how
+each project stands; answer a question on its card, or press Ctrl+Shift+U (Command+Shift+U
+on a Mac) to open the next work that needs you. Optional usefulness ratings and review time are saved
 locally with each task. **Usage & quota** shows account limits and recorded token activity.
 
 **Session limits** can pause after a number of batches or at an estimated dollar

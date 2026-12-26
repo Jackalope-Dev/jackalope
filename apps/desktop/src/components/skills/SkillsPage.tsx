@@ -1,6 +1,5 @@
 import { describeError } from '@jackalope/contracts/errors';
 import {
-  Badge,
   Button,
   ConfirmDialog,
   EmptyState,
@@ -13,7 +12,7 @@ import {
 } from '@jackalope/ui';
 import { FileUp, MoreHorizontal, Plus, Sparkles, Store } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { openSettings } from '../../lib/app-events';
+import { navigateWorkspace, openSettings } from '../../lib/app-events';
 import { isTauriEnvironment } from '../../lib/native/env';
 import {
   deviceCoverage,
@@ -27,6 +26,7 @@ import {
   syncSummary,
   visibleSkills,
 } from '../../lib/skill-sync';
+import { usePluginStore } from '../../stores/pluginStore';
 import { useProjectStore } from '../../stores/projectStore';
 import { useSkillSyncStore } from '../../stores/skillSyncStore';
 import { WorkspaceHeading } from '../ui/WorkspaceHeading';
@@ -363,13 +363,21 @@ export function SkillsPage() {
             <Store size={20} />
           </span>
           <div>
-            <h2 id="skill-browse-title">
-              Browse and submit skills <Badge appearance="plain">Coming later</Badge>
-            </h2>
+            <h2 id="skill-browse-title">Browse shared skills</h2>
             <p>
-              A directory of shared skills isn’t available yet. To share one now, choose Export a
-              copy from its menu and send the folder.
+              Plugins package skills with the commands and tools they use. Browse the ones your
+              marketplaces list, or export a copy of a skill from its menu to share it yourself.
             </p>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                usePluginStore.getState().setView('browse');
+                navigateWorkspace('plugins');
+              }}
+            >
+              Browse plugins
+            </Button>
           </div>
         </section>
       </div>

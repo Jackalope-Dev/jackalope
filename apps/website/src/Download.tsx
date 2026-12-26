@@ -325,6 +325,9 @@ export function DownloadPage({ downloads = desktopDownloads }: { downloads?: Pla
           <Play size={16} aria-hidden="true" /> Take the app tour{' '}
           <ArrowRight size={15} aria-hidden="true" />
         </a>
+        <a href="/parallel-coding-agents/">
+          Run coding agents in parallel <ArrowRight size={15} aria-hidden="true" />
+        </a>
         <a href="/knowledge/">
           Get to know your workspace <ArrowRight size={15} aria-hidden="true" />
         </a>

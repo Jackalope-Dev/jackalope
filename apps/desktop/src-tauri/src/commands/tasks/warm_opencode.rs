@@ -33,6 +33,8 @@ impl Drop for Reaper {
 
 struct Entry {
     account: PathBuf,
+    /// The server's working directory.
+    directory: Option<PathBuf>,
     key: [u8; 32],
     server: Mutex<Option<Server>>,
     busy: AtomicBool,
@@ -131,6 +133,22 @@ impl Pool {
         drop(revisions);
         self.entries.lock().unwrap().retain(|entry| {
             if entry.account != directory {
+                return true;
+            }
+            entry.server.lock().unwrap().take();
+            false
+        });
+    }
+
+    /// Stops the idle servers running in `root` or inside it, so the folder can be removed.
+    /// One answering a request is left to finish.
+    pub fn release_directory(&self, root: &Path) {
+        self.entries.lock().unwrap().retain(|entry| {
+            let inside = entry
+                .directory
+                .as_deref()
+                .is_some_and(|directory| super::warm_session::inside(directory, root));
+            if !inside || entry.busy.load(Ordering::SeqCst) {
                 return true;
             }
             entry.server.lock().unwrap().take();
@@ -248,6 +266,7 @@ impl Pool {
             }
             let entry = Arc::new(Entry {
                 account: binding.directory.clone(),
+                directory: cmd.get_current_dir().map(Path::to_path_buf),
                 key,
                 server: Mutex::new(None),
                 busy: AtomicBool::new(true),
