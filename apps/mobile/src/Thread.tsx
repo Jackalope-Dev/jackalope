@@ -7,6 +7,9 @@ import { Avatar } from './Bar';
 import { Markdown } from './Markdown';
 import { elapsed, nearBottom, turnRuns, turnTime } from './timing';
 
+/** A turn as the thread shows it; `sending` marks a message the host has not confirmed yet. */
+export type ShownTurn = RemoteTurn & { sending?: boolean };
+
 const page = () => document.scrollingElement ?? document.documentElement;
 
 /**
@@ -164,7 +167,7 @@ export function Turns({
   loadingOlder,
   onLoadOlder,
 }: {
-  turns: RemoteTurn[];
+  turns: ShownTurn[];
   /** An agent's display name from its id. */
   agentName: (agent?: string) => string;
   hasOlder: boolean;
@@ -195,7 +198,7 @@ export function Turns({
           );
         const time = last && (
           <time className="mobile-turn-time" dateTime={turn.at}>
-            {turn.queued ? 'Queued' : turnTime(turn.at)}
+            {turn.sending ? 'Sending…' : turn.queued ? 'Queued' : turnTime(turn.at)}
           </time>
         );
         if (turn.kind === 'reply') {
@@ -234,7 +237,7 @@ export function Turns({
             className="mobile-turn"
             data-from="you"
             data-first={first || undefined}
-            data-queued={turn.queued || undefined}
+            data-queued={turn.queued || turn.sending || undefined}
           >
             {turn.from && first && <small className="mobile-turn-from">{turn.from}</small>}
             <div className="mobile-bubble">

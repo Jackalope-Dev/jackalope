@@ -2,6 +2,7 @@ import { describeError } from '@jackalope/contracts/errors';
 import {
   type RemoteAction,
   requestText,
+  type Snapshot,
   sessionStatus,
   taskStatus,
   workTitle,
@@ -52,13 +53,20 @@ import { Sheet } from './Sheet';
 import { SkeletonReply } from './Skeleton';
 import { StatusPill } from './StatusMark';
 import { changesLabel, connectionState, mayHaveChanges, statusMark } from './status';
-import { ActivityStrip, JumpToLatest, LiveReply, Turns, useFollow } from './Thread';
+import { ActivityStrip, JumpToLatest, LiveReply, type ShownTurn, Turns, useFollow } from './Thread';
 import { resetLabel } from './timing';
 
 type Workspace = ReturnType<typeof useRemoteWorkspace>;
 
 /** What a computer's screen opens to: one item of its work, or the new-work form. */
-export type Opening = { selected: string } | { composing: true };
+export type Opening = (
+  | { selected: string }
+  /** `projectId` is the project new work was started from, already chosen in the form. */
+  | { composing: true; projectId?: string }
+) & {
+  /** The computer's list as the previous screen held it, shown until this one's arrives. */
+  snapshot?: Snapshot | null;
+};
 
 /** The host takes this many photos with one message. */
 const MAX_PHOTOS = 4;
@@ -238,8 +246,8 @@ function Conversation({
     work.snapshot?.agents?.find((item) => item.id === agent)?.name ??
     (agent ? capitalized(agentProvider(agent)) : 'Agent');
   // Until the detail loads, the list's short title stands in for the request.
-  const turns = work.turns.length
-    ? work.turns
+  const turns: ShownTurn[] = work.turns.length
+    ? [...work.turns]
     : !detail && (task || session)
       ? [
           {
@@ -250,6 +258,9 @@ function Conversation({
           },
         ]
       : [];
+  // A message on its way shows where the host's own copy of it will land.
+  if (work.sending)
+    turns.push({ id: 'sending', kind: 'you', text: work.sending, at: '', sending: true });
   const last = turns.at(-1);
   const follow = useFollow(
     [

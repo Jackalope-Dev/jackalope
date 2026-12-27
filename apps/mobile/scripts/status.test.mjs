@@ -6,6 +6,7 @@ import {
   groupWork,
   isOlder,
   mayHaveChanges,
+  projectGroups,
   statusMark,
   workAction,
   workRows,
@@ -291,4 +292,40 @@ test('rows carry the project hint a host sends, and hosts without hints still li
   const older = workRows({ projects: [{ id: 'b', name: 'shop' }], sessions, tasks: [] });
   assert.equal(older[0].projectHint, undefined);
   assert.equal(older[0].projectName, 'shop');
+});
+
+test('quiet work sits under its project, newest project first, with empty projects kept', () => {
+  const row = (id, hostId, projectId, startedAt) => ({
+    id,
+    host: { id: hostId },
+    projectId,
+    startedAt,
+  });
+  const rows = [
+    row('a', 'pc', 'site', '2026-11-01T10:00:00Z'),
+    row('b', 'pc', 'api', '2026-11-03T10:00:00Z'),
+    row('c', 'pc', 'site', '2026-11-02T10:00:00Z'),
+    row('d', 'mac', 'site', '2026-11-04T10:00:00Z'),
+    row('e', 'pc', 'gone', '2026-11-05T10:00:00Z'),
+  ];
+  const projects = [
+    { hostId: 'pc', project: { id: 'site', name: 'Site' } },
+    { hostId: 'pc', project: { id: 'empty', name: 'Empty' } },
+    { hostId: 'pc', project: { id: 'api', name: 'API' } },
+    { hostId: 'mac', project: { id: 'site', name: 'Site' } },
+  ];
+  const { groups, other } = projectGroups(rows, projects);
+  assert.deepEqual(
+    groups.map((group) => [group.hostId, group.project.id, group.rows.map((item) => item.id)]),
+    [
+      ['mac', 'site', ['d']],
+      ['pc', 'api', ['b']],
+      ['pc', 'site', ['c', 'a']],
+      ['pc', 'empty', []],
+    ],
+  );
+  assert.deepEqual(
+    other.map((item) => item.id),
+    ['e'],
+  );
 });

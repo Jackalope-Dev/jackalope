@@ -1,4 +1,5 @@
 import { describeError } from '@jackalope/contracts/errors';
+import { isActive } from '@jackalope/contracts/runs';
 import { listen } from '@tauri-apps/api/event';
 import { create } from 'zustand';
 import { type SessionSnapshot, sessionCommand } from '../lib/live-session';
@@ -116,9 +117,20 @@ export function observeLiveSessions(id?: string) {
     useLiveSessionStore.setState({ loading: false });
     return;
   }
+  let eventsAvailable = false;
   return observeRefresh({
     refresh: () => useLiveSessionStore.getState().refresh(id),
-    interval: () => (document.hidden ? 8000 : 1500),
-    subscribe: (changed) => listen('live-sessions-changed', changed),
+    // A reply being written is read on a short timer. With nothing running, the change
+    // event announces the next message, so the timer is only a fallback.
+    interval: () => {
+      if (document.hidden) return 8000;
+      const working = useLiveSessionStore.getState().runs.some(isActive);
+      return working || !eventsAvailable ? 1500 : 10_000;
+    },
+    subscribe: async (changed) => {
+      const stop = await listen('live-sessions-changed', changed);
+      eventsAvailable = true;
+      return stop;
+    },
   });
 }
