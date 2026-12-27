@@ -323,12 +323,40 @@ fn project_branch(request: &RunRequest) -> Result<String, String> {
     super::tasks::resolve_target_branch(&request.project_path, requested)
         .map_err(|error| format!("{}: {error}", request.project_name))
 }
+/// Gives each chosen project its branch. A project left on its current branch that has
+/// none (a folder that is not a repository, or a detached HEAD) is left out and named,
+/// so it cannot stop the others from being shared. A branch the user chose must exist.
+fn shareable(projects: Vec<RunRequest>) -> Result<(Vec<RunRequest>, Vec<String>), String> {
+    let mut shared = Vec::new();
+    let mut left_out = Vec::new();
+    for mut request in projects {
+        let chosen = request
+            .target_branch
+            .as_deref()
+            .is_some_and(|branch| !branch.trim().is_empty());
+        match project_branch(&request) {
+            Ok(branch) => {
+                request.target_branch = Some(branch);
+                shared.push(request);
+            }
+            Err(error) if chosen => return Err(error),
+            Err(_) => left_out.push(request.project_name),
+        }
+    }
+    if shared.is_empty() && !left_out.is_empty() {
+        return Err(format!(
+            "{} cannot be shared: a shared project must be a Git repository on a branch.",
+            left_out.join(", ")
+        ));
+    }
+    Ok((shared, left_out))
+}
 #[tauri::command]
 pub async fn remote_configure(
     enabled: bool,
     port: u16,
     public_origin: String,
-    mut projects: Vec<RunRequest>,
+    projects: Vec<RunRequest>,
     service: State<'_, RemoteAccess>,
 ) -> Result<Value, String> {
     let service = service.inner().clone();
@@ -338,11 +366,14 @@ pub async fn remote_configure(
     }
     let public_origin = origin(public_origin.trim())?;
     let mut ids = std::collections::HashSet::new();
+    if projects
+        .iter()
+        .any(|request| !ids.insert(request.project_id.clone()))
+    {
+        return Err("A project was selected twice.".into());
+    }
+    let (mut projects, left_out) = shareable(projects)?;
     for request in &mut projects {
-        if !ids.insert(request.project_id.clone()) {
-            return Err("A project was selected twice.".into());
-        }
-        request.target_branch = Some(project_branch(request)?);
         request.isolated = true;
         request.previous_run_id = None;
         request.retry_of = None;
@@ -389,7 +420,9 @@ pub async fn remote_configure(
         service.inner.lock().unwrap().error = Some(error);
     }
     relay::sync(&service);
-    service.status()
+    let mut status = service.status()?;
+    status["notShared"] = json!(left_out);
+    Ok(status)
 }
 /// The link as QR modules, one string per row with '1' for dark, for the phone to scan.
 fn qr_rows(link: &str) -> Result<Vec<String>, String> {
@@ -645,6 +678,25 @@ mod tests {
             missing.starts_with("Site: ") && missing.contains("absent"),
             "unexpected error: {missing}"
         );
+        // A folder with no branch is left out when the others can be shared, refused
+        // when the user chose its branch, and refused when nothing else is left.
+        let folder =
+            std::env::temp_dir().join(format!("jackalope-remote-plain-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let plain = |branch: Option<&str>| -> RunRequest {
+            serde_json::from_value(json!({"id":"q","projectId":"q","projectName":"Desktop","projectPath":folder.to_string_lossy(),"agent":"codex","prompt":"","isolated":true,"targetBranch":branch})).unwrap()
+        };
+        let (shared, left_out) = shareable(vec![request(None), plain(Some(" "))]).unwrap();
+        assert_eq!(shared.len(), 1);
+        assert_eq!(shared[0].target_branch.as_deref(), Some("trunk"));
+        assert_eq!(left_out, ["Desktop"]);
+        assert!(shareable(vec![request(None), plain(Some("main"))])
+            .unwrap_err()
+            .starts_with("Desktop: "));
+        assert!(shareable(vec![plain(None)])
+            .unwrap_err()
+            .starts_with("Desktop cannot be shared"));
+        std::fs::remove_dir_all(folder).unwrap();
         std::fs::remove_dir_all(repo).unwrap();
     }
 
