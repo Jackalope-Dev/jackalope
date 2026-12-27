@@ -28,6 +28,21 @@ export interface RemoteAttachment {
   preview: string;
 }
 
+/** How many opened items keep their last detail for an instant reopen. */
+const RECENT_DETAILS = 16;
+/** The last detail each opened item showed, by workspace and item, newest last. */
+const recentDetails = new Map<string, RemoteTask>();
+
+function rememberDetail(key: string, detail: RemoteTask) {
+  recentDetails.delete(key);
+  recentDetails.set(key, detail);
+  const oldest = recentDetails.keys().next().value;
+  if (recentDetails.size > RECENT_DETAILS && oldest !== undefined) recentDetails.delete(oldest);
+}
+
+const heldDetail = (detail: RemoteTask | null | undefined) =>
+  detail?.revision ? { runId: detail.id, revision: detail.revision } : undefined;
+
 /**
  * A paired host's work as the companion screens show it: the polled snapshot, the
  * selected task or conversation with its detail and review, and the actions on them.
@@ -35,16 +50,27 @@ export interface RemoteAttachment {
  * retried send after a lost response is not run twice. A host with API 2 is polled with
  * the revision last seen, so an unchanged host answers without its lists; older hosts
  * are asked the way they always were and never sent a field they would refuse.
+ *
+ * A list the caller already holds (`initial.snapshot`) and the detail an item last showed
+ * are displayed at once and then refreshed, so opening an item never starts from nothing.
  */
 export function useRemoteWorkspace(
   request: RemoteRequest,
   storageKey: string,
-  initial?: { selected?: string; composing?: boolean },
+  initial?: {
+    selected?: string;
+    composing?: boolean;
+    snapshot?: Snapshot | null;
+    projectId?: string;
+  },
 ) {
-  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  const detailKey = (item: string) => `${storageKey}\n${item}`;
+  const [snapshot, setSnapshot] = useState<Snapshot | null>(initial?.snapshot ?? null);
   const [selected, setSelected] = useState(initial?.selected ?? '');
-  const [detail, setDetail] = useState<RemoteTask | null>(null);
-  const [projectId, setProject] = useState('');
+  const [detail, setDetail] = useState<RemoteTask | null>(
+    () => recentDetails.get(detailKey(initial?.selected ?? '')) ?? null,
+  );
+  const [projectId, setProject] = useState(initial?.projectId ?? '');
   const [agent, setAgent] = useState('');
   const [model, setModel] = useState('');
   const [models, setModels] = useState<RemoteModel[]>([]);
@@ -55,6 +81,8 @@ export function useRemoteWorkspace(
   const [busy, setBusy] = useState(false);
   const [composing, setComposing] = useState(initial?.composing ?? false);
   const [draft, setDraft] = useState('');
+  // The message on its way to the host, shown in the thread before the host confirms it.
+  const [sending, setSending] = useState('');
   const [attached, setAttached] = useState<{ key: string; items: RemoteAttachment[] }>({
     key: '',
     items: [],
@@ -73,7 +101,7 @@ export function useRemoteWorkspace(
   const held = useRef<{
     snapshot: Snapshot | null;
     detail?: { runId: string; revision: string };
-  }>({ snapshot: null });
+  }>({ snapshot: initial?.snapshot ?? null, detail: heldDetail(detail) });
   const selectedRef = useRef(selected);
   selectedRef.current = selected;
   const modern = isModern(snapshot);
@@ -121,30 +149,42 @@ export function useRemoteWorkspace(
     try {
       const known = held.current.snapshot;
       const since = isModern(known) ? known?.revision : undefined;
+      const runOf = (list: Snapshot | null) =>
+        list?.tasks.find((task) => (task.sessionId || task.taskId) === selected);
+      const detailOf = (run: RemoteTask, modernHost: boolean) => {
+        const mine = held.current.detail;
+        const seen = modernHost && mine?.runId === run.id ? mine.revision : undefined;
+        return request<RemoteTask | Unchanged>({
+          action: 'detail',
+          runId: run.id,
+          ...(seen ? { since: seen } : {}),
+        });
+      };
+      // The list already held usually names the open item's latest attempt, so its detail
+      // is asked for alongside the list instead of after it.
+      const guess = runOf(known);
+      const early = guess
+        ? detailOf(guess, isModern(known)).catch((failed: unknown) => ({ failed }))
+        : undefined;
       const answer = await request<Snapshot | Unchanged>({
         action: 'snapshot',
         ...(since ? { since } : {}),
       });
       const next = isUnchanged(answer) ? known : answer;
       if (!next) throw new Error('The computer sent no work list. Try again.');
-      const run = next.tasks.find((task) => (task.sessionId || task.taskId) === selected);
+      const run = runOf(next);
       // `undefined` keeps the detail already shown.
       let loaded: RemoteTask | null | undefined = null;
       if (run) {
-        const mine = held.current.detail;
-        const seen = isModern(next) && mine?.runId === run.id ? mine.revision : undefined;
-        const reply = await request<RemoteTask | Unchanged>({
-          action: 'detail',
-          runId: run.id,
-          ...(seen ? { since: seen } : {}),
-        });
+        const reply = await (early && guess?.id === run.id ? early : detailOf(run, isModern(next)));
+        if ('failed' in reply) throw reply.failed;
         loaded = isUnchanged(reply) ? undefined : reply;
       }
       if (revision.current !== current) return;
       held.current.snapshot = next;
       if (loaded !== undefined) {
-        held.current.detail =
-          loaded?.revision && run ? { runId: run.id, revision: loaded.revision } : undefined;
+        held.current.detail = run ? heldDetail(loaded) : undefined;
+        if (loaded) rememberDetail(`${storageKey}\n${selected}`, loaded);
         setDetail(loaded);
       }
       if (!isUnchanged(answer)) setSnapshot(answer);
@@ -156,7 +196,7 @@ export function useRemoteWorkspace(
         setConnectionError(describeError(cause));
       }
     }
-  }, [request, selected]);
+  }, [request, selected, storageKey]);
   useEffect(() => {
     let canceled = false;
     let polling = false;
@@ -301,6 +341,9 @@ export function useRemoteWorkspace(
     inFlight.current = true;
     setBusy(true);
     setError('');
+    // The field empties at once; the saved draft stays until the host has the message.
+    setSending(text);
+    setDraft('');
     try {
       const response = await request<{ sessionId?: string }>(action);
       editDraft('');
@@ -316,8 +359,10 @@ export function useRemoteWorkspace(
       }
       await refresh();
     } catch (cause) {
+      setDraft(text);
       setError(describeError(cause));
     } finally {
+      setSending('');
       inFlight.current = false;
       setBusy(false);
     }
@@ -393,10 +438,12 @@ export function useRemoteWorkspace(
     await refresh();
     return opened.url;
   };
-  const forget = () => {
-    held.current.detail = undefined;
+  /** Drops the open item's state; `next` names the item opening in its place. */
+  const forget = (next = '') => {
+    const known = recentDetails.get(detailKey(next)) ?? null;
+    held.current.detail = heldDetail(known);
     setReview(null);
-    setDetail(null);
+    setDetail(known);
     setEarlier(null);
     setError('');
   };
@@ -404,7 +451,7 @@ export function useRemoteWorkspace(
     if (inFlight.current) return;
     setSelected(id);
     setComposing(false);
-    forget();
+    forget(id);
   };
   const compose = () => {
     setComposing(true);
@@ -461,6 +508,8 @@ export function useRemoteWorkspace(
     projectId,
     setProjectId,
     draft,
+    /** The message being sent, until the host's own copy of it arrives. */
+    sending,
     editDraft,
     refresh,
     act,

@@ -1,6 +1,14 @@
 import { Button, EmptyState, InlineNotice } from '@jackalope/ui';
-import { Inbox, Monitor, MonitorCog, Plus, Settings as SettingsIcon, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import {
+  Folder,
+  Inbox,
+  Monitor,
+  MonitorCog,
+  Plus,
+  Settings as SettingsIcon,
+  X,
+} from 'lucide-react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { AgentMark } from './Bar';
 import { BottomBar } from './BottomBar';
 import { MascotHeader } from './Mascot';
@@ -17,6 +25,8 @@ import {
   groupWork,
   isOlder,
   lastSeen,
+  type ProjectGroup,
+  projectGroups,
   sentence,
   since,
   statusMark,
@@ -30,23 +40,26 @@ import type { ComputerState } from './useComputers';
 
 type Item = WorkRow & { host: Host; projectIcon?: string };
 
-/** Finished work shown before the rest folds behind "Show more". */
-const RECENT_SHOWN = 6;
+/** Quiet work shown under a project before the rest folds behind "Show more". */
+const PROJECT_SHOWN = 3;
 
 /**
  * One item of work as a row: its status leads as a mark, then the title over a line that
  * names the status, project and computer. Tapping anywhere opens it at the step its status
- * implies. Work on an unreachable computer stays readable but does not open.
+ * implies. Work on an unreachable computer stays readable but does not open. Under its
+ * project's heading (`placed`) a row leaves out the project and computer the heading names.
  */
 function WorkItem({
   row,
   several,
+  placed,
   offline,
   index,
   onOpen,
 }: {
   row: Item;
   several: boolean;
+  placed?: boolean;
   offline: boolean;
   index: number;
   onOpen: () => void;
@@ -54,7 +67,7 @@ function WorkItem({
   const mark = statusMark(row.status);
   const kind = offline ? 'offline' : mark.kind;
   const project = row.projectHint ? `${row.projectName} (${row.projectHint})` : row.projectName;
-  const where = [project, several && row.host.label].filter(Boolean).join(' · ');
+  const where = placed ? '' : [project, several && row.host.label].filter(Boolean).join(' · ');
   // While an agent works, what it is doing right now says more than "Working".
   const label = offline ? 'Offline' : (kind === 'working' && row.step) || mark.short;
   const changes = row.changes && !offline ? changesLabel(row.changes) : '';
@@ -70,10 +83,10 @@ function WorkItem({
         <>
           <StatusPill kind={kind} label={label} />
           {changes && <span className="mobile-row-changes">{changes}</span>}
-          {row.projectIcon && (
+          {row.projectIcon && !placed && (
             <img className="mobile-project-icon" src={row.projectIcon} alt="" draggable={false} />
           )}
-          <small>{where}</small>
+          {where && <small>{where}</small>}
         </>
       }
       trailing={
@@ -117,7 +130,12 @@ function Devices({
       )}
       {hosts.map((host) => {
         const state = computers[host.id];
-        const status = !state ? 'checking' : state.error ? connectionState(state.error) : 'online';
+        const status =
+          !state || state.remembered
+            ? 'checking'
+            : state.error
+              ? connectionState(state.error)
+              : 'online';
         return (
           <button
             key={host.id}
@@ -209,6 +227,53 @@ function Unreachable({
   );
 }
 
+/**
+ * One shared project: its name, a button that starts work in it, and its quiet work. A
+ * project with nothing yet still shows, so its first work can start from here.
+ */
+function Project({
+  group,
+  name,
+  icon,
+  computer,
+  offline,
+  children,
+  onCompose,
+}: {
+  group: ProjectGroup<Item>;
+  name: string;
+  icon?: string;
+  /** The computer's name, when several are shown together. */
+  computer?: string;
+  offline: boolean;
+  children: ReactNode;
+  onCompose: () => void;
+}) {
+  return (
+    <section className="mobile-section mobile-project" aria-label={name}>
+      <header className="mobile-project-head">
+        {icon ? (
+          <img className="mobile-project-icon" src={icon} alt="" draggable={false} />
+        ) : (
+          <Folder size={16} aria-hidden="true" />
+        )}
+        <h3>{name}</h3>
+        {computer && <small>{computer}</small>}
+        <button
+          type="button"
+          className="mobile-icon-button"
+          aria-label={`New work in ${name}`}
+          disabled={offline}
+          onClick={onCompose}
+        >
+          <Plus size={20} aria-hidden="true" />
+        </button>
+      </header>
+      {group.rows.length > 0 && children}
+    </section>
+  );
+}
+
 const sectionKind: Record<WorkGroup, string> = {
   'Needs you': 'asks',
   Working: 'working',
@@ -218,8 +283,9 @@ const sectionKind: Record<WorkGroup, string> = {
 
 /**
  * Work across every paired computer in one list, grouped by what it needs from the person:
- * what blocks an agent first, then work in progress, results to review and the rest. With a
- * computer chosen, only its work shows.
+ * what blocks an agent first, then work in progress and results to review. Everything else
+ * sits under its project, where new work in that project also starts. With a computer
+ * chosen, only its work shows.
  */
 export function Work({
   hosts,
@@ -239,7 +305,8 @@ export function Work({
   /** A computer this phone has just paired with, greeted once at the top. */
   welcome?: Host;
   onOpen: (host: Host, id: string) => void;
-  onCompose: (host: Host) => void;
+  /** Starts new work on a computer, in `projectId` when one was chosen. */
+  onCompose: (host: Host, projectId?: string) => void;
   onComputers: () => void;
   onSelect: (host?: Host) => void;
   onRetry: (host: Host) => Promise<unknown>;
@@ -247,7 +314,7 @@ export function Work({
   onRefresh: () => Promise<unknown>;
 }) {
   const [settings, setSettings] = useState(false);
-  const [allRecent, setAllRecent] = useState(false);
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
   const shown = only ? [only] : hosts;
   const several = hosts.length > 1 && !only;
   const snapshots = useMemo(
@@ -263,6 +330,16 @@ export function Work({
     })),
   );
   const groups = groupWork(rows);
+  const quiet = groups.find(([label]) => label === 'Recent')?.[1] ?? [];
+  const projects = projectGroups(
+    quiet,
+    shown.flatMap((host) =>
+      (computers[host.id]?.snapshot?.projects ?? []).map((project) => ({
+        hostId: host.id,
+        project,
+      })),
+    ),
+  );
   const unreachable = shown.filter((host) => computers[host.id]?.error);
   // Hidden per computer and error; a different error brings the notice back. The computer's
   // chip and its read-only rows still show it's offline.
@@ -283,13 +360,14 @@ export function Work({
     computers: shown.length,
     loading,
   };
-  const list = (items: Item[], label?: string) => (
+  const list = (items: Item[], label?: string, placed = false) => (
     <RowList label={label}>
       {items.map((row, index) => (
         <WorkItem
           key={`${row.host.id}:${row.id}`}
           row={row}
           several={several}
+          placed={placed}
           offline={offline(row)}
           index={index}
           onOpen={() => onOpen(row.host, row.id)}
@@ -310,13 +388,16 @@ export function Work({
             <SettingsIcon size={20} aria-hidden="true" />
           </button>
         </MascotHeader>
-        <Devices
-          hosts={hosts}
-          computers={computers}
-          only={only}
-          onSelect={onSelect}
-          onComputers={onComputers}
-        />
+        {/* One computer needs no chooser; Settings still leads to its details. */}
+        {hosts.length > 1 && (
+          <Devices
+            hosts={hosts}
+            computers={computers}
+            only={only}
+            onSelect={onSelect}
+            onComputers={onComputers}
+          />
+        )}
       </div>
       <PullToRefresh onRefresh={onRefresh} />
       {welcome && (
@@ -337,11 +418,10 @@ export function Work({
       )}
       {loading && <SkeletonRows label="Loading work…" />}
       {groups.map(([label, items]) => {
-        if (!items.length) return null;
+        if (!items.length || label === 'Recent') return null;
         // Waiting work from over a week ago sits under "Older" so fresh asks lead.
         const older = label === 'Needs you' ? items.filter((row) => isOlder(row)) : [];
         const fresh = items.filter((row) => !older.includes(row));
-        const folded = label === 'Recent' && !allRecent && fresh.length > RECENT_SHOWN + 1;
         return (
           <section
             key={label}
@@ -352,12 +432,7 @@ export function Work({
             <h2>
               {label} <span>{items.length}</span>
             </h2>
-            {fresh.length > 0 && list(folded ? fresh.slice(0, RECENT_SHOWN) : fresh)}
-            {folded && (
-              <Button variant="ghost" className="mobile-more" onClick={() => setAllRecent(true)}>
-                Show {fresh.length - RECENT_SHOWN} more
-              </Button>
-            )}
+            {fresh.length > 0 && list(fresh)}
             {older.length > 0 && (
               <>
                 <h3 className="mobile-subheading">Older</h3>
@@ -367,7 +442,42 @@ export function Work({
           </section>
         );
       })}
-      {!loading && !rows.length && !unreachable.length && (
+      {(projects.groups.length > 0 || projects.other.length > 0) && (
+        <section className="mobile-section" data-group="projects" aria-label="Projects">
+          <h2>Projects</h2>
+          {projects.groups.map((group) => {
+            const host = shown.find((item) => item.id === group.hostId);
+            if (!host) return null;
+            const key = `${group.hostId}:${group.project.id}`;
+            const { project } = group;
+            const folded = !unfolded.has(key) && group.rows.length > PROJECT_SHOWN + 1;
+            return (
+              <Project
+                key={key}
+                group={group}
+                name={project.hint ? `${project.name} (${project.hint})` : project.name}
+                icon={projectIcon(host.id, project.id)}
+                computer={several ? host.label : undefined}
+                offline={Boolean(computers[host.id]?.error)}
+                onCompose={() => onCompose(host, project.id)}
+              >
+                {list(folded ? group.rows.slice(0, PROJECT_SHOWN) : group.rows, project.name, true)}
+                {folded && (
+                  <Button
+                    variant="ghost"
+                    className="mobile-more"
+                    onClick={() => setUnfolded((current) => new Set(current).add(key))}
+                  >
+                    Show {group.rows.length - PROJECT_SHOWN} more
+                  </Button>
+                )}
+              </Project>
+            );
+          })}
+          {projects.other.length > 0 && list(projects.other, 'Other work')}
+        </section>
+      )}
+      {!loading && !rows.length && !projects.groups.length && !unreachable.length && (
         <EmptyState
           icon={Inbox}
           title="No work yet"
