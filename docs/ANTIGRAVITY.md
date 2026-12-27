@@ -12,8 +12,9 @@ contract verified with 1.1.26. The GUI application alone is not sufficient.
    other systems also check `~/.local/bin`.
 3. Choose Antigravity for a task, queued work or recurring work. Configuration
    accepts an absolute CLI executable. Model discovery reads the current CLI model
-   through the read-only `/model` command; use `agy` to change it, then refresh.
-   This response does not provide the complete model catalog.
+   through the read-only `/model` command and the full list from `agy models`.
+   The current model is the default; a model chosen in Jackalope is passed with
+   `--model`. A CLI without the `models` subcommand reports its current model only.
 4. Review the result and changes. Continue reuses the exact conversation and
    workspace; Stop terminates the owned process tree.
 
@@ -39,6 +40,12 @@ turn, with an explicit workspace directory in both launch arguments and context.
 This matters because a resumed headless conversation may otherwise look for a
 different checkout. The normal Jackalope worktree and review safeguards apply;
 workspace instructions are not a filesystem sandbox.
+
+Every `agy` process Jackalope starts sets `AGY_CLI_DISABLE_AUTO_UPDATE`. Without
+it the CLI launches a detached background updater on each start, and that
+updater's child opens a console window on Windows. The CLI still updates itself
+when run in a terminal, or with `agy update`. Quota is not read for an agent
+turned off in Agents, and a supported CLI version is checked once per executable.
 
 The adapter preserves the CLI's permission settings and never adds
 `--dangerously-skip-permissions`. A tool permission denial can coexist with a

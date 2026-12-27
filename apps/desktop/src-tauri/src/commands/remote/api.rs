@@ -230,7 +230,7 @@ fn task(run: &TaskRun, detail: bool) -> Value {
         .filter(|prompt| detail || prompt.status == "pending")
         .take(if detail { usize::MAX } else { LISTED_PROMPTS })
         .collect();
-    let mut view = json!({"id":run.id,"taskId":run.task_id,"sessionId":run.live_session_id,"projectId":run.project_id,"projectName":run.project_name,"agent":run.agent,"title":outbound_clipped(&run.prompt, if detail { 12_000 } else { 160 }),"status":run.status,"startedAt":run.started_at,"result":if detail { outbound_clipped(&run.result, 100_000) } else { String::new() },"error":run.error,"host":if detail { run.host.as_ref().map(|host| host.name.clone()) } else { None },"prompts":prompts,"activity":if detail { json!(run.activity.iter().rev().take(30).rev().collect::<Vec<_>>()) } else { json!([]) }});
+    let mut view = json!({"id":run.id,"taskId":run.task_id,"sessionId":run.live_session_id,"projectId":run.project_id,"projectName":run.project_name,"agent":run.agent,"title":outbound_clipped(&run.prompt, if detail { 12_000 } else { 160 }),"status":run.status,"startedAt":run.started_at,"result":if detail { outbound_clipped(&run.result, 100_000) } else { String::new() },"error":run.error,"host":if detail { run.host.as_ref().map(|host| host.name.clone()) } else { None },"prompts":prompts,"activity":if detail { json!(run.activity.iter().rev().take(30).rev().collect::<Vec<_>>()) } else { json!(current_step(run)) }});
     if let Some(failure) = &run.quota_failure {
         view["limit"] = json!({"resetsAt":failure.resets_at});
     }
@@ -242,6 +242,35 @@ fn task(run: &TaskRun, detail: bool) -> Value {
         }
     }
     view
+}
+/// What a running attempt is doing now, for its list row: its latest step, shortened.
+fn current_step(run: &TaskRun) -> Vec<String> {
+    if !run.status.is_active() {
+        return Vec::new();
+    }
+    run.activity
+        .last()
+        .and_then(|step| step.lines().map(str::trim).find(|line| !line.is_empty()))
+        .map(|line| outbound_clipped(line, 120))
+        .into_iter()
+        .collect()
+}
+/// A new conversation's title: the first line of what was asked.
+fn start_title(text: &str) -> String {
+    let title: String = text
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or_default()
+        .chars()
+        .filter(|character| !character.is_control())
+        .take(72)
+        .collect();
+    if title.trim().is_empty() {
+        "Remote task".into()
+    } else {
+        title.trim().to_string()
+    }
 }
 /// A list row or detail with what its ended attempt changed, once that is counted. A
 /// companion reads a missing `changes` as unknown, as from a host before the field.
@@ -1072,11 +1101,9 @@ fn dispatch(service: &RemoteAccess, config: &Config, action: Action) -> Result<V
             if let Some(model) = chosen_model(action.model)? {
                 template.model = Some(model);
             }
-            let text = with_attachments(
-                action.text.ok_or("Enter a task.")?,
-                &template.project_path,
-                action.attachments,
-            )?;
+            let asked = action.text.ok_or("Enter a task.")?;
+            let title = start_title(&asked);
+            let text = with_attachments(asked, &template.project_path, action.attachments)?;
             let instructions = template.prompt.trim().to_string();
             let text = if instructions.is_empty() {
                 text
@@ -1086,7 +1113,7 @@ fn dispatch(service: &RemoteAccess, config: &Config, action: Action) -> Result<V
             template.id = id.clone();
             let session = service.sessions.create_with_limits(
                 id.clone(),
-                "Remote task".into(),
+                title,
                 template,
                 Some(FirstMessage {
                     id,
@@ -1901,6 +1928,26 @@ mod tests {
             ..Default::default()
         };
         let listed = task(&run, false);
+        // Ended work lists no step; running work lists only its latest one, shortened.
+        assert_eq!(listed["activity"], json!([]));
+        let working = TaskRun {
+            status: crate::cli_protocol::RunStatus::Running,
+            activity: vec![
+                "Reading files".into(),
+                format!("\n{}\nmore", "y".repeat(300)),
+            ],
+            ..Default::default()
+        };
+        let steps = task(&working, false)["activity"].clone();
+        assert_eq!(steps.as_array().unwrap().len(), 1);
+        assert!(steps[0].as_str().unwrap().starts_with('y'));
+        assert!(steps[0].as_str().unwrap().chars().count() <= 121);
+        assert_eq!(
+            start_title("\n  Fix the footer  \nand more"),
+            "Fix the footer"
+        );
+        assert_eq!(start_title(&"z".repeat(200)).chars().count(), 72);
+        assert_eq!(start_title(" \n"), "Remote task");
         assert_eq!(listed["prompts"].as_array().unwrap().len(), 1);
         assert_eq!(listed["prompts"][0]["id"], "asked");
         assert_eq!(listed["result"], "");

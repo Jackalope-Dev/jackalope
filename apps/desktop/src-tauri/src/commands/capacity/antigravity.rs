@@ -77,9 +77,21 @@ pub(in crate::commands) async fn require_commands(
     binding: &AccountBinding,
     executable: &Path,
 ) -> Result<(), String> {
+    // A supported version is remembered until the executable changes, so a quota
+    // or model read starts one CLI process instead of two.
+    type Checked = std::sync::Mutex<Option<(std::path::PathBuf, std::time::SystemTime)>>;
+    static CHECKED: Checked = std::sync::Mutex::new(None);
+    let stamp = std::fs::metadata(executable)
+        .and_then(|data| data.modified())
+        .ok()
+        .map(|modified| (executable.to_path_buf(), modified));
+    if stamp.is_some() && *CHECKED.lock().map_err(|_| "Version state unavailable")? == stamp {
+        return Ok(());
+    }
     if !supports_commands(&output(binding, executable, &["--version"]).await?) {
         return Err("Update Antigravity CLI to 1.1.11 or later to read quota and models without a model request.".into());
     }
+    *CHECKED.lock().map_err(|_| "Version state unavailable")? = stamp;
     Ok(())
 }
 

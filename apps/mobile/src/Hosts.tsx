@@ -33,7 +33,8 @@ function Computer({
   onRemove: () => void;
 }) {
   const [retrying, setRetrying] = useState(false);
-  const status = !state ? 'checking' : state.error ? connectionState(state.error) : 'online';
+  const status =
+    !state || state.remembered ? 'checking' : state.error ? connectionState(state.error) : 'online';
   const summary = state?.error
     ? sentence(lastSeen(state.lastSeen))
     : state?.snapshot

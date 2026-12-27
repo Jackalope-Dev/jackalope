@@ -1,6 +1,7 @@
 import {
   latestTasks,
   type RemoteChanges,
+  type RemoteProject,
   type Snapshot,
   sessionStatus,
   taskStatus,
@@ -113,6 +114,44 @@ function groupOf(status: WorkStatus): WorkGroup {
 export function groupWork<T extends WorkRow>(rows: T[]): [WorkGroup, T[]][] {
   const sorted = [...rows].sort(newestFirst);
   return GROUPS.map((group) => [group, sorted.filter((row) => groupOf(row.status) === group)]);
+}
+
+/** One shared project on one computer, with the work listed under it. */
+export interface ProjectGroup<T> {
+  hostId: string;
+  project: RemoteProject;
+  rows: T[];
+}
+
+/**
+ * Work that asks nothing right now, under the project it belongs to. Every shared project
+ * is listed, so work can start in one that has none yet; projects with the newest work
+ * lead and the rest keep the computer's order. Rows whose project is no longer shared
+ * come back as `other`.
+ */
+export function projectGroups<T extends WorkRow & { host: { id: string } }>(
+  rows: T[],
+  projects: { hostId: string; project: RemoteProject }[],
+): { groups: ProjectGroup<T>[]; other: T[] } {
+  const sorted = [...rows].sort(newestFirst);
+  const placed = new Set<T>();
+  const groups = projects.map(({ hostId, project }) => {
+    const mine = sorted.filter((row) => row.host.id === hostId && row.projectId === project.id);
+    for (const row of mine) placed.add(row);
+    return { hostId, project, rows: mine };
+  });
+  const newest = (group: ProjectGroup<T>) =>
+    group.rows
+      .map((row) => row.startedAt ?? '')
+      .sort()
+      .at(-1) ?? '';
+  return {
+    groups: groups
+      .map((group, index) => ({ group, index, at: newest(group) }))
+      .sort((a, b) => b.at.localeCompare(a.at) || a.index - b.index)
+      .map(({ group }) => group),
+    other: sorted.filter((row) => !placed.has(row)),
+  };
 }
 
 /** How a status reads at a glance: the kind picks its icon and colour, `short` is its label. */

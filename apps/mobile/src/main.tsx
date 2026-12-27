@@ -70,6 +70,7 @@ function MobileCompanion() {
   const { computers, retry, refresh } = useComputers(
     hosts ?? NO_HOSTS,
     screen.kind === 'work' || screen.kind === 'computers',
+    hosts !== null,
   );
   useEffect(() => {
     const started = Date.now();
@@ -119,6 +120,9 @@ function MobileCompanion() {
         })),
       direction,
     );
+  /** What a computer last sent, unless it has not answered since this launch. */
+  const listOf = (host: Host) =>
+    computers[host.id]?.remembered ? undefined : computers[host.id]?.snapshot;
   /** New work moves to another computer, carrying the draft typed so far. */
   const switchComputer = (from: Host, to: Host) => {
     moveNewWorkDraft(localStorage, from.id, to.id);
@@ -181,8 +185,10 @@ function MobileCompanion() {
           computers={computers}
           only={only}
           welcome={welcome}
-          onOpen={(host, selected) => open(host, { selected })}
-          onCompose={(host) => open(host, { composing: true })}
+          onOpen={(host, selected) => open(host, { selected, snapshot: listOf(host) })}
+          onCompose={(host, projectId) =>
+            open(host, { composing: true, projectId, snapshot: listOf(host) })
+          }
           onComputers={() => go({ kind: 'computers' }, 'forward')}
           onSelect={(host) => setScreen({ kind: 'work', hostId: host?.id })}
           onRetry={retry}

@@ -475,6 +475,12 @@ pub fn apply_binding(
             command.env_remove("OPENCODE_CONFIG_DIR");
         }
     }
+    if binding.adapter == "antigravity" {
+        // Each agy start otherwise launches a detached background updater, whose
+        // own child opens a console window on Windows. The CLI still updates when
+        // the user runs it in a terminal.
+        command.env("AGY_CLI_DISABLE_AUTO_UPDATE", "1");
+    }
     if binding.adapter == "kimi" {
         // Older Python binaries must not fall back to the user's shared login.
         command.env("KIMI_SHARE_DIR", &binding.directory);
@@ -1389,7 +1395,8 @@ mod tests {
             },
         )
         .unwrap();
-        assert_eq!(default.get_envs().count(), 0);
+        let names: Vec<_> = default.get_envs().map(|(name, _)| name).collect();
+        assert_eq!(names, ["AGY_CLI_DISABLE_AUTO_UPDATE"]);
         fs::remove_dir_all(directory).unwrap();
     }
 

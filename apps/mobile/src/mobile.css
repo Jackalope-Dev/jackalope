@@ -334,6 +334,43 @@
   justify-self: center;
   min-height: 44px;
 }
+/* A project heads its own work: icon, name, and the button that starts work in it. */
+.mobile-section[data-group="projects"] {
+  gap: 12px;
+}
+.mobile-project {
+  gap: 4px;
+}
+.mobile-project-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding-left: 4px;
+  color: var(--color-text-secondary);
+}
+.mobile-project-head > svg {
+  flex-shrink: 0;
+}
+.mobile-project-head h3 {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-primary);
+  font-size: var(--text-base);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mobile-project-head small {
+  flex-shrink: 0;
+  max-width: 12ch;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 /* List rows keep one height with single-line text, joined in one card. The whole row is
    the tap target; a control beside it (Remove, Retry) sits outside the row's button. */
@@ -395,7 +432,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.mobile-section[data-group="recent"] .mobile-row-body strong {
+.mobile-section[data-group="projects"] .mobile-row-body strong {
   font-weight: 500;
 }
 .mobile-row-detail {

@@ -554,7 +554,7 @@ async function walk({ prefix = '', viewport, fontScale = 1, short = false }) {
     await shot('work-full', full);
     await step('work-scrolled', () => page.evaluate(() => window.scrollTo(0, 420)));
     await step(
-      'work-all-recent',
+      'work-project-unfolded',
       async () => {
         await button(/^Show \d+ more$/).click();
         await page.evaluate(() => window.scrollTo(0, 0));
@@ -647,6 +647,9 @@ async function walk({ prefix = '', viewport, fontScale = 1, short = false }) {
     await page.keyboard.press('Escape');
     await step('failed-back', back);
 
+    // A project's own button starts work with that project already chosen.
+    await step('new-work-in-project', () => button('New work in Orbit').click());
+    await back();
     await step('new-work', () => button('New work').click());
     await step('new-work-agent', async () => {
       await page.getByRole('combobox', { name: 'Agent' }).click();
