@@ -134,12 +134,18 @@ impl TaskRuntime {
     }
 }
 
+/// Runs off the main thread: it waits for the runtime lock, which a busy run can hold.
 #[tauri::command]
-pub fn task_changes(
+pub async fn task_changes(
     state: State<'_, TaskRuntime>,
     since: Option<u64>,
     detail_id: Option<String>,
     previous_detail_id: Option<String>,
-) -> TaskChanges {
-    state.changes(since, detail_id.as_deref(), previous_detail_id.as_deref())
+) -> Result<TaskChanges, String> {
+    let runtime = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        runtime.changes(since, detail_id.as_deref(), previous_detail_id.as_deref())
+    })
+    .await
+    .map_err(|error| error.to_string())
 }
