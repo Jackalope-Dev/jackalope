@@ -332,8 +332,15 @@ pub async fn capacity_snapshot(
         || (refresh.unwrap_or(false) && age.is_some_and(|age| age >= Duration::from_secs(60)));
     if should_refresh {
         let profiles_root = runtime.profiles_root();
+        let policy = runtime.policy()?;
         let mut reads = tokio::task::JoinSet::new();
         for agent in quota_agents() {
+            // An agent turned off in Agents runs no work, so its CLI is not started.
+            if policy.enabled_agents.get(agent) == Some(&false) {
+                let off = unavailable(agent, "unavailable", "Turned off in Agents.", None);
+                cache.records.insert(agent, off);
+                continue;
+            }
             let root = profiles_root.clone();
             reads.spawn(async move { (agent, account_snapshot(&root, agent).await) });
         }

@@ -111,10 +111,32 @@ fn parse_antigravity_model(value: &Value) -> Vec<AgentModel> {
     parse_models(&json!([{"id":model["id"],"name":model["label"],"isDefault":true}]))
 }
 
+/// The `agy models` listing, one `id<TAB>name` per line, with the CLI's current
+/// model as the default. Progress lines carry no tab and are skipped.
+fn parse_antigravity_catalog(listing: &str, current: Vec<AgentModel>) -> Vec<AgentModel> {
+    let entries: Vec<Value> = listing
+        .lines()
+        .take(512)
+        .filter_map(|line| line.split_once('\t'))
+        .map(|(id, name)| json!({"id":id.trim(),"name":name.trim()}))
+        .collect();
+    let mut models = parse_models(&Value::Array(entries));
+    if models.is_empty() {
+        return current;
+    }
+    for model in current {
+        match models.iter_mut().find(|listed| listed.id == model.id) {
+            Some(listed) => listed.is_default = true,
+            None => models.insert(0, model),
+        }
+    }
+    models
+}
+
 /// How an agent with a model catalog reports it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Reader {
-    /// The `/model` command in print mode.
+    /// The `/model` command in print mode, then the `models` subcommand.
     Antigravity,
     /// The session an ACP `session/new` opens.
     Acp,
@@ -164,7 +186,14 @@ async fn read_catalog(
         .await?;
         let value = serde_json::from_str(&output)
             .map_err(|_| "Antigravity returned invalid model metadata.")?;
-        return Ok(parse_antigravity_model(&value));
+        let current = parse_antigravity_model(&value);
+        // Older CLIs have no `models` subcommand; they keep the current model only.
+        return Ok(
+            match super::capacity::antigravity::output(binding, executable, &["models"]).await {
+                Ok(listing) => parse_antigravity_catalog(&listing, current),
+                Err(_) => current,
+            },
+        );
     }
     if reader == Reader::Acp {
         let args: &[&str] = if adapter == "kimi" {
@@ -335,8 +364,8 @@ pub async fn agent_models(
     let models = read_catalog(&adapter, &executable, &binding).await?;
     let detail = if models.is_empty() {
         "The agent returned no models. Check its sign-in and refresh. Model selection is unavailable until models can be detected."
-    } else if adapter == "antigravity" {
-        "Antigravity reports its current CLI model here. The full catalog is not exposed by this command; use agy to change the current model, then refresh."
+    } else if adapter == "antigravity" && models.len() == 1 {
+        "Antigravity reported only its current CLI model. Update agy to list every model, or use agy to change the current model, then refresh."
     } else {
         "Models reported by the current CLI account. Access and quota are checked when a task runs."
     };
@@ -389,6 +418,27 @@ mod tests {
             &json!({"status":"SUCCESS","num_turns":1,"response":"invented"})
         )
         .is_empty());
+    }
+    #[test]
+    fn antigravity_catalog_lists_every_model_and_marks_the_current_one() {
+        let current = || parse_models(&json!([{"id":"b-low","name":"B (Low)","isDefault":true}]));
+        let models = parse_antigravity_catalog(
+            "Fetching available models...\na-high\tA (High)\r\nb-low\tB (Low)\n--flag\tBad\n",
+            current(),
+        );
+        let ids: Vec<_> = models
+            .iter()
+            .map(|model| (model.id.as_str(), model.is_default))
+            .collect();
+        assert_eq!(ids, [("a-high", false), ("b-low", true)]);
+        // A current model missing from the listing stays selectable.
+        let models = parse_antigravity_catalog("a-high\tA (High)\n", current());
+        assert_eq!(models[0].id, "b-low");
+        assert_eq!(models.len(), 2);
+        assert_eq!(
+            parse_antigravity_catalog("no models\n", current()),
+            current()
+        );
     }
     #[test]
     fn kimi_catalog_uses_reported_aliases_and_grouped_options() {
