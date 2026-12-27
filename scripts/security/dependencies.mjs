@@ -82,26 +82,37 @@ const rust = runJson(process.env.CARGO_AUDIT || 'cargo-audit', [
   'apps/desktop/src-tauri/Cargo.lock',
   '--json',
 ]);
-if (rust.status !== 0 || !rust.value.vulnerabilities || rust.value.vulnerabilities.count > 0)
+const policy = JSON.parse(read('scripts/security/dependency-policy.json'));
+const accepted = (rules, found) =>
+  rules.some(
+    (rule) =>
+      rule.package === found.package.name &&
+      rule.version === found.package.version &&
+      rule.advisory === found.advisory.id,
+  );
+const vulnerable = rust.value.vulnerabilities?.list;
+// cargo-audit exits non-zero whenever it finds a vulnerability, accepted or not.
+if (!vulnerable || (rust.status !== 0 && !vulnerable.length))
   throw new Error(
     `Rust dependency audit failed: ${JSON.stringify(rust.value.vulnerabilities ?? rust.value.error)}`,
   );
-const policy = JSON.parse(read('scripts/security/dependency-policy.json'));
+const unreviewed = vulnerable.filter((found) => !accepted(policy.rustVulnerabilities, found));
+if (unreviewed.length)
+  throw new Error(
+    `Rust dependency audit failed: ${unreviewed
+      .map(
+        (found) =>
+          `${found.advisory.id} ${found.package.name} ${found.package.version} (${found.advisory.title})`,
+      )
+      .join('; ')}`,
+  );
 const warnings = Object.values(rust.value.warnings ?? {}).flat();
 for (const warning of warnings) {
-  if (
-    warning.kind !== 'unmaintained' ||
-    !policy.rustWarnings.some(
-      (rule) =>
-        rule.package === warning.package.name &&
-        rule.version === warning.package.version &&
-        rule.advisory === warning.advisory.id,
-    )
-  )
+  if (warning.kind !== 'unmaintained' || !accepted(policy.rustWarnings, warning))
     throw new Error(
       `Unreviewed Rust advisory: ${warning.advisory?.id ?? warning.kind} (${warning.package?.name})`,
     );
 }
 console.log(
-  `Dependency audits passed; ${warnings.length} explicitly tracked upstream maintenance warnings.`,
+  `Dependency audits passed; ${vulnerable.length} accepted Rust vulnerabilities and ${warnings.length} tracked upstream maintenance warnings.`,
 );
