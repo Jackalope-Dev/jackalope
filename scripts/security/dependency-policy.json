@@ -1,4 +1,18 @@
 {
+  "rustVulnerabilities": [
+    {
+      "package": "zbus",
+      "version": "4.4.0",
+      "advisory": "RUSTSEC-2026-0724",
+      "reason": "Patched only in zbus 6.9. Locked via secret-service 4 and not built. Linux only; the sender must already be on the user's D-Bus session. Remove when keyring moves to zbus 6."
+    },
+    {
+      "package": "zbus",
+      "version": "5.19.0",
+      "advisory": "RUSTSEC-2026-0724",
+      "reason": "Patched only in zbus 6.9, and tauri-plugin-opener 2.7.3 still requires zbus 5. Linux only; the sender must already be on the user's D-Bus session. Move notify-rust, the portal code and the opener plugin to zbus 6 when the plugin allows it."
+    }
+  ],
   "rustWarnings": [
     {
       "package": "chrono",
