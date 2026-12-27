@@ -79,10 +79,13 @@ for stalled requests. Test assertions and concurrent-delivery coverage still run
 
 `pnpm check:dependencies` checks JavaScript and Rust advisories. Install
 `cargo-audit` 0.22.2 with `cargo install cargo-audit --version 0.22.2 --locked`.
-The check fails on vulnerabilities and unreviewed warnings. The exact package,
-version and advisory exceptions in `scripts/security/dependency-policy.json`
-cover six upstream maintenance warnings in GTK and Unicode
-tables. Reassess them when those dependency chains change.
+The check fails on unreviewed vulnerabilities and warnings. Exceptions in
+`scripts/security/dependency-policy.json` name an exact package, version and advisory.
+`rustWarnings` covers upstream maintenance warnings in GTK, Unicode tables, chrono and
+zbus. `rustVulnerabilities` covers RUSTSEC-2026-0724 in zbus 4 and 5, a Linux-only
+loss of the D-Bus connection that is patched only in zbus 6.9; `tauri-plugin-opener`
+still requires zbus 5. Reassess each entry when its dependency chain changes, and remove
+the zbus entries once the graph is on zbus 6.9 or later.
 
 The Linux GTK stack uses the local [GLib patch](../patches/glib/README.md) for
 RUSTSEC-2024-0429 while retaining its compatible 0.18 API. Verification checks
