@@ -1,7 +1,7 @@
 /** Placeholder rows in a list's shape while a computer's first answer is on its way. */
 export function SkeletonRows({ rows = 4, label }: { rows?: number; label: string }) {
   return (
-    <div className="mobile-skeleton mobile-card mobile-glass" role="status" aria-label={label}>
+    <div className="mobile-skeleton mobile-card" role="status" aria-label={label}>
       {Array.from({ length: rows }, (_, index) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: identical placeholders never reorder.
         <span key={index} className="mobile-skeleton-row">

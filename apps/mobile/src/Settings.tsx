@@ -1,94 +1,122 @@
-import { Button } from '@jackalope/ui';
-import { ChevronRight, Monitor, SunMoon } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { SegmentedControl } from '@jackalope/ui';
+import { Monitor, Plus } from 'lucide-react';
 import { version } from '../package.json';
+import type { Appearance } from './appearance';
 import type { Host } from './native';
-import { Sheet } from './Sheet';
-import { connectionState, lastSeen } from './status';
+import { Page, Section } from './Page';
+import { Row, RowList, Tile } from './Row';
+import { connectionState, lastSeen, sentence, workRows, workSummary } from './status';
+import { Usage } from './Usage';
 import type { ComputerState } from './useComputers';
 
-function useDark() {
-  const [dark, setDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches);
-  useEffect(() => {
-    const query = matchMedia('(prefers-color-scheme: dark)');
-    const update = () => setDark(query.matches);
-    query.addEventListener('change', update);
-    return () => query.removeEventListener('change', update);
-  }, []);
-  return dark;
+/** How this phone reaches a computer, in the words its owner set it up with. */
+export function route(host: Host) {
+  if (host.relay) return host.origin ? 'HTTPS or encrypted relay' : 'Encrypted relay';
+  if (host.origin.startsWith('http://')) return 'Local network';
+  return /\.ts\.net(?::\d+)?$/.test(host.origin) ? 'Tailscale' : 'HTTPS';
 }
 
-/** What this phone is set up with: its appearance, its computers and the app's version. */
+/** Whether this phone reaches a computer right now. */
+export function reach(state?: ComputerState) {
+  if (!state || state.remembered) return 'checking';
+  return state.error ? connectionState(state.error) : 'connected';
+}
+
+const APPEARANCES = [
+  { id: 'system', label: 'System' },
+  { id: 'light', label: 'Light' },
+  { id: 'dark', label: 'Dark' },
+] as const;
+
+/**
+ * What this phone is set up with: its computers (each opens to its details), how close each
+ * agent account is to its limit, the app's appearance and its version.
+ */
 export function Settings({
-  open,
-  onClose,
   hosts,
   computers,
-  onComputers,
+  appearance,
+  onAppearance,
+  onComputer,
+  onPair,
 }: {
-  open: boolean;
-  onClose: () => void;
   hosts: Host[];
   computers: Record<string, ComputerState>;
-  onComputers: () => void;
+  appearance: Appearance;
+  onAppearance: (appearance: Appearance) => void;
+  onComputer: (host: Host) => void;
+  onPair: () => void;
 }) {
-  const dark = useDark();
   return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      title="Settings"
-      description="This phone shows and steers work; the work itself stays on your computers."
-      actions={<Button onClick={onClose}>Done</Button>}
-    >
-      <div className="mobile-settings">
-        <section aria-label="Appearance">
-          <h3>Appearance</h3>
-          <p className="mobile-settings-row">
-            <SunMoon size={18} aria-hidden="true" />
-            <span>
-              <strong>{dark ? 'Dark' : 'Light'}</strong>
-              <small>Follows this phone’s appearance setting.</small>
-            </span>
-          </p>
-        </section>
-        <section aria-label="Computers">
-          <h3>Computers</h3>
-          <ul>
-            {hosts.map((host) => {
-              const state = computers[host.id];
-              return (
-                <li key={host.id} className="mobile-settings-row">
-                  <Monitor size={18} aria-hidden="true" />
-                  <span>
-                    <strong>{host.label}</strong>
-                    <small>
-                      {!state
-                        ? 'Checking…'
-                        : state.error
-                          ? `${connectionState(state.error)} · ${lastSeen(state.lastSeen)}`
-                          : 'Connected'}
-                    </small>
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-          <button type="button" className="mobile-settings-link" onClick={onComputers}>
-            Pair, open or remove computers
-            <ChevronRight size={18} aria-hidden="true" />
-          </button>
-        </section>
-        <section aria-label="About">
-          <h3>About</h3>
-          <p className="mobile-settings-row">
-            <span>
-              <strong>Jackalope companion</strong>
-              <small>Version {version}</small>
-            </span>
-          </p>
-        </section>
-      </div>
-    </Sheet>
+    <Page title="Settings" tabbed className="mobile-settings">
+      <Section
+        title="Computers"
+        footer="Work runs on your computers. This phone shows it and steers it."
+      >
+        <RowList label="Paired computers">
+          {hosts.map((host, index) => {
+            const state = computers[host.id];
+            const status = reach(state);
+            const summary = state?.error
+              ? sentence(lastSeen(state.lastSeen))
+              : state?.snapshot
+                ? workSummary(workRows(state.snapshot)) || route(host)
+                : route(host);
+            return (
+              <Row
+                key={host.id}
+                index={index}
+                onPress={() => onComputer(host)}
+                label={`${host.label}: ${status}. ${summary}`}
+                leading={
+                  <Tile kind={status === 'connected' ? 'computer' : 'offline'}>
+                    <Monitor size={17} />
+                  </Tile>
+                }
+                title={host.label}
+                detail={
+                  <>
+                    <span
+                      className="mobile-status-text"
+                      data-kind={status === 'connected' ? 'online' : 'offline'}
+                    >
+                      {sentence(status)}
+                    </span>
+                    <span className="mobile-row-where">{summary}</span>
+                  </>
+                }
+              />
+            );
+          })}
+          <Row
+            index={hosts.length}
+            tone="accent"
+            onPress={onPair}
+            leading={
+              <Tile kind="add">
+                <Plus size={18} />
+              </Tile>
+            }
+            title="Pair a computer"
+          />
+        </RowList>
+      </Section>
+      <Usage hosts={hosts.filter((host) => !computers[host.id]?.error)} computers={computers} />
+      <Section title="Appearance">
+        <div className="mobile-list mobile-appearance">
+          <SegmentedControl
+            label="Appearance"
+            items={APPEARANCES}
+            value={appearance}
+            onChange={onAppearance}
+          />
+        </div>
+      </Section>
+      <Section title="About">
+        <RowList label="About">
+          <Row title="Jackalope companion" trailing={`Version ${version}`} />
+        </RowList>
+      </Section>
+    </Page>
   );
 }
