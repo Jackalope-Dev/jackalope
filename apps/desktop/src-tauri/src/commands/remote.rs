@@ -691,10 +691,12 @@ mod tests {
         assert_eq!(shared[0].target_branch.as_deref(), Some("trunk"));
         assert_eq!(left_out, ["Desktop"]);
         assert!(shareable(vec![request(None), plain(Some("main"))])
-            .unwrap_err()
+            .err()
+            .unwrap()
             .starts_with("Desktop: "));
         assert!(shareable(vec![plain(None)])
-            .unwrap_err()
+            .err()
+            .unwrap()
             .starts_with("Desktop cannot be shared"));
         std::fs::remove_dir_all(folder).unwrap();
         std::fs::remove_dir_all(repo).unwrap();
