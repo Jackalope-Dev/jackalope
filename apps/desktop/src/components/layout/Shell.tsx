@@ -1,6 +1,15 @@
 import { describeError } from '@jackalope/contracts/errors';
 import { InlineNotice, LoadingState, SearchIcon, Tooltip } from '@jackalope/ui';
-import { Images, Inbox, PanelLeftClose, PanelLeftOpen, Plus, Settings2 } from 'lucide-react';
+import {
+  FolderPlus,
+  FolderTree,
+  Images,
+  Inbox,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plus,
+  Settings2,
+} from 'lucide-react';
 import {
   type CSSProperties,
   lazy,
@@ -15,6 +24,7 @@ import {
   useKeybindingHandlers,
   useResolvedKeybindings,
 } from '../../hooks/useKeybindings';
+import { useProjectLogos } from '../../hooks/useProjectLogos';
 import { useTauriEvent } from '../../hooks/useTauriEvent';
 import {
   navigateWorkspace,
@@ -71,10 +81,11 @@ import { observeWorkbenchPreferences } from '../../stores/workbenchStore';
 import { useWorkViewStore } from '../../stores/workViewStore';
 import { AccessNoticeSlot } from '../account/AccessBoundary';
 import { ConnectAccountEntry } from '../account/AccountPrompts';
+import { InboxQueue } from '../inbox/InboxQueue';
 import { useTrackOpenWork } from '../tasks/WorkSignals';
 import { DeferredHost } from './DeferredHost';
 import { useOpenWorkSwitching } from './useOpenWorkSwitching';
-import { CollapsedProjects, NeedsYouCount, WorkSidebar } from './WorkSidebar';
+import { CollapsedProjects, NeedsYouCount, newProjectFolder, WorkSidebar } from './WorkSidebar';
 import { WorkspaceStatusBar } from './WorkspaceStatusBar';
 import './workspace-shell.css';
 import { useShallow } from 'zustand/react/shallow';
@@ -83,6 +94,7 @@ import {
   DEFAULT_WORKSPACE_TAB,
   groupViews,
   highlightedView,
+  isMoreView,
   type PageTab,
   PRIMARY_VIEWS,
   viewLabel,
@@ -409,6 +421,7 @@ export function Shell({
   useOpenWorkSwitching();
   useSavedActionsMigration();
   useWorktreeRetention();
+  useProjectLogos();
   const selectedTaskId = useExecutionStore((state) => state.selectedId);
   const selectedSessionId = useLiveSessionStore((state) => state.selectedId);
   const selectedManagedId = useManagedTaskStore((state) => state.selectedId);
@@ -488,8 +501,9 @@ export function Shell({
   const navCollapsed = useWorkViewStore((state) => state.navCollapsed);
   const toggleNav = useWorkViewStore((state) => state.toggleNav);
   const navWidth = useWorkViewStore((state) => state.sizes.sidebar);
+  const inboxMode = useWorkViewStore((state) => state.inbox);
   const inboxOpen =
-    useWorkViewStore((state) => state.inbox) &&
+    inboxMode &&
     activeTab === 'kanban' &&
     !selectedTaskId &&
     !selectedSessionId &&
@@ -655,6 +669,7 @@ export function Shell({
           id="workspace-navigation"
           className="workspace-navigation"
           data-collapsed={navCollapsed || undefined}
+          data-away={activeTab !== 'kanban' || undefined}
           style={
             navWidth === undefined
               ? undefined
@@ -693,29 +708,71 @@ export function Shell({
               </button>
             </Tooltip>
           </div>
-          <nav aria-label="Workspace" className="workspace-nav-list">
-            {/* Inbox gathers what waits on the person across every project, with app alerts.
-                A project row scopes Work to that project; "All projects" lists everything. */}
-            <button
-              type="button"
-              onClick={openInbox}
-              aria-current={inboxOpen ? 'page' : undefined}
-              aria-label="Inbox"
-              title={withShortcut(
-                'Inbox: what needs you across every project. Jump to the next',
-                shortcuts.nextNeedsYou,
-              )}
-              className="workspace-nav-item"
-            >
-              <Inbox aria-hidden="true" />
-              <span>Inbox</span>
-              <NeedsYouCount
-                hint={shortcuts.nextNeedsYou ? displayBinding(shortcuts.nextNeedsYou) : ''}
-              />
-            </button>
-          </nav>
+          {/* The sidebar has two readings of the same work: Inbox orders it by what needs
+              the person, across every project; Projects files it under each project. */}
+          <div className="workspace-mode-row">
+            <nav aria-label="Workspace" className="workspace-nav-list workspace-mode">
+              <button
+                type="button"
+                onClick={openInbox}
+                aria-current={inboxOpen ? 'page' : undefined}
+                aria-label="Inbox"
+                data-active={inboxMode || undefined}
+                title={withShortcut(
+                  'Inbox: what needs you across every project. Jump to the next',
+                  shortcuts.nextNeedsYou,
+                )}
+                className="workspace-nav-item"
+              >
+                <Inbox aria-hidden="true" />
+                <span>Inbox</span>
+                <NeedsYouCount />
+              </button>
+              <button
+                type="button"
+                onClick={() => useWorkViewStore.getState().setScope('project')}
+                aria-label="Projects"
+                data-active={!inboxMode || undefined}
+                title="Projects: your work filed under each project"
+                className="workspace-nav-item"
+              >
+                <FolderTree aria-hidden="true" />
+                <span>Projects</span>
+              </button>
+            </nav>
+            {/* Adding sits beside the list it adds to, so the list needs no heading of its own. */}
+            {!inboxMode && !navCollapsed && (
+              <span className="workspace-mode-actions">
+                <Tooltip side="right" content="New project folder">
+                  <button
+                    type="button"
+                    className="project-tree-action"
+                    aria-label="New project folder"
+                    onClick={() => newProjectFolder()}
+                  >
+                    <FolderPlus size={14} aria-hidden="true" />
+                  </button>
+                </Tooltip>
+                <Tooltip side="right" content="Add a project">
+                  <button
+                    type="button"
+                    className="project-tree-action"
+                    aria-label="Add a project"
+                    onClick={openProjectSetup}
+                  >
+                    <Plus size={14} aria-hidden="true" />
+                  </button>
+                </Tooltip>
+              </span>
+            )}
+          </div>
           {navCollapsed ? (
             <CollapsedProjects {...projectActions} />
+          ) : inboxMode ? (
+            <InboxQueue
+              hint={shortcuts.nextNeedsYou ? displayBinding(shortcuts.nextNeedsYou) : ''}
+              onOpen={() => setActiveTab('kanban')}
+            />
           ) : (
             <WorkSidebar
               {...projectActions}
@@ -735,8 +792,9 @@ export function Shell({
               }}
             />
           )}
-          {/* Pages visited now and then sit under the projects: what work produced, then the
-              bots and agents that do it. */}
+          {/* Pages visited now and then sit under the list: what work produced, then Agents,
+              which holds the installed agents, saved bots and what both can use. A bot
+              waiting on the person opens Agents at Bots. */}
           <nav aria-label="More" className="workspace-nav-list workspace-setup">
             <button
               type="button"
@@ -753,10 +811,10 @@ export function Shell({
               <button
                 type="button"
                 key={item.id}
-                onClick={() => setActiveTab(item.id)}
+                onClick={() => setActiveTab(botsWaiting > 0 || botsUnread > 0 ? 'bots' : item.id)}
                 aria-current={view.group === item.group ? 'page' : undefined}
                 aria-label={
-                  item.id === 'bots' && (botsWaiting > 0 || botsUnread > 0)
+                  item.id === 'agents' && (botsWaiting > 0 || botsUnread > 0)
                     ? [
                         item.label,
                         botsWaiting ? `${botsWaiting} waiting on you` : '',
@@ -770,31 +828,31 @@ export function Shell({
                 }
                 title={item.label}
                 className="workspace-nav-item"
-                data-unread={(item.id === 'bots' && !botsWaiting && botsUnread > 0) || undefined}
+                data-unread={(item.id === 'agents' && !botsWaiting && botsUnread > 0) || undefined}
               >
                 <item.icon aria-hidden="true" />
                 <span>{item.label}</span>
-                {item.id === 'bots' && botsWaiting > 0 && (
+                {item.id === 'agents' && botsWaiting > 0 && (
                   <small className="workspace-nav-count" aria-hidden="true">
                     {botsWaiting}
                   </small>
                 )}
               </button>
             ))}
+            <Tooltip side="right" content={withShortcut('Settings', shortcuts.settings)}>
+              <button
+                type="button"
+                className="workspace-nav-item workspace-settings"
+                aria-label="Settings"
+                aria-current={activeTab === 'preferences' ? 'page' : undefined}
+                onClick={() => navigate('preferences')}
+              >
+                <Settings2 aria-hidden="true" />
+                <span>Settings</span>
+              </button>
+            </Tooltip>
           </nav>
           <ConnectAccountEntry />
-          <Tooltip side="right" content={withShortcut('Settings', shortcuts.settings)}>
-            <button
-              type="button"
-              className="workspace-nav-item workspace-settings"
-              aria-label="Settings"
-              aria-current={activeTab === 'preferences' ? 'page' : undefined}
-              onClick={() => navigate('preferences')}
-            >
-              <Settings2 aria-hidden="true" />
-              <span>Settings</span>
-            </button>
-          </Tooltip>
         </aside>
         {!navCollapsed && (
           <ResizeHandle
@@ -821,7 +879,12 @@ export function Shell({
               label={`${view.group.charAt(0).toUpperCase()}${view.group.slice(1)} views`}
               value={highlightedView(activeTab)}
               onChange={navigate}
-              items={subnavigation.map((item) => ({ id: item.id, label: viewLabel(item.id) }))}
+              items={subnavigation
+                .filter((item) => !isMoreView(item) || item.id === highlightedView(activeTab))
+                .map((item) => ({ id: item.id, label: viewLabel(item.id) }))}
+              more={subnavigation
+                .filter((item) => isMoreView(item) && item.id !== highlightedView(activeTab))
+                .map((item) => ({ id: item.id, label: viewLabel(item.id) }))}
             />
           )}
           {commandError && (
@@ -849,7 +912,11 @@ export function Shell({
                 </WorkspacePage>
               }
             >
-              {inboxOpen ? <InboxPage onNewWork={focusComposer} /> : page(viewContext)}
+              {inboxOpen ? (
+                <InboxPage onNewWork={focusComposer} queueBeside={!navCollapsed} />
+              ) : (
+                page(viewContext)
+              )}
             </Suspense>
           </PageErrorBoundary>
         </main>
@@ -891,6 +958,7 @@ export function Shell({
             isOpen={commandsOpen}
             onClose={() => setCommandsOpen(false)}
             onNavigate={navigate}
+            onOpenInbox={openInbox}
             onSelectProject={switchProject}
             context={commandContext}
             onCommand={(command) => runCommand(command)}

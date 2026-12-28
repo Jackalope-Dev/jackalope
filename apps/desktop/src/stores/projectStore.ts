@@ -145,6 +145,11 @@ export interface Project {
   iconImage?: string;
   /** The address the site icon was fetched from, offered again when changing it. */
   website?: string;
+  /**
+   * The project's files and site have been looked at once for a logo. Set whether or not
+   * one was found, so a mark the person removes or changes is never put back.
+   */
+  iconChecked?: boolean;
   preferences?: ProjectPreferences;
   /** Written by earlier versions and kept in saved projects; nothing reads it. */
   agentProvider?: string;

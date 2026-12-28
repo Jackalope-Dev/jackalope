@@ -3,7 +3,7 @@ import { describeError } from '@jackalope/contracts/errors';
 import { isTerminal } from '@jackalope/contracts/runs';
 import { SearchField } from '@jackalope/ui';
 import * as Dialog from '@radix-ui/react-dialog';
-import { FileText, Folder, MessageSquare, Paperclip } from 'lucide-react';
+import { FileText, Folder, Inbox, MessageSquare, Paperclip } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useResolvedKeybindings } from '../../hooks/useKeybindings';
 import { useProjectFiles } from '../../hooks/useProjectFiles';
@@ -11,7 +11,7 @@ import { emitAppEvent } from '../../lib/app-events';
 import { searchFiles } from '../../lib/file-search';
 import { displayBinding } from '../../lib/keybindings';
 import { invokeNative } from '../../lib/native/transport';
-import { type ActiveTab, WORKSPACE_VIEWS } from '../../lib/navigation';
+import { type ActiveTab, viewLabel, WORKSPACE_VIEWS, workspaceView } from '../../lib/navigation';
 import { projectNameHints } from '../../lib/project-name-hints';
 import { attachmentReference } from '../../lib/prompt-attachments';
 import { workShape } from '../../lib/task-collection';
@@ -25,10 +25,26 @@ import { useThemeStore } from '../../stores/themeStore';
 import { useWorkViewStore } from '../../stores/workViewStore';
 import { type Command, type CommandContext, matchingCommands } from './commands';
 
+/** The places offered before anything is typed, so the bar is also the way around the app. */
+const PLACES: ActiveTab[] = [
+  'kanban',
+  'changes',
+  'plans',
+  'library',
+  'agents',
+  'bots',
+  'schedules',
+  'mcps',
+  'usage',
+  'routing',
+  'preferences',
+];
+
 export function CommandPalette({
   isOpen,
   onClose,
   onNavigate,
+  onOpenInbox,
   onSelectProject,
   context,
   onCommand,
@@ -36,6 +52,7 @@ export function CommandPalette({
   isOpen: boolean;
   onClose: () => void;
   onNavigate: (tab: ActiveTab) => void;
+  onOpenInbox: () => void;
   onSelectProject: (id: string) => void;
   context: CommandContext;
   onCommand: (command: Command) => void;
@@ -121,7 +138,7 @@ export function CommandPalette({
             event.preventDefault();
             if (previousFocus.current?.isConnected) previousFocus.current.focus();
           }}
-          className="command-dialog fixed top-[18vh] left-1/2 -translate-x-1/2 w-[480px] max-w-[calc(100vw-2rem)] appearance-panel z-[81] p-3"
+          className="command-dialog fixed top-[18vh] left-1/2 -translate-x-1/2 w-[640px] max-w-[calc(100vw-2rem)] appearance-panel z-[81] p-3"
           onKeyDown={(event) => {
             const buttons = Array.from(
               event.currentTarget.querySelectorAll<HTMLButtonElement>('[data-command]'),
@@ -162,7 +179,46 @@ export function CommandPalette({
               Esc
             </Dialog.Close>
           </div>
-          <div className="max-h-[50vh] overflow-y-auto">
+          <div className="command-results">
+            {!search && (
+              <>
+                <p className="menu-label">Go to</p>
+                <div className="command-places">
+                  <button
+                    data-command
+                    type="button"
+                    className="command-place"
+                    onClick={() => {
+                      onOpenInbox();
+                      onClose();
+                    }}
+                  >
+                    <Inbox className="command-place-icon size-4" aria-hidden="true" />
+                    <span className="command-place-label">Inbox</span>
+                  </button>
+                  {PLACES.map((id) => {
+                    const place = workspaceView(id);
+                    return (
+                      <button
+                        data-command
+                        type="button"
+                        key={id}
+                        className="command-place"
+                        onClick={() => {
+                          onNavigate(id);
+                          onClose();
+                        }}
+                      >
+                        <place.icon className="command-place-icon size-4" aria-hidden="true" />
+                        <span className="command-place-label">
+                          {id === 'kanban' ? 'Work' : id === 'agents' ? 'Agents' : viewLabel(id)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
             {actions.length > 0 && <p className="menu-label">Current task</p>}
             {actions.map((action) => (
               <button
@@ -282,7 +338,7 @@ export function CommandPalette({
                   </button>
                 </div>
               ))}
-            {commands.length + views.length > 0 && <p className="menu-label">Commands</p>}
+            {commands.length > 0 && <p className="menu-label">Commands</p>}
             {commands.map((command) => (
               <button
                 data-command
@@ -301,6 +357,7 @@ export function CommandPalette({
                 )}
               </button>
             ))}
+            {views.length > 0 && <p className="menu-label">Pages</p>}
             {views.map((item) => (
               <button
                 data-command

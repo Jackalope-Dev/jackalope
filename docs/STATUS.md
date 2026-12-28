@@ -33,8 +33,8 @@ separate acceptance; smaller responses do not establish general cost or speed ga
   the projects, and once added it holds work like any project.
   Inbox gathers work that needs the person, new results, app alerts (including accounts
   at or near their limits), running work, each project's status with PRs, checks and
-  previews, and pull requests waiting on others across projects. Its cards share one
-  height, a question is answered on its card, and Mod+Shift+U opens the next item that
+  previews, and pull requests waiting on others across projects. Each waiting item is one
+  compact row with one action, a question is answered on its row, and Mod+Shift+U opens the next item that
   needs the person. Library
   shows task screenshots, files agents saved under `.jackalope/artifacts`, pasted
   attachments and images or PDFs a task's latest workspace changed, filtered by project
@@ -130,8 +130,13 @@ separate acceptance; smaller responses do not establish general cost or speed ga
   keeps in it between turns are stopped, so merge and clean up works on Windows; a folder
   another program still holds is refused before Git runs and reported. Native acceptance
   remains open.
-- The workspace has one layout: a collapsible project sidebar beside the open
-  item, with review, preview, terminal or activity next to its conversation. The work
+- The workspace has one layout: a collapsible sidebar beside the open
+  item, with review, preview, terminal or activity next to its conversation. The sidebar
+  switches between Inbox, a queue across projects of what needs you, what is running and
+  what waits on others, and Projects, the same work filed by project. Work's home leads
+  with the composer and opens the full list on request; a task keeps its conversation on
+  screen with Review, Preview and the other sections beside it. Bots, Schedules, Skills
+  and Plugins are pages of the Agents section. The work
   list offers list and board views, and its filters save per project.
   Needs you prioritizes recovery and questions, then older reviews. Task context
   retains a compact visit receipt, workspace identity and checks.
@@ -242,7 +247,7 @@ separate acceptance; smaller responses do not establish general cost or speed ga
   Git count, and an unread marker for finished work not yet opened; work can be marked
   unread again. Sidebar rows keep their width for the title: they mark finished work whose
   changes have not landed with an icon, and show the changed lines on hover and in the task
-  header. Titles wrap to two lines, a collapsed project shows its counts by status, and a
+  header. Rows are one line each, a collapsed project shows its counts by status, and a
   project's quiet work opens in place from "N more". Mod+1–9 and Ctrl+Tab switch between
   recently opened tasks, chats and plans in the sidebar's order; closing a row never stops
   or archives work. Review is one surface: readiness and the merge or pull request action,
@@ -253,7 +258,9 @@ separate acceptance; smaller responses do not establish general cost or speed ga
   native check output from existing events, without extra model calls.
   Project opens an overview with unfinished work, setup and recorded local deliveries.
 - The sidebar marks review and blocked work as needing you, ahead of active work, and the
-  Work link counts it across projects. Task
+  Work link counts it across projects. A project without a chosen mark gets its own logo
+  once: a logo file kept in the project, else the icon of the site its files or README name
+  (fetched straight from that site); removing or changing the mark is never undone. Task
   and session sections remember where the user was reading. Project readiness distinguishes
   unavailable inspection from a clean checkout.
 - Result views prioritize unanswered questions, recovery and failed checks. Isolated
@@ -1153,6 +1160,6 @@ update acceptance remain platform-specific requirements. Real-model quality and
 lesson/routing improvements require matched trials and independent review. Automated
 checks do not establish service delivery or installed-app acceptance.
 
-Managed remote hosting (including hosted Artifacts), enforced monetary budgets and team collaboration remain future work. An Android and iOS companion app (apps/mobile) pairs with each host by scanning the QR code Remote access shows (or a pasted link or address and code). It lists work from every paired computer together: what needs the person, what is running and what waits for review lead, and the rest sits under its project, where a project's own button starts work in it. It opens each conversation on the computer that runs it and starts new work on a chosen computer; hosts do not relay work to each other. Each computer's last list is kept on the phone and shown at launch until the computer answers, a conversation opens from the list and content the phone already holds while it refreshes, and a sent message shows in the thread before the computer confirms it. A conversation shows its full exchange with earlier messages loaded on demand and live activity, and the companion answers every question shape, reviews changes file by file, merges or opens a pull request behind a confirmation sheet, retries work, chooses the agent and model, attaches photos, shows each computer's usage limits, has its own settings, refreshes on pull and polls only for what changed. Work waiting for review shows the files and lines it changed, counted by the host (`changes` on a task row), and a one-tap answer waits four seconds with Undo before it is sent. A desktop host from before these additions refuses the new fields, so the companion keeps the earlier requests and hides those controls for it. It runs on the Android emulator and has paired with a desktop host in the iOS simulator through the tracked Xcode project. The newer screens have not run on a device; iOS and Android device runs still need acceptance, and push notifications, signed device builds, CI builds and store distribution are not implemented. Use
+Managed remote hosting (including hosted Artifacts), enforced monetary budgets and team collaboration remain future work. An Android and iOS companion app (apps/mobile) pairs with each host by scanning the QR code Remote access shows (or a pasted link or address and code). It is laid out as an iOS app with Inbox, Projects and Settings tabs. Inbox lists work from every paired computer together: what needs the person, what waits for review and what is running lead, with recent work and accounts near a limit under them. Projects lists each computer's shared projects with search, and a project's page shows its own work and starts work in it. Settings lists paired computers, each with its own page for status and removal, alongside usage limits and appearance. It opens each conversation on the computer that runs it and starts new work on a chosen computer; hosts do not relay work to each other. Each computer's last list is kept on the phone and shown at launch until the computer answers, a conversation opens from the list and content the phone already holds while it refreshes, and a sent message shows in the thread before the computer confirms it. A conversation shows its full exchange with earlier messages loaded on demand and live activity, and the companion answers every question shape, reviews changes file by file, merges or opens a pull request behind a confirmation sheet, retries work, chooses the agent and model, attaches photos, shows each computer's usage limits, has its own settings, refreshes on pull and polls only for what changed. Work waiting for review shows the files and lines it changed, counted by the host (`changes` on a task row), and a one-tap answer waits four seconds with Undo before it is sent. A desktop host from before these additions refuses the new fields, so the companion keeps the earlier requests and hides those controls for it. It runs on the Android emulator and has paired with a desktop host in the iOS simulator through the tracked Xcode project. The newer screens have not run on a device; iOS and Android device runs still need acceptance, and push notifications, signed device builds, CI builds and store distribution are not implemented. Use
 the [documentation index](README.md), [contribution guide](../CONTRIBUTING.md) and
 [licensing guide](LICENSING.md) for development and redistribution.

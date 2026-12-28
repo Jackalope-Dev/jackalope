@@ -12,7 +12,7 @@ import {
 import { ClipboardPaste, QrCode } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { checkPairingCode, formatPairingCode } from '../../desktop/src/lib/remote-checks.ts';
-import { Bar } from './Bar';
+import { Bar, BarButton } from './Bar';
 import { haptic } from './haptics';
 import { forget, type Host, pair, scanPairingCode } from './native';
 
@@ -42,6 +42,7 @@ export function Pairing({
   onForgotten,
 }: {
   onPaired: (host: Host) => void;
+  /** Present when another computer is already paired; the form then closes with Cancel. */
   onBack?: () => void;
   /** A pairing whose codes differed was dropped again; saved computers may have changed. */
   onForgotten: () => void;
@@ -116,7 +117,9 @@ export function Pairing({
   };
   return (
     <main className="mobile-screen mobile-pairing">
-      {onBack && <Bar title="Pair a computer" onBack={onBack} />}
+      {onBack && (
+        <Bar title="Pair a computer" leading={<BarButton onClick={onBack}>Cancel</BarButton>} />
+      )}
       <div className="mobile-pairing-hero" aria-hidden="true">
         <AsciiMark className="mobile-pairing-mark" echoes={4} />
       </div>
@@ -130,7 +133,7 @@ export function Pairing({
             </p>
           </div>
           <output
-            className="mobile-verify-code mobile-card mobile-glass"
+            className="mobile-verify-code mobile-card"
             aria-label={`Verification code ${[...paired.verification].join(' ')}`}
           >
             <span>{paired.verification.slice(0, 3)}</span>
@@ -149,22 +152,31 @@ export function Pairing({
         <section className="mobile-pairing-form" aria-labelledby="pair-title">
           <div className="mobile-pairing-intro">
             <h2 id="pair-title">Connect to your computer</h2>
-            <p>
-              On your computer, open Jackalope and go to{' '}
-              <span className="mobile-path">
+            <p>Pair once, then follow and steer your agents from here.</p>
+          </div>
+          <ol className="mobile-list mobile-pairing-steps">
+            <li>
+              <span className="mobile-step-number">1</span>
+              <span>Open Jackalope on your computer.</span>
+            </li>
+            <li>
+              <span className="mobile-step-number">2</span>
+              <span>
+                Go to{' '}
                 {COMPUTER_PATH.map((part, index) => (
                   <span key={part}>
-                    {index > 0 && (
-                      <span className="mobile-path-sep" aria-hidden="true">
-                        ›
-                      </span>
-                    )}
-                    <span className="mobile-path-chip">{part}</span>
+                    {index > 0 && ' › '}
+                    <strong>{part}</strong>
                   </span>
                 ))}
+                .
               </span>
-            </p>
-          </div>
+            </li>
+            <li>
+              <span className="mobile-step-number">3</span>
+              <span>Scan the code it shows.</span>
+            </li>
+          </ol>
           {error && (
             <InlineNotice tone="error" className="mobile-pairing-error">
               {error}

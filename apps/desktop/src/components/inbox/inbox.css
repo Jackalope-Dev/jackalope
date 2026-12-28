@@ -140,7 +140,7 @@
   list-style: none;
 }
 .inbox-decisions {
-  gap: 8px;
+  gap: var(--space-3);
 }
 /* The slot folds to nothing when its card stops waiting, taking the list gap with it. */
 .inbox-decision-slot {
@@ -154,7 +154,7 @@
 }
 .inbox-decision-slot[data-leaving] {
   grid-template-rows: 0fr;
-  margin-bottom: -8px;
+  margin-bottom: calc(var(--space-3) * -1);
   opacity: 0;
 }
 .inbox-decision-clip {
@@ -166,16 +166,20 @@
   /* Room for the card's shadow and focus rings while it is not folding. */
   overflow: visible;
 }
+/* One waiting call is one row: what kind it is, the work it belongs to, the call in a line
+   and the one button that acts on it. The title opens the work. */
 .inbox-decision {
   --tone: var(--color-accent);
   display: grid;
-  gap: 12px;
-  padding: 12px 14px;
+  gap: var(--space-5);
+  padding: var(--space-4) var(--space-5);
   border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-xl);
-  background: var(--color-surface-elevated);
-  box-shadow: var(--shadow-flat);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
   animation: ui-rise-in var(--motion-base) var(--ease-out);
+}
+.inbox-decision:is(:hover, :focus-within, [data-open]) {
+  background: var(--color-surface-elevated);
 }
 .inbox-decision[data-tone="warning"] {
   --tone: var(--color-warning);
@@ -187,84 +191,95 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 4px 14px;
+  gap: var(--space-5);
 }
-.inbox-decision-row:not(:has(.agent-stack)) {
-  grid-template-columns: minmax(0, 1fr) auto;
-}
-.inbox-decision-row > .agent-stack {
-  align-self: start;
-  margin-top: 2px;
+.inbox-decision-kind {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--tone) 14%, transparent);
+  color: var(--tone);
 }
 .inbox-decision-text {
   display: grid;
-  gap: 3px;
+  gap: var(--space-1);
   min-width: 0;
+}
+.inbox-decision h3 {
+  flex-shrink: 1;
+  min-width: 0;
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.4;
+}
+.inbox-decision-title {
+  display: block;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--radius-xs);
+  color: var(--color-text-primary);
+  font: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.inbox-decision-title:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .inbox-decision-meta {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-}
-.inbox-decision-meta > * {
   flex-shrink: 0;
-}
-.inbox-decision-meta > .inbox-project {
-  flex-shrink: 1;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
 }
 .inbox-decision-meta time {
   color: var(--color-text-muted);
   font-size: var(--text-xs);
 }
 .inbox-kind {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--color-text-primary);
+  color: var(--tone);
   font-size: var(--text-xs);
   font-weight: 600;
 }
-.inbox-kind svg {
-  color: var(--tone);
-}
-.inbox-decision h3 {
+.inbox-decision-summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: 0;
   margin: 0;
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+.inbox-decision-line {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
-  font-size: var(--text-base);
-  font-weight: 650;
-  line-height: 1.3;
+  color: var(--color-text-secondary);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* Always two lines tall, so a short call and a long one give the same card. */
-.inbox-decision-summary {
-  display: -webkit-box;
-  min-height: 2lh;
-  margin: 0;
-  overflow: hidden;
-  color: var(--color-text-primary);
-  font-size: var(--text-sm);
-  line-height: 1.4;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
+.inbox-decision-line > span {
+  color: var(--color-text-muted);
 }
-.inbox-decision-summary > span {
-  color: var(--color-text-secondary);
-}
-/* One width for every card's actions, so the buttons line up down the column. */
 .inbox-decision-actions {
-  display: grid;
-  gap: 4px;
-  justify-items: stretch;
-  width: 184px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
 }
-.inbox-decision-action,
-.inbox-decision-toggle {
-  justify-content: space-between;
+.inbox-decision-actions > .agent-avatar {
+  margin-right: var(--space-3);
 }
 .inbox-decision-toggle {
   color: var(--color-text-secondary);
@@ -332,9 +347,6 @@
     justify-content: start;
     width: auto;
     margin-top: 6px;
-  }
-  .inbox-decision-row:not(:has(.agent-stack)) .inbox-decision-actions {
-    grid-column: 1;
   }
 }
 .inbox-key-hint {
@@ -595,4 +607,37 @@
   .inbox-decision-chevron {
     transition: none;
   }
+}
+
+/* Rail rows use the small agent mark every list uses. */
+:is(.inbox-work-row, .live-row) .agent-avatar[data-size="sm"] {
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-sm);
+}
+:is(.inbox-work-row, .live-row) .agent-avatar[data-size="sm"] svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* Beside the sidebar's queue the page does not repeat it: the next call is laid out in
+   full and ready to act on, and the rail keeps what the queue does not show. Below the
+   width where the sidebar folds away, the page lists everything again. */
+@media (min-width: 761px) {
+  .inbox-page[data-queue] .inbox-decision-slot:not(:first-child),
+  .inbox-page[data-queue] .inbox-key-hint,
+  .inbox-page[data-queue]
+    :is(section[aria-labelledby="inbox-running"], section[aria-labelledby="inbox-others"]) {
+    display: none;
+  }
+}
+.inbox-decision[data-featured] {
+  border-color: color-mix(in srgb, var(--tone) 40%, var(--color-border));
+}
+.inbox-decision[data-featured] .inbox-decision-title {
+  font-size: var(--text-base);
+}
+.inbox-decision[data-featured] .inbox-decision-line,
+.inbox-decision[data-featured] :is(.inbox-decision-toggle, .inbox-decision-action[aria-expanded]) {
+  display: none;
 }

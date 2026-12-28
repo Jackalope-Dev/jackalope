@@ -97,8 +97,9 @@ try {
   const sidebar = page.getByRole('navigation', { name: 'Workspace', exact: true });
   const main = page.locator('#workspace-main, main').first();
 
-  // Work: the list, its menus, the board and the composer.
-  await step('work-list', async () => {});
+  // Work: home leads with the composer; the list, its menus and the board open on request.
+  await step('work-home', async () => {});
+  await step('work-list', () => page.getByRole('button', { name: /^All work/ }).click());
   await step('work-project-switcher', () => page.locator('.work-header-switch').click());
   await dismiss();
   await step('work-status-filter', () =>
@@ -128,32 +129,28 @@ try {
   // Opened from the keyboard: the list may still be settling, and a pointer click aimed at
   // a row's old position would open its neighbour.
   await step('task', async () => {
-    await page.locator('.work-item', { hasText: 'Speed up the dashboard query' }).focus();
-    await page.keyboard.press('Enter');
-    await page.locator('.work-item').first().waitFor({ state: 'detached' });
+    await page.locator('.work-sidebar-item', { hasText: 'Speed up the dashboard' }).click();
+    await main.getByRole('tab', { name: 'Result', exact: true }).waitFor();
   });
   // The headline action leads to the pull request when one is followed.
   await step('task-pull-request', () => button('Fix checks').click());
-  for (const name of ['Review', 'Activity'])
-    await step(`task-${slug(name)}`, () =>
-      main.getByRole('tab', { name, exact: false }).first().click(),
-    );
+  await step('task-review', () => main.getByRole('tab', { name: 'Review' }).first().click());
+  await step('task-terminal', () => button('Terminal').click());
+  await button('Close terminal').click();
+  await step('task-activity', async () => {
+    await main.getByRole('tab', { name: 'Result', exact: true }).click();
+    await button('See what the agent did').click();
+  });
   await step('task-question', () =>
     page.locator('.work-sidebar-item', { hasText: 'Rename the billing' }).click(),
   );
   await step('inbox', () => sidebar.getByRole('button', { name: 'Inbox', exact: true }).click());
-  // A question is answered in place; other cards open their details.
-  await step('inbox-answer', () =>
-    main
-      .locator('.inbox-decision', { hasText: 'Which rollout' })
-      .getByRole('button', { name: 'Answer' })
-      .click(),
-  );
-  await step('inbox-details', () =>
-    main.locator('.inbox-decision').nth(2).getByRole('button', { name: 'Details' }).click(),
-  );
-  // The sidebar at scale: a project's quiet work in place, then the project collapsed.
-  await step('sidebar-more', () => page.locator('.work-sidebar-more').first().click());
+  // The sidebar's queue opens work beside it; the page leads with the next call.
+  await step('inbox-queue-open', () => page.locator('.queue-row').nth(2).click());
+  await step('sidebar-more', async () => {
+    await sidebar.getByRole('button', { name: 'Projects', exact: true }).click();
+    await page.locator('.work-sidebar-more').first().click();
+  });
   // The pointer leaves the row: its counts by status give way to the row's actions on hover.
   await step('sidebar-collapsed', async () => {
     await page.getByRole('button', { name: 'Collapse Atlas', exact: true }).click();
@@ -164,7 +161,7 @@ try {
   await step('next-needs-you', () => page.keyboard.press('Control+Shift+U'));
   await step('help-menu', () => button('Help and community').click());
   await dismiss();
-  await step('command-search', () => page.keyboard.press('Control+k'));
+  await step('command-search', () => page.keyboard.press('ControlOrMeta+k'));
   await dismiss();
   await step('keyboard-shortcuts', () => page.keyboard.press('?'));
   await dismiss();
@@ -197,7 +194,10 @@ try {
   await tabs('project');
 
   // Bots.
-  await step('bots-overview', () => button('Bots').click());
+  await step('bots-overview', async () => {
+    await button('Agents').click();
+    await main.getByRole('button', { name: 'Bots', exact: true }).first().click();
+  });
   await step('bots-options', () => button('Bot options').click());
   await dismiss();
   await step('bots-new-bot', () => button('New bot').click());
@@ -212,10 +212,6 @@ try {
     page.locator('.bots-roster-item').nth(1).click({ button: 'right' }),
   );
   await dismiss();
-  await button('Bots')
-    .click()
-    .catch(() => {});
-  await tabs('bots');
 
   // Agents and its sub-pages.
   await step('agents', () => button('Agents').click());
@@ -234,9 +230,12 @@ try {
     await sectionPage('Usage pages', 'Routing').click();
   });
   // Plugins: the preview shows sample plugins, so every view has content.
-  await step('plugins-installed', () =>
-    main.getByRole('button', { name: 'Plugins' }).first().click(),
-  );
+  await step('plugins-installed', async () => {
+    await main.getByRole('button', { name: 'Tools', exact: true }).first().click();
+    await sectionPage('Tools pages', 'Plugins').click();
+  });
+  await step('skills', () => sectionPage('Tools pages', 'Skills').click());
+  await sectionPage('Tools pages', 'Plugins').click();
   const pluginView = (name) =>
     page.locator('.plugins-tabs').getByRole('button', { name, exact: false }).first();
   await step('plugins-browse', () => pluginView('Browse').click());

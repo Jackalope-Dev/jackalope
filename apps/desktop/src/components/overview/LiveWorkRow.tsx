@@ -13,7 +13,7 @@ import './overview.css';
 const KIND_LABEL = { bot: 'Bot', review: 'Agent review' } as const;
 
 /** Opens running work where it lives: bots on the Bots page, everything else in Work. */
-function openLiveEntry(entry: LiveEntry) {
+export function openLiveEntry(entry: LiveEntry) {
   if (entry.session?.persona) {
     useBotStore.getState().openConversation(entry.session.id, entry.session.persona.botId);
     navigateWorkspace('bots');

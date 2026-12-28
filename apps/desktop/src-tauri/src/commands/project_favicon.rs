@@ -25,6 +25,7 @@ macro_rules! tauri_commands {
     ($next:ident $finish:ident [$($done:tt)*] $($rest:tt)*) => {
         $next!($finish [$($done)*
             commands::project_favicon::project_website_detect,
+            commands::project_favicon::project_logo_detect,
             commands::project_favicon::project_favicon_fetch,
         ] $($rest)*)
     };
@@ -45,6 +46,15 @@ pub struct ProjectFavicon {
 pub async fn project_website_detect(project_path: String) -> Result<Option<String>, String> {
     let root = std::path::PathBuf::from(project_path);
     tokio::task::spawn_blocking(move || detect_website(&root))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// A logo the project keeps in its own files, as a data URL, without any network access.
+#[tauri::command]
+pub async fn project_logo_detect(project_path: String) -> Result<Option<String>, String> {
+    let root = std::path::PathBuf::from(project_path);
+    tokio::task::spawn_blocking(move || detect_logo(&root))
         .await
         .map_err(|e| e.to_string())
 }
@@ -461,6 +471,118 @@ fn website(candidate: &str) -> Option<String> {
     Some(url.to_string())
 }
 
+/// Where projects keep a logo or app icon, most deliberate first.
+const LOGO_FOLDERS: [&str; 11] = [
+    "",
+    "public",
+    "static",
+    "assets",
+    "src/assets",
+    "docs",
+    ".github",
+    "app",
+    "src/app",
+    "resources",
+    "images",
+];
+const LOGO_NAMES: [&str; 9] = [
+    "logo.svg",
+    "logo.png",
+    "icon.svg",
+    "icon.png",
+    "favicon.svg",
+    "favicon.png",
+    "apple-touch-icon.png",
+    "favicon.ico",
+    "logo.webp",
+];
+/// Workspaces keep their apps one level down; only this many are looked into.
+const WORKSPACE_FOLDERS: [&str; 2] = ["apps", "packages"];
+const WORKSPACE_MEMBERS: usize = 24;
+
+/// An image file inside the project, small enough to store with it, as a data URL.
+fn logo_at(root: &Path, relative: &Path) -> Option<String> {
+    let path = root.join(relative);
+    let metadata = std::fs::metadata(&path).ok()?;
+    if !metadata.is_file() || metadata.len() == 0 || metadata.len() > ICON_LIMIT as u64 {
+        return None;
+    }
+    // A link that leads out of the project is not the project's logo.
+    let real = path.canonicalize().ok()?;
+    if !real.starts_with(root.canonicalize().ok()?) {
+        return None;
+    }
+    let bytes = std::fs::read(&real).ok()?;
+    let mime = sniff_image(&bytes)?;
+    Some(format!(
+        "data:{mime};base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(&bytes)
+    ))
+}
+
+fn logo_in(root: &Path, base: &Path) -> Option<String> {
+    LOGO_FOLDERS
+        .iter()
+        .find_map(|folder| {
+            LOGO_NAMES
+                .iter()
+                .find_map(|name| logo_at(root, &base.join(folder).join(name)))
+        })
+        // A desktop app's bundle icon, at the size that fits the limit.
+        .or_else(|| logo_at(root, &base.join("src-tauri/icons/128x128.png")))
+}
+
+fn detect_logo(root: &Path) -> Option<String> {
+    logo_in(root, Path::new("")).or_else(|| {
+        WORKSPACE_FOLDERS.iter().find_map(|folder| {
+            let mut members: Vec<_> = std::fs::read_dir(root.join(folder))
+                .ok()?
+                .filter_map(|entry| entry.ok())
+                .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+                .map(|entry| entry.file_name())
+                .collect();
+            members.sort();
+            members
+                .into_iter()
+                .take(WORKSPACE_MEMBERS)
+                .find_map(|member| logo_in(root, &Path::new(folder).join(member)))
+        })
+    })
+}
+
+/// Letters and digits only, lowercased, so `all-mcps` and `allmcps.com` compare equal.
+fn plain(text: &str) -> String {
+    text.chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .map(|c| c.to_ascii_lowercase())
+        .collect()
+}
+
+/// A link in the README that is plainly the project's own site: its host carries the
+/// project's name. Badges, docs of other tools and code hosts never match.
+fn readme_website(root: &Path) -> Option<String> {
+    let name = plain(root.file_name()?.to_str()?);
+    if name.len() < 4 {
+        return None;
+    }
+    let text = ["README.md", "readme.md", "README.mdx", "README"]
+        .iter()
+        .find_map(|file| read_small(&root.join(file)))?;
+    text.split(|c: char| c.is_whitespace() || "()<>[]\"'`".contains(c))
+        .filter(|word| word.starts_with("https://") || word.starts_with("http://"))
+        .take(200)
+        .find_map(|word| {
+            let found = website(word.trim_end_matches(|c: char| ".,;:!?".contains(c)))?;
+            let url = Url::parse(&found).ok()?;
+            let host = url.host_str()?.trim_start_matches("www.");
+            let owned = host.rsplit_once('.').map(|(rest, _)| plain(rest))?;
+            (owned == name || owned.ends_with(&name)).then(|| {
+                // The site itself, not the page the README happened to link.
+                format!("{}://{}/", url.scheme(), url.host_str().unwrap_or(host))
+            })
+        })
+}
+
 fn read_small(path: &Path) -> Option<String> {
     let metadata = std::fs::metadata(path).ok()?;
     if !metadata.is_file() || metadata.len() > 256 * 1024 {
@@ -497,7 +619,7 @@ fn detect_website(root: &Path) -> Option<String> {
     if cargo.is_some() {
         return cargo;
     }
-    read_small(&root.join("pyproject.toml"))
+    let python = read_small(&root.join("pyproject.toml"))
         .and_then(|text| text.parse::<toml::Table>().ok())
         .and_then(|table| {
             let urls = table.get("project").and_then(|value| value.get("urls"));
@@ -514,7 +636,8 @@ fn detect_website(root: &Path) -> Option<String> {
                     .as_str()
                     .and_then(website)
             })
-        })
+        });
+    python.or_else(|| readme_website(root))
 }
 
 #[cfg(test)]
@@ -698,5 +821,52 @@ mod tests {
         );
 
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn finds_a_logo_kept_in_the_project() {
+        let root = std::env::temp_dir().join(format!("jackalope-logo-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("apps/site/public")).unwrap();
+        assert_eq!(detect_logo(&root), None);
+
+        let svg = "<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>";
+        std::fs::write(root.join("apps/site/public/favicon.svg"), svg).unwrap();
+        let found = detect_logo(&root).unwrap();
+        assert!(found.starts_with("data:image/svg+xml;base64,"), "{found}");
+
+        // Text named like an image, and an image too large to store, are both passed over.
+        std::fs::create_dir_all(root.join("public")).unwrap();
+        std::fs::write(root.join("public/logo.png"), "not an image").unwrap();
+        std::fs::write(
+            root.join("logo.svg"),
+            format!("{svg}{}", " ".repeat(ICON_LIMIT)),
+        )
+        .unwrap();
+        assert_eq!(detect_logo(&root), Some(found));
+
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn takes_a_readme_link_only_when_the_host_carries_the_project_name() {
+        let root = std::env::temp_dir()
+            .join(format!("jackalope-readme-{}", std::process::id()))
+            .join("moxie-docs");
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(
+            root.join("README.md"),
+            "# Moxie\n[![ci](https://img.shields.io/x.svg)](https://github.com/a/b)\nBuilt with https://vite.dev.\nSee [the site](https://www.moxiedocs.com/start).\n",
+        )
+        .unwrap();
+        assert_eq!(
+            detect_website(&root).as_deref(),
+            Some("https://www.moxiedocs.com/")
+        );
+        std::fs::write(root.join("README.md"), "Built with https://vite.dev.\n").unwrap();
+        assert_eq!(detect_website(&root), None);
+
+        std::fs::remove_dir_all(root.parent().unwrap()).unwrap();
     }
 }

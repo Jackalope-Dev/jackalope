@@ -11,6 +11,7 @@ import {
   SegmentedControl,
 } from '@jackalope/ui';
 import { FileUp, MoreHorizontal, Plus, Sparkles, Store } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { navigateWorkspace, openSettings } from '../../lib/app-events';
 import { isTauriEnvironment } from '../../lib/native/env';
@@ -53,7 +54,7 @@ function since(at: string | null) {
  * chooses sync through their account to the same folder on their other
  * computers, and never into a repository.
  */
-export function SkillsPage() {
+export function SkillsPage({ subnav }: { subnav?: ReactNode }) {
   const { page, loaded, busy, error, refresh, configure, share, resolve, remove, clearError } =
     useSkillSyncStore();
   const projects = useProjectStore((state) => state.projects);
@@ -176,6 +177,7 @@ export function SkillsPage() {
           </div>
         }
       />
+      {subnav}
       {!isTauriEnvironment() && (
         <InlineNotice>Skills are available in the desktop app.</InlineNotice>
       )}

@@ -6,5 +6,5 @@ import type { ReactNode } from 'react';
  * the page, so it never covers content. With nothing to show it is not rendered.
  */
 export function BottomBar({ children }: { children: ReactNode }) {
-  return <footer className="mobile-dock mobile-glass">{children}</footer>;
+  return <footer className="mobile-dock">{children}</footer>;
 }

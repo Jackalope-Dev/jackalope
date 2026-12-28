@@ -1,4 +1,5 @@
 .live-session {
+  container: live-session / inline-size;
   width: 100%;
   min-width: 0;
   height: 100%;
@@ -128,13 +129,48 @@
   min-width: 0;
   min-height: 0;
 }
-/* Under Review and Preview only the composer shows, below the pane. */
-.live-conversation[data-composer-only] {
+/* Under Review and Preview only the composer shows, below the pane, unless there is room
+   for the transcript beside it (below). */
+:is(.live-columns:not([data-panel]), .live-columns[data-full])
+  > .live-conversation[data-composer-only] {
   flex: none;
   order: 1;
 }
-.live-conversation[data-composer-only] > :not(:last-child) {
+:is(.live-columns:not([data-panel]), .live-columns[data-full])
+  > .live-conversation[data-composer-only]
+  > :not(:last-child) {
   display: none;
+}
+/* A conversation reads as a task does: with room for both, the view opened from the tab row
+   sits beside the transcript and its composer instead of replacing them. */
+.live-panel-focus {
+  display: none;
+}
+@container live-session (max-width: 959.98px) {
+  .live-columns[data-panel] > .live-conversation[data-composer-only] {
+    flex: none;
+    order: 1;
+  }
+  .live-columns[data-panel] > .live-conversation[data-composer-only] > :not(:last-child) {
+    display: none;
+  }
+}
+@container live-session (min-width: 960px) {
+  .live-panel-focus {
+    display: inline-flex;
+  }
+  .live-columns[data-panel]:not([data-full]) {
+    flex-direction: row;
+  }
+  .live-columns[data-panel]:not([data-full]) > .live-conversation {
+    display: flex;
+    flex: 2 1 0;
+    min-width: 320px;
+  }
+  .live-columns[data-panel]:not([data-full]) > .live-work {
+    flex: 3 1 0;
+    border-left: 1px solid var(--color-border-subtle);
+  }
 }
 .live-transcript {
   overflow: auto;

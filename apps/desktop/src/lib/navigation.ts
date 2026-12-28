@@ -27,7 +27,7 @@ import {
 } from 'lucide-react';
 import { openExternalUrl } from './native/env.ts';
 import type { SettingsCategory } from './settings-categories';
-export type ViewGroup = 'tasks' | 'library' | 'bots' | 'hosts' | 'project' | 'agents' | 'settings';
+export type ViewGroup = 'tasks' | 'library' | 'hosts' | 'project' | 'agents' | 'settings';
 
 /**
  * Every workspace view. Shell renders each page from workspace-views.tsx, records the
@@ -52,6 +52,8 @@ interface ViewEntry {
   within?: string;
   /** The name the in-app helper opens this view by; Rust checks it against helper-destinations.json. */
   helper?: string;
+  /** Reached from "More" in its group's subnavigation; shown as a tab only while open. */
+  more?: boolean;
   /** Left out of subnavigation and the project menu unless open (or Swarm is connected). */
   listed?: 'when-open' | 'when-swarm';
 }
@@ -76,24 +78,6 @@ export const WORKSPACE_VIEWS = [
     group: 'library',
     feature: 'tasks',
     keywords: 'gallery artifacts screenshots captures images attachments files output',
-  },
-  {
-    id: 'bots',
-    label: 'Bots',
-    description: 'Saved agents with their own role, model, apps and routines.',
-    icon: BotMessageSquare,
-    group: 'bots',
-    primary: true,
-    feature: 'agents',
-  },
-  {
-    id: 'schedules',
-    helper: 'schedules',
-    label: 'Schedules',
-    description: 'Bots: recurring tasks and their run history.',
-    icon: CalendarClock,
-    group: 'bots',
-    feature: 'schedules',
   },
   {
     id: 'remote-hosts',
@@ -128,6 +112,7 @@ export const WORKSPACE_VIEWS = [
     description: 'Project: inspect and clean up branches.',
     icon: GitBranch,
     group: 'project',
+    more: true,
     feature: 'worktrees',
   },
   {
@@ -137,6 +122,7 @@ export const WORKSPACE_VIEWS = [
     description: 'Explore codebase dependencies and project worktrees.',
     icon: Network,
     group: 'project',
+    more: true,
     feature: 'codebase',
   },
   {
@@ -146,6 +132,7 @@ export const WORKSPACE_VIEWS = [
     description: 'Project: repository context, saved lessons and workflows.',
     icon: BookOpen,
     group: 'project',
+    more: true,
     feature: 'knowledge',
   },
   {
@@ -155,6 +142,7 @@ export const WORKSPACE_VIEWS = [
     description: 'Project: view, edit and create repository TODOs and roadmaps.',
     icon: ListTodo,
     group: 'project',
+    more: true,
     feature: 'project',
   },
   {
@@ -190,17 +178,36 @@ export const WORKSPACE_VIEWS = [
     description: 'Repository preferences, instructions and verification.',
     icon: Settings2,
     group: 'project',
+    more: true,
     feature: 'settings',
   },
   {
     id: 'agents',
     helper: 'agents',
     label: 'Agents',
+    shortLabel: 'Installed',
     description: 'Install and sign in to agents, and choose defaults.',
     icon: Bot,
     group: 'agents',
     primary: true,
     feature: 'agents',
+  },
+  {
+    id: 'bots',
+    label: 'Bots',
+    description: 'Saved agents with their own role, model, apps and routines.',
+    icon: BotMessageSquare,
+    group: 'agents',
+    feature: 'agents',
+  },
+  {
+    id: 'schedules',
+    helper: 'schedules',
+    label: 'Schedules',
+    description: 'Bots: recurring tasks and their run history.',
+    icon: CalendarClock,
+    group: 'agents',
+    feature: 'schedules',
   },
   {
     id: 'mcps',
@@ -217,6 +224,7 @@ export const WORKSPACE_VIEWS = [
     description: 'Agents: skills on this computer, and syncing them between your computers.',
     icon: Sparkles,
     group: 'agents',
+    within: 'mcps',
     feature: 'agents',
     keywords: 'skill SKILL.md claude codex agents sync share export import personal project',
   },
@@ -226,6 +234,7 @@ export const WORKSPACE_VIEWS = [
     description: 'Agents: install plugins and add the marketplaces that list them.',
     icon: Package,
     group: 'agents',
+    within: 'mcps',
     feature: 'agents',
     keywords:
       'plugin marketplace install browse hooks commands skills MCP servers claude code extensions directory',
@@ -341,6 +350,11 @@ export function viewLabel(id: ActiveTab) {
 /** The subnavigation item that stays highlighted while `id` is open. */
 export function highlightedView(id: ActiveTab) {
   return (workspaceView(id).within as ActiveTab | undefined) ?? id;
+}
+
+/** Whether a view sits under "More" in its group's subnavigation. */
+export function isMoreView(view: { id: ActiveTab }) {
+  return !!workspaceView(view.id).more;
 }
 
 export const PRIMARY_VIEWS = WORKSPACE_VIEWS.filter((item) => 'primary' in item && item.primary);

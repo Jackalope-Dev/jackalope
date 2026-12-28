@@ -1,20 +1,31 @@
 @layer theme, base, components, utilities;
-/* Shared corner radii. Controls use sm, rows and segments md, cards lg, panels xl,
-   page-level surfaces 2xl. */
+/* One scale for every surface. Desktop is dense: 13px text, 28px rows, 32px controls.
+   Touch screens (and the phone companion, which sets its own text sizes) get 44px targets.
+   Spacing steps are the only gaps and paddings new styles should use. Radii are concentric:
+   controls sm, rows and segments md, cards lg, panels xl, page-level surfaces 2xl. */
 @layer theme {
   :root {
-    --radius-xs: 6px;
-    --radius-sm: 8px;
-    --radius-md: 10px;
-    --radius-lg: 12px;
-    --radius-xl: 14px;
-    --radius-2xl: 18px;
-    --radius-3xl: 24px;
+    --space-1: 2px;
+    --space-2: 4px;
+    --space-3: 6px;
+    --space-4: 8px;
+    --space-5: 12px;
+    --space-6: 16px;
+    --space-7: 24px;
+    --space-8: 32px;
+    --space-9: 48px;
+    --radius-xs: 4px;
+    --radius-sm: 6px;
+    --radius-md: 8px;
+    --radius-lg: 10px;
+    --radius-xl: 12px;
+    --radius-2xl: 14px;
+    --radius-3xl: 20px;
     --radius-full: 999px;
-    /* Control heights: buttons, fields and tabs use the regular height, menu rows and
-       segments the compact one. Coarse pointers get 44px touch targets. */
-    --control-height: 36px;
-    --control-height-compact: 32px;
+    /* Control heights: buttons, fields and tabs use the regular height, menu rows,
+       segments and list rows the compact one. Coarse pointers get 44px touch targets. */
+    --control-height: 32px;
+    --control-height-compact: 28px;
   }
   @media (pointer: coarse) {
     :root {

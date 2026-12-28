@@ -25,6 +25,9 @@ interface WorkViewState {
   /** Projects folded in the sidebar tree; absent projects are expanded. */
   collapsedProjects: Record<string, boolean>;
   toggleProject: (id: string) => void;
+  /** Home lists all work under the composer; off, the sidebar is the list. */
+  homeList: boolean;
+  setHomeList: (homeList: boolean) => void;
   /** Projects whose starting points the person hid from below their work list. */
   hiddenLaunchpads: Record<string, boolean>;
   setLaunchpadHidden: (id: string, hidden: boolean) => void;
@@ -64,6 +67,8 @@ export const useWorkViewStore = create<WorkViewState>()(
           else collapsedProjects[id] = true;
           return { collapsedProjects };
         }),
+      homeList: false,
+      setHomeList: (homeList) => set({ homeList }),
       hiddenLaunchpads: {},
       setLaunchpadHidden: (id, hidden) =>
         set((state) => {
@@ -117,6 +122,7 @@ export const useWorkViewStore = create<WorkViewState>()(
         navCollapsed,
         collapsedProjects,
         hiddenLaunchpads,
+        homeList,
         sizes,
       }) => ({
         scope,
@@ -127,6 +133,7 @@ export const useWorkViewStore = create<WorkViewState>()(
         navCollapsed,
         collapsedProjects,
         hiddenLaunchpads,
+        homeList,
         sizes,
       }),
     },

@@ -4,8 +4,8 @@ type ViewTransitionDocument = Document & {
   startViewTransition?: (update: () => void) => { finished: Promise<unknown> };
 };
 
-/** Deeper screens enter from the right and leave to it; peers cross-fade. */
-export type Direction = 'forward' | 'back' | 'fade';
+/** Deeper screens enter from the right and leave to it; forms rise from the bottom; peers cross-fade. */
+export type Direction = 'forward' | 'back' | 'up' | 'down' | 'fade';
 
 /**
  * Moves between screens. Where the WebView supports view transitions and motion is

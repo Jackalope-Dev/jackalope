@@ -232,6 +232,7 @@ async function checkBehavior(page) {
 
   // Mod+F stays with the view in front when the conversation is hidden.
   await page.getByRole('button', { name: 'Review', exact: true }).click();
+  await page.getByRole('button', { name: 'Give this the full width', exact: true }).click();
   await page.keyboard.press(`${modifier}+F`);
   assert.equal(await page.getByRole('search').count(), 0);
   await page.evaluate(() => {

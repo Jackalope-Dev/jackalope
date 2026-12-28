@@ -121,3 +121,31 @@
     flex-wrap: wrap;
   }
 }
+
+/* Home is the composer: with the work listed in the sidebar, the page holds one centred
+   column and the full list waits behind "All work". */
+.task-home[data-focus] {
+  align-items: center;
+}
+.task-home[data-focus] > :not(.sr-only) {
+  width: 100%;
+  max-width: 760px;
+}
+.task-home[data-focus] > .live-start-embedded {
+  margin-top: clamp(16px, 6vh, 72px);
+}
+.task-home[data-focus] .live-start-composer:not(:focus-within, .is-never) textarea {
+  min-height: 88px;
+}
+.task-home[data-focus] > :is(.task-home-browse, .launchpad-below) {
+  margin-inline: auto;
+}
+.task-home-browse {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--space-4);
+}
+.task-home-browse-count {
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}

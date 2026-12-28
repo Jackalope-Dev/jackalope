@@ -63,15 +63,27 @@ place, a row's options menu or the page header, not both. Setup with several dec
 walks through short steps with a few related choices each and validates per step;
 editing something already set up shows every section on one page for quick changes.
 
-A page or conversation header is one block with a single divider beneath it; stacked
+A task is conversation first: Result, the conversation, stays on screen, and any other
+section (Review, Preview, then the quieter Screen after a hairline) opens beside it as a
+panel that scrolls on its own. Activity and Report open from the conversation and show as
+a tab only while open. The terminal is a drawer under whichever view is open, toggled from
+the tab row, and keeps its session while closed. Below the width that
+fits both, the section takes the conversation's place. Choosing Result closes the panel,
+and the panel's expand button gives it the full width for a long review. A conversation
+follows the same rule: Review, Preview, Terminal and Screen open beside the transcript and
+its composer when there is room, with the same expand button. A page or conversation header is one block with a single divider beneath it; stacked
 bars share its surface instead of adding rules. Keep one primary action visible and
 group secondary actions such as pause, stop and reopen in an options menu. Link to more
 of a list with `NoticeRow` (quiet surface, info icon, arrow), not an underlined inline
 link. A heading action that only leads to Review steps aside while Review is open, so the
-view never shows two primary buttons. Inbox lists each decision as one compact card (who
-asks, the call clamped to two lines, one action in a shared-width column), so every card
-is the same height at a given width; Details opens the full call, its evidence and risk in
-place. A card's action names what the click does for that state, from the one mapping in
+view never shows two primary buttons. Beside the sidebar's queue the Inbox page does not
+repeat the list: it lays out the next call in full, ready to answer or act on, with
+alerts and each project's standing beside it. With the sidebar folded to icons it lists
+every decision itself, each as one compact row: a mark
+for its kind, the work's title (which opens the work), a line with the kind, project, age
+and the call, and one action, so every row is the same height; the chevron beside the
+action opens the full call, its evidence and risk in place. A row's action names what the
+click does for that state, from the one mapping in
 `lib/catch-up.ts`. A question is answered on its card with the conversation's own question
 component, and a card that is resolved folds out of the list. Inbox also carries what is
 running, how each project stands and accounts near a limit; there is no separate overview
@@ -196,13 +208,38 @@ steps carry a tag and never hold the flow. Don't nest numbered steps inside a st
 checklist. Pick several items from a `ChoiceGrid` of tiles rather than a column of checkboxes,
 and size inputs to what they hold, such as a short code.
 
-Controls use the shared `--control-height` (36px) and `--control-height-compact` (32px)
-for menu rows, segments and dense navigation; coarse pointers raise both to 44px. The sidebar
-leads with Inbox alone (work across projects that needs the person, with the key that jumps
-to the next one while any waits), then favorite projects and work as tiles, then project folders and the projects
-outside them, each project with its pinned work, folders, live work and an "N more" row that brings the quiet rest into the list in place, then the pages visited now and then (Library, Bots, Agents) and Settings.
-A sidebar title wraps to two lines before it truncates, row actions lie over the row's end
-instead of moving the title, and a collapsed project shows its counts by status (needs
+Sizes come from one scale in `@jackalope/ui` (`foundation.css`). Desktop is dense: 13px
+body text (`--text-sm`), 12px meta (`--text-xs`), controls at `--control-height` (32px) and
+menu rows, segments, sidebar and navigation rows at `--control-height-compact` (28px);
+coarse pointers raise both to 44px. New gaps and paddings use the `--space-*` steps
+(2, 4, 6, 8, 12, 16, 24, 32, 48) rather than one-off values. On the phone, dragging an
+Inbox row left sets it aside under "Later" until its status changes; every swipe has the
+same action as a focusable button, and a short or vertical drag does nothing. The phone companion sets its
+own larger text sizes and radii over the same tokens. The sidebar
+has two readings of the same work, chosen on one track under New work. Inbox is a queue
+across every project in the order it needs the person: what waits on them (with the key
+that jumps to the next one), what is running, then what waits on someone else; a row is
+two lines (title, then kind, project and age) and opens its work beside the queue, so the
+list stays put while they work down it, and arrow keys move between rows. Projects files
+the work: favorite projects and work as tiles, then project folders and the projects
+outside them, each project with its pinned work, folders, live work and an "N more" row that brings the quiet rest into the list in place.
+At the sidebar's foot, one row of icons holds the pages visited now and then: Library,
+Agents and Settings. A settled call in the Inbox queue (answered, merged, or the agent
+moved on) hands over to the next one after a beat unless the person opened something else.
+Command search is also the way around: before anything is typed it leads with the places
+to go (Inbox, Work, the project's Changes and Plans, Library, the Agents pages, Settings),
+then the open task's actions and recent work.
+A section's tab row lists the views used daily; the rest sit under "More" beside it and
+show as a tab only while open (a project lists Overview, Changes and Plans). Agents is one section for who does the work and what they can use
+(Installed, Bots, Schedules, Tools, Usage); a bot waiting on the person opens it at Bots.
+Tools holds Connections, Marketplace, Apps, Skills and Plugins as pages linked by one row
+under the heading. Work's home is the composer: while the sidebar lists the work, the page
+holds one centred column with the composer, "All work" and the project's starting points,
+and the full list and board open from "All work" (the list's menu hides it again). With
+the sidebar folded to icons the page lists the work itself. Do not add a top-level destination for a page that fits a section.
+The sidebar is part of the window, not a second card: only the content beside it is a raised
+surface. Its rows are one line and one height with a small agent mark, the tooltip carries
+a title too long to fit, row actions lie over the row's end instead of moving the title, and a collapsed project shows its counts by status (needs
 you, to review, running). Open work has no tab strip: the sidebar is the list, and the
 open-work shortcuts follow its order. A sidebar row that waits on the person ends in
 a mark whose shape names why: a question, a result to review or a problem. Prefer
@@ -295,7 +332,9 @@ Use motion to explain changes, acknowledge input or express the mascot's
 personality. Avoid competing animation, ambient pulses and unnecessary delays.
 `@jackalope/ui` owns shared motion: dialogs, menus, popovers, selects and tooltips
 animate in and out, tab panels and opened pages settle into place, and segmented
-controls slide their selection to the chosen item. Reuse its `--motion-*` durations and `--ease-*` curves
+controls slide their selection to the chosen item. Menus, popovers and tooltips use
+`--motion-fast` (100ms) because they open many times a day; `--motion-base` (150ms) is for a
+surface that appears and `--motion-slow` (220ms) for dialogs and panels. Reuse its `--motion-*` durations and `--ease-*` curves
 instead of adding feature keyframes, and keep reduced motion static.
 Maintain the existing setup acknowledgment and workspace-entry behavior.
 

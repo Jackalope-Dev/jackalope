@@ -8,15 +8,7 @@ import {
   workTitle,
 } from '@jackalope/contracts/remote';
 import { isActive, isDone, isRetryable } from '@jackalope/contracts/runs';
-import {
-  Button,
-  FormField,
-  InlineNotice,
-  LoadingIcon,
-  Select,
-  SelectItem,
-  Textarea,
-} from '@jackalope/ui';
+import { Button, InlineNotice, LoadingIcon, Select, SelectItem, Textarea } from '@jackalope/ui';
 import {
   ArrowUp,
   Ellipsis,
@@ -39,7 +31,7 @@ import {
 import { useRemoteWorkspace } from '../../desktop/src/components/remote/useRemoteWorkspace';
 import { agentProvider } from '../../desktop/src/lib/agent-provider';
 import { withoutLeadingId } from '../../desktop/src/lib/task-title.ts';
-import { Bar } from './Bar';
+import { Bar, BarButton } from './Bar';
 import { BottomBar } from './BottomBar';
 import { Deliver } from './Deliver';
 import { workspaceKey } from './drafts';
@@ -224,11 +216,13 @@ function Conversation({
   work,
   host,
   showComputer,
+  backLabel,
   onBack,
 }: {
   work: Workspace;
   host: Host;
   showComputer: boolean;
+  backLabel: string;
   onBack: () => void;
 }) {
   const [options, setOptions] = useState(false);
@@ -378,6 +372,7 @@ function Conversation({
           )
         }
         onBack={work.review ? closeReview : onBack}
+        backLabel={work.review ? 'Conversation' : backLabel}
       >
         {!work.review && more.length > 0 && (
           <button
@@ -509,6 +504,20 @@ function Conversation({
 /** Radix selects need a value for every item, so "let the computer choose" has one. */
 const AUTOMATIC = 'auto';
 
+/** A row of the new-work form: its label, then the value chosen with a menu. */
+function Choice({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <li className="mobile-choice">
+      <span className="mobile-choice-label">{label}</span>
+      {children}
+    </li>
+  );
+}
+
+/**
+ * Starts work, as a form that rises over the list: what to do first, then where it runs
+ * and with which agent, each a row whose value opens a menu. Start sits in the bar.
+ */
 function NewWork({
   work,
   host,
@@ -525,64 +534,76 @@ function NewWork({
   const projects = work.snapshot?.projects ?? [];
   const project = projects.find((item) => item.id === work.projectId) ?? projects[0];
   const usual = work.snapshot?.agents?.find((item) => item.id === project?.agent)?.name;
+  const ready = !work.busy && !work.attaching && Boolean(work.draft.trim()) && projects.length > 0;
   return (
     <main className="mobile-screen mobile-compose">
-      <Bar title="New work" onBack={onBack} />
+      <Bar title="New work" leading={<BarButton onClick={onBack}>Cancel</BarButton>}>
+        <BarButton strong type="submit" form="new-work" disabled={!ready}>
+          {work.busy ? 'Starting…' : 'Start'}
+        </BarButton>
+      </Bar>
       <form
         id="new-work"
-        className="mobile-card mobile-glass mobile-new-work"
+        className="mobile-new-work"
         onSubmit={(event) => {
           event.preventDefault();
-          void work.submit();
+          if (ready) void work.submit();
         }}
       >
-        <FormField label="What should we work on?">
+        <div className="mobile-list mobile-new-work-text">
           <GrowingTextarea
+            aria-label="What should we work on?"
             value={work.draft}
             onChange={(event) => work.editDraft(event.target.value)}
             disabled={work.busy}
             maxLength={12000}
-            rows={5}
+            rows={6}
             placeholder="Describe the change, fix or question"
           />
-        </FormField>
-        <Photos work={work} />
-        {hosts.length > 1 && (
-          <FormField label="Computer">
+          <div className="mobile-new-work-tools">
+            <Photos work={work} />
+            {work.modern && <PhotoButton work={work} />}
+          </div>
+        </div>
+        <ul className="mobile-list mobile-choices" aria-label="Where it runs">
+          {hosts.length > 1 && (
+            <Choice label="Computer">
+              <Select
+                aria-label="Computer"
+                value={host.id}
+                onValueChange={(id) => {
+                  const next = hosts.find((item) => item.id === id);
+                  if (next && next.id !== host.id) onSwitch(next);
+                }}
+                disabled={work.busy}
+              >
+                {hosts.map((item) => (
+                  <SelectItem value={item.id} key={item.id}>
+                    {item.label}
+                  </SelectItem>
+                ))}
+              </Select>
+            </Choice>
+          )}
+          <Choice label="Project">
             <Select
-              value={host.id}
-              onValueChange={(id) => {
-                const next = hosts.find((item) => item.id === id);
-                if (next && next.id !== host.id) onSwitch(next);
-              }}
-              disabled={work.busy}
+              aria-label="Project"
+              value={project?.id ?? ''}
+              onValueChange={work.setProjectId}
+              disabled={work.busy || !projects.length}
+              placeholder={work.snapshot ? 'None shared' : 'Loading…'}
             >
-              {hosts.map((item) => (
+              {projects.map((item) => (
                 <SelectItem value={item.id} key={item.id}>
-                  {item.label}
+                  {item.hint ? `${item.name} (${item.hint})` : item.name}
                 </SelectItem>
               ))}
             </Select>
-          </FormField>
-        )}
-        <FormField label="Project">
-          <Select
-            value={project?.id ?? ''}
-            onValueChange={work.setProjectId}
-            disabled={work.busy || !projects.length}
-            placeholder={work.snapshot ? 'No projects shared' : 'Loading…'}
-          >
-            {projects.map((item) => (
-              <SelectItem value={item.id} key={item.id}>
-                {item.hint ? `${item.name} (${item.hint})` : item.name}
-              </SelectItem>
-            ))}
-          </Select>
-        </FormField>
-        {work.agents.length > 0 && (
-          <div className="mobile-new-work-pair">
-            <FormField label="Agent">
+          </Choice>
+          {work.agents.length > 0 && (
+            <Choice label="Agent">
               <Select
+                aria-label="Agent"
                 value={work.agent || AUTOMATIC}
                 onValueChange={(id) => work.setAgent(id === AUTOMATIC ? '' : id)}
                 disabled={work.busy}
@@ -596,43 +617,31 @@ function NewWork({
                   </SelectItem>
                 ))}
               </Select>
-            </FormField>
-            {work.models.length > 0 && (
-              <FormField label="Model">
-                <Select
-                  value={work.model || AUTOMATIC}
-                  onValueChange={(id) => work.setModel(id === AUTOMATIC ? '' : id)}
-                  disabled={work.busy}
-                >
-                  <SelectItem value={AUTOMATIC}>Its usual model</SelectItem>
-                  {work.models.map((item) => (
-                    <SelectItem value={item.id} key={item.id}>
-                      {item.name || item.id}
-                    </SelectItem>
-                  ))}
-                </Select>
-              </FormField>
-            )}
-          </div>
-        )}
-      </form>
-      <BottomBar>
+            </Choice>
+          )}
+          {work.agents.length > 0 && work.models.length > 0 && (
+            <Choice label="Model">
+              <Select
+                aria-label="Model"
+                value={work.model || AUTOMATIC}
+                onValueChange={(id) => work.setModel(id === AUTOMATIC ? '' : id)}
+                disabled={work.busy}
+              >
+                <SelectItem value={AUTOMATIC}>Its usual model</SelectItem>
+                {work.models.map((item) => (
+                  <SelectItem value={item.id} key={item.id}>
+                    {item.name || item.id}
+                  </SelectItem>
+                ))}
+              </Select>
+            </Choice>
+          )}
+        </ul>
+        <p className="mobile-section-footer">
+          Runs on {host.label}. You can follow and answer it from Inbox.
+        </p>
         <Notices work={work} computer={host.label} />
-        <div className="mobile-composer-row">
-          {work.modern && <PhotoButton work={work} />}
-          <Button
-            type="submit"
-            form="new-work"
-            size="lg"
-            className="mobile-start"
-            disabled={work.busy || work.attaching || !work.draft.trim() || !projects.length}
-            loading={work.busy}
-            loadingLabel="Starting…"
-          >
-            Start
-          </Button>
-        </div>
-      </BottomBar>
+      </form>
     </main>
   );
 }
@@ -642,12 +651,15 @@ export function HostWork({
   host,
   hosts,
   opening,
+  backLabel,
   onBack,
   onSwitch,
 }: {
   host: Host;
   hosts: Host[];
   opening: Opening;
+  /** Where Back leads from a conversation. */
+  backLabel: string;
   onBack: () => void;
   onSwitch: (host: Host) => void;
 }) {
@@ -658,5 +670,13 @@ export function HostWork({
   const work = useRemoteWorkspace(request, workspaceKey(host.id), opening);
   if (work.composing)
     return <NewWork work={work} host={host} hosts={hosts} onBack={onBack} onSwitch={onSwitch} />;
-  return <Conversation work={work} host={host} showComputer={hosts.length > 1} onBack={onBack} />;
+  return (
+    <Conversation
+      work={work}
+      host={host}
+      showComputer={hosts.length > 1}
+      backLabel={backLabel}
+      onBack={onBack}
+    />
+  );
 }

@@ -4,5 +4,35 @@
 }
 .workspace-page-layout .section-nav {
   display: flex;
+  /* The track scrolls sideways, so a column that runs out of height would squash it. */
+  flex-shrink: 0;
   width: fit-content;
+}
+
+/* A second row of the same pills would hide which level is which: a section's pages are
+   plain text links with the open one underlined, under the tab row's raised track. */
+.workspace-page-layout .section-nav {
+  gap: var(--space-5);
+  padding: 0;
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+}
+.workspace-page-layout .section-nav > .ui-segmented-indicator {
+  display: none;
+}
+.workspace-page-layout .section-nav > .ui-segment {
+  min-height: var(--control-height-compact);
+  padding-inline: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: inset 0 -2px 0 transparent;
+  color: var(--color-text-secondary);
+}
+.workspace-page-layout .section-nav > .ui-segment:hover {
+  color: var(--color-text-primary);
+}
+.workspace-page-layout .section-nav > .ui-segment[aria-current="page"] {
+  box-shadow: inset 0 -2px 0 var(--color-accent);
+  color: var(--color-text-primary);
 }

@@ -1,50 +1,40 @@
 import { isActive } from '@jackalope/contracts/runs';
-import { Badge, Button, Select, SelectItem } from '@jackalope/ui';
+import { Badge, Button, IconButton, Select, SelectItem } from '@jackalope/ui';
 import {
-  AlertTriangle,
   ArrowRight,
   Bell,
-  CheckCheck,
   CheckCircle2,
   ChevronDown,
   CircleAlert,
   GitPullRequest,
-  LifeBuoy,
   type LucideIcon,
-  MessageCircleQuestion,
-  PauseCircle,
   Plus,
   Sparkles,
-  StopCircle,
 } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useResolvedKeybindings } from '../../hooks/useKeybindings';
 import { navigateWorkspace } from '../../lib/app-events';
-import { buildCatchUp, type CatchUpDecision, catchUpHeadline } from '../../lib/catch-up';
+import { type CatchUpDecision, catchUpHeadline } from '../../lib/catch-up';
 import { displayBinding } from '../../lib/keybindings';
-import { liveWork } from '../../lib/live-work';
 import { pullRequestPhaseView } from '../../lib/pull-requests';
 import type { TaskRun } from '../../lib/run-types';
 import { type WorkItem, workPresence } from '../../lib/task-collection';
-import { openWork, useAllRuns, useWorkspaceWork, workProjectId } from '../../lib/work-selection';
-import { compactElapsed, signalKey } from '../../lib/work-signals';
+import { openWork } from '../../lib/work-selection';
+import { signalKey } from '../../lib/work-signals';
 import { projectSummaries } from '../../lib/workspace-overview';
 import { useActivityStore } from '../../stores/activityStore';
 import { useAgentConfigStore } from '../../stores/agentConfigStore';
 import { useCapacityStore } from '../../stores/capacityStore';
 import { type CompanionNotice, sortNotices, useCompanionStore } from '../../stores/companionStore';
-import { useLiveSessionStore } from '../../stores/liveSessionStore';
-import { useManagedTaskStore } from '../../stores/managedTaskStore';
 import {
   isAgentAllowedForProject,
   isGeneralProject,
   type Project,
-  useProjectStore,
 } from '../../stores/projectStore';
 import { usePullRequestStore } from '../../stores/pullRequestStore';
-import { useChangeStats, useWorkSignalsStore } from '../../stores/workSignalsStore';
+import { useWorkSignalsStore } from '../../stores/workSignalsStore';
 import { useWorkViewStore } from '../../stores/workViewStore';
-import { AgentStack } from '../agents/AgentAvatar';
+import { AgentStack, LatestAgent } from '../agents/AgentAvatar';
 import { LiveWorkRow } from '../overview/LiveWorkRow';
 import { ProjectStatusList } from '../overview/ProjectStatusList';
 import { ProjectMark } from '../projects/ProjectMark';
@@ -52,30 +42,16 @@ import { UserPromptCard } from '../tasks/UserPromptCard';
 import { Picture } from '../tasks/WorkCatchUp';
 import { WorkspaceHeading } from '../ui/WorkspaceHeading';
 import { WorkspacePage } from '../ui/WorkspacePage';
+import { activityTime, ago, decisionKinds, decisionTone } from './decision-kinds';
 import { allowanceAlerts, companionAlerts } from './inbox-alerts';
+import { useInboxWork } from './useInboxWork';
 import './inbox.css';
 
-/** Results from the last few days that the person has not opened yet. */
-const RECENT_MS = 3 * 24 * 60 * 60_000;
 const PICTURE_LIMIT = 4;
 /** Running rows the rail lists before the rest fold behind "N more running". */
 const RUNNING_LIMIT = 5;
 /** How long a card that stopped waiting stays to fold away; matches --motion-slow. */
 const LEAVE_MS = 320;
-
-const decisionKinds: Record<
-  CatchUpDecision['kind'],
-  { label: string; icon: LucideIcon; tone: 'accent' | 'warning' | 'success' }
-> = {
-  question: { label: 'Question', icon: MessageCircleQuestion, tone: 'accent' },
-  review: { label: 'Ready to review', icon: CheckCheck, tone: 'success' },
-  'failed-check': { label: 'Check failed', icon: AlertTriangle, tone: 'warning' },
-  'pull-request': { label: 'Pull request', icon: GitPullRequest, tone: 'warning' },
-  recovery: { label: 'Needs recovery', icon: LifeBuoy, tone: 'warning' },
-  stopped: { label: 'Stopped', icon: StopCircle, tone: 'warning' },
-  paused: { label: 'Paused', icon: PauseCircle, tone: 'accent' },
-  other: { label: 'Needs you', icon: CircleAlert, tone: 'accent' },
-};
 
 const riskBadge = { medium: 'warning', high: 'danger' } as const;
 const riskLabel = { medium: 'Medium risk', high: 'High risk' } as const;
@@ -85,17 +61,6 @@ const alertIcon: Record<CompanionNotice['kind'], LucideIcon> = {
   success: Sparkles,
   info: Bell,
 };
-
-/** When the item last produced something: a finished run, a conversation reply or its date. */
-function activityTime(item: WorkItem) {
-  return item.run?.endedAt ?? item.session?.updatedAt ?? item.date;
-}
-
-function ago(time: string | undefined, now: number) {
-  if (!time) return '';
-  const elapsed = compactElapsed(time, now);
-  return elapsed ? (elapsed === '<1m' ? 'just now' : `${elapsed} ago`) : '';
-}
 
 function ProjectTag({ project }: { project?: Project }) {
   if (!project) return null;
@@ -119,6 +84,7 @@ function DecisionCard({
   now,
   run,
   leaving,
+  featured,
 }: {
   decision: CatchUpDecision;
   project?: Project;
@@ -127,9 +93,12 @@ function DecisionCard({
   run?: TaskRun;
   /** Stopped waiting: folds away, then leaves the list. */
   leaving?: boolean;
+  /** The next call to make while the queue sits beside the page: shown in full. */
+  featured?: boolean;
 }) {
   const id = useId();
-  const [open, setOpen] = useState(false);
+  const [toggled, setOpen] = useState(false);
+  const open = toggled || !!featured;
   const kind = decisionKinds[decision.kind];
   const KindIcon = kind.icon;
   const presence = workPresence(decision.item);
@@ -138,19 +107,6 @@ function DecisionCard({
   const answerHere = !!question && !!run && isActive(run);
   const facts = [decision.changes, ...decision.evidence].filter(Boolean);
   const risk = decision.risk.level === 'medium' || decision.risk.level === 'high';
-  const toggle = (
-    <Button
-      variant={answerHere ? 'secondary' : 'ghost'}
-      size={answerHere ? undefined : 'sm'}
-      className={answerHere ? 'inbox-decision-action' : 'inbox-decision-toggle'}
-      aria-expanded={open}
-      aria-controls={`${id}-more`}
-      onClick={() => setOpen((current) => !current)}
-    >
-      {answerHere ? decision.action : 'Details'}
-      <ChevronDown size={14} aria-hidden="true" className="inbox-decision-chevron" />
-    </Button>
-  );
   return (
     <li
       className="inbox-decision-slot"
@@ -161,57 +117,73 @@ function DecisionCard({
       <div className="inbox-decision-clip">
         <article
           className="inbox-decision"
-          data-tone={
-            decision.kind === 'pull-request' && decision.item.stage === 'review'
-              ? 'success'
-              : kind.tone
-          }
+          data-tone={decisionTone(decision)}
           data-open={open || undefined}
+          data-featured={featured || undefined}
           aria-labelledby={`${id}-title`}
         >
           <div className="inbox-decision-row">
-            <AgentStack agents={presence.agents} state={presence.state} size="md" />
+            <span className="inbox-decision-kind" title={decision.label ?? kind.label}>
+              <KindIcon size={16} aria-hidden="true" />
+            </span>
             <div className="inbox-decision-text">
-              <div className="inbox-decision-meta">
-                <span className="inbox-kind">
-                  <KindIcon size={14} aria-hidden="true" />
-                  {decision.label ?? kind.label}
-                </span>
-                <ProjectTag project={project} />
-                <time dateTime={activityTime(decision.item)}>
-                  {ago(activityTime(decision.item), now)}
-                </time>
-              </div>
-              <h3 id={`${id}-title`}>{decision.title}</h3>
+              {/* The title opens the work; the button beside it is the one call to act on. */}
+              <h3 id={`${id}-title`}>
+                <button
+                  type="button"
+                  className="inbox-decision-title"
+                  onClick={() => openWork(decision.item)}
+                >
+                  {decision.title}
+                </button>
+              </h3>
               <p className="inbox-decision-summary">
-                {decision.decision} <span>{facts.join(' · ')}</span>
+                <span className="inbox-decision-meta">
+                  <span className="inbox-kind">{decision.label ?? kind.label}</span>
+                  <ProjectTag project={project} />
+                  <time dateTime={activityTime(decision.item)}>
+                    {ago(activityTime(decision.item), now)}
+                  </time>
+                </span>
+                <span className="inbox-decision-line">
+                  {decision.decision} <span>{facts.join(' · ')}</span>
+                </span>
               </p>
             </div>
             <div className="inbox-decision-actions">
+              <LatestAgent agents={presence.agents} state={presence.state} size="xs" />
               {answerHere ? (
-                <>
-                  {toggle}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="inbox-decision-toggle"
-                    onClick={() => openWork(decision.item)}
-                  >
-                    Open
-                    <ArrowRight size={14} aria-hidden="true" />
-                  </Button>
-                </>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="inbox-decision-action"
+                  aria-expanded={open}
+                  aria-controls={`${id}-more`}
+                  onClick={() => setOpen((current) => !current)}
+                >
+                  {decision.action}
+                  <ChevronDown size={14} aria-hidden="true" className="inbox-decision-chevron" />
+                </Button>
               ) : (
                 <>
                   <Button
                     variant="secondary"
+                    size="sm"
                     className="inbox-decision-action"
                     onClick={() => openWork(decision.item)}
                   >
                     {question ? 'Open to answer' : decision.action}
-                    <ArrowRight size={14} aria-hidden="true" />
                   </Button>
-                  {toggle}
+                  <IconButton
+                    variant="ghost"
+                    className="inbox-decision-toggle"
+                    label="Details"
+                    aria-expanded={open}
+                    aria-controls={`${id}-more`}
+                    onClick={() => setOpen((current) => !current)}
+                  >
+                    <ChevronDown size={14} aria-hidden="true" className="inbox-decision-chevron" />
+                  </IconButton>
                 </>
               )}
             </div>
@@ -380,12 +352,14 @@ function WorkRow({ item, project, detail }: { item: WorkItem; project?: Project;
  * work (questions, failed checks, results to review), alerts from the app's own notices
  * and account allowances. Nothing here is synthesised; empty sections are left out.
  */
-export function InboxPage({ onNewWork }: { onNewWork: () => void }) {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
+export function InboxPage({
+  onNewWork,
+  queueBeside,
+}: {
+  onNewWork: () => void;
+  /** The sidebar lists the whole queue, so the page leads with the next call alone. */
+  queueBeside?: boolean;
+}) {
   // Needs-you work is listed here, so the companion does not pop up about it too.
   useEffect(() => {
     useCompanionStore.getState().setOnWorkList(true);
@@ -397,78 +371,30 @@ export function InboxPage({ onNewWork }: { onNewWork: () => void }) {
   }, [fetchCapacity]);
 
   const [projectFilter, setProjectFilter] = useState('all');
-  const projects = useProjectStore((state) => state.projects);
-  const allWork = useWorkspaceWork();
-  const queue = useManagedTaskStore((state) => state.queue);
-  const seen = useWorkSignalsStore((state) => state.seen);
-  const signalsSince = useWorkSignalsStore((state) => state.since);
-  const allRuns = useAllRuns();
+  const {
+    now,
+    projects,
+    projectById,
+    projectOf,
+    allWork,
+    allRuns,
+    decisions,
+    recent,
+    live,
+    running,
+    othersTurn,
+  } = useInboxWork(projectFilter);
   const sources = useCompanionStore((state) => state.sources);
   const readIds = useCompanionStore((state) => state.readIds);
   const records = useCapacityStore((state) => state.records);
-  const sessions = useLiveSessionStore((state) => state.sessions);
-  const schedules = useActivityStore((state) => state.schedules);
   const enabledAgents = useAgentConfigStore((state) => state.enabledAgents);
   const pullRequests = usePullRequestStore((state) => state.tracked);
   const previews = useActivityStore((state) => state.previews);
   const [allRunning, setAllRunning] = useState(false);
-
-  const projectById = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
-  const projectOf = (item: WorkItem) => {
-    const id = workProjectId(item);
-    return id ? projectById.get(id) : undefined;
-  };
-  const work = useMemo(
-    () =>
-      projectFilter === 'all'
-        ? allWork
-        : allWork.filter((item) => workProjectId(item) === projectFilter),
-    [allWork, projectFilter],
-  );
-
-  const waitingRuns = work
-    .filter((item) => item.stage === 'attention' || item.stage === 'review')
-    .map((item) => item.run);
-  const stats = useChangeStats(waitingRuns);
-  const changedFiles = useMemo(
-    () => Object.fromEntries(Object.entries(stats).map(([id, entry]) => [id, entry.value.files])),
-    [stats],
-  );
-  const since = useMemo(() => {
-    return new Date(Math.max(Date.parse(signalsSince) || 0, now - RECENT_MS)).toISOString();
-  }, [now, signalsSince]);
-  // The catch-up summary is empty unless something is new; reading it from the start of
-  // time lists every decision still waiting, and the recent window gives unread results.
-  const catchUp = useMemo(() => {
-    const input = {
-      items: work,
-      runs: allRuns,
-      queue,
-      seen,
-      changedFiles,
-    };
-    return {
-      waiting: buildCatchUp({ ...input, since: '', always: true })?.waiting ?? [],
-      recent: buildCatchUp({ ...input, since }),
-    };
-  }, [work, allRuns, queue, since, seen, changedFiles]);
-  const decisions = catchUp.waiting;
   const cards = useResolvingDecisions(decisions, projectFilter);
   const runById = useMemo(() => new Map(allRuns.map((run) => [run.id, run])), [allRuns]);
-  const happened = catchUp.recent?.happened ?? [];
-  const moreHappened = catchUp.recent?.moreHappened ?? 0;
-  const live = useMemo(
-    () => liveWork({ items: allWork, runs: allRuns, sessions, queue, schedules }),
-    [allWork, allRuns, sessions, queue, schedules],
-  );
-  // Running work waiting on an answer is listed under Needs you instead.
-  const running = useMemo(
-    () =>
-      live.filter(
-        (entry) => !entry.waiting && (projectFilter === 'all' || entry.projectId === projectFilter),
-      ),
-    [live, projectFilter],
-  );
+  const happened = recent?.happened ?? [];
+  const moreHappened = recent?.moreHappened ?? 0;
   // Previews start and stop with the work around them, so re-read them when that changes.
   const liveKey = live.map((entry) => entry.key).join();
   useEffect(() => {
@@ -483,7 +409,6 @@ export function InboxPage({ onNewWork }: { onNewWork: () => void }) {
         .filter((entry) => projectFilter === 'all' || entry.project.id === projectFilter),
     [projects, allWork, live, allRuns, pullRequests, previews, projectFilter],
   );
-  const othersTurn = work.filter((item) => item.stage === 'inReview');
 
   const alerts = useMemo(() => {
     const enabled = (agent: string) =>
@@ -521,7 +446,10 @@ export function InboxPage({ onNewWork }: { onNewWork: () => void }) {
     <section key="needs" className="inbox-section" aria-labelledby="inbox-needs">
       <div className="inbox-section-heading">
         <h2 id="inbox-needs" className="inbox-section-title">
-          Needs you <span className="inbox-count">{decisions.length}</span>
+          {queueBeside ? 'Up next' : 'Needs you'}{' '}
+          <span className="inbox-count">
+            {queueBeside ? `1 of ${decisions.length}` : decisions.length}
+          </span>
         </h2>
         {nextKey && (
           <p className="inbox-key-hint">
@@ -530,8 +458,9 @@ export function InboxPage({ onNewWork }: { onNewWork: () => void }) {
         )}
       </div>
       <ol className="inbox-decisions">
-        {cards.map(({ decision, leaving }) => (
+        {cards.map(({ decision, leaving }, index) => (
           <DecisionCard
+            featured={queueBeside && index === 0 && !leaving}
             key={decision.item.id}
             decision={decision}
             project={projectOf(decision.item)}
@@ -719,7 +648,11 @@ export function InboxPage({ onNewWork }: { onNewWork: () => void }) {
   const aside = [alertsSection, runningSection, projectsSection, othersSection].filter(Boolean);
 
   return (
-    <WorkspacePage className="inbox-page" aria-labelledby="inbox-title">
+    <WorkspacePage
+      className="inbox-page"
+      aria-labelledby="inbox-title"
+      data-queue={queueBeside || undefined}
+    >
       <WorkspaceHeading
         title={<span id="inbox-title">Inbox</span>}
         description={headline}

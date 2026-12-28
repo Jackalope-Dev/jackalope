@@ -249,8 +249,44 @@
 .work-list {
   min-width: 0;
 }
-.work-list .work-item-row + .work-item-row {
-  border-top: 1px solid var(--color-border-subtle);
+/* The list is one line a row with no rules between: the title, then what it is and when,
+   then the next step. The board keeps its two-line cards. */
+.work-list .work-item {
+  contain-intrinsic-block-size: auto 36px;
+  height: 36px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-md);
+}
+.work-list .work-item :is(.agent-avatar[data-size="sm"], .work-avatar-fallback) {
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-sm);
+}
+.work-list
+  .work-item
+  :is(
+    .agent-avatar[data-size="sm"]:not([data-state="working"], [data-state="waiting"]),
+    .work-avatar-fallback
+  ) {
+  background: transparent;
+  box-shadow: none;
+}
+.work-list .work-item .agent-avatar[data-size="sm"] svg {
+  width: 16px;
+  height: 16px;
+}
+.work-list .work-item-content {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-5);
+}
+.work-list .work-item-title {
+  flex: 0 1 auto;
+  line-height: inherit;
+}
+.work-list .work-item-meta {
+  flex: 1 1 0;
+  margin-top: 0;
 }
 .work-group + .work-group {
   margin-top: 8px;
@@ -259,12 +295,13 @@
    next group, so a group's spacing reads the same at the top and bottom. */
 .work-group h2,
 .work-finished > summary {
-  min-height: 32px;
-  margin-bottom: 6px;
-  padding: 6px 10px;
-  font-size: var(--text-sm);
-  font-weight: 500;
-  border-bottom: 1px solid var(--color-border-subtle);
+  min-height: 28px;
+  margin-bottom: var(--space-1);
+  padding: var(--space-2) var(--space-4);
+  color: var(--color-text-secondary);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: 600;
 }
 /* Needs-you work outside the filtered project: a quiet line, never a second list. */
 .work-elsewhere {
