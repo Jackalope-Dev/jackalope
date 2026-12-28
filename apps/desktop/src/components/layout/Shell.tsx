@@ -762,16 +762,6 @@ export function Shell({
               }}
             />
           )}
-          {/* What the focused project is on (branch, changes, terminal), account allowance,
-              devices and the companion sit at the sidebar's foot instead of a bar across
-              the window, so content gets the full height. */}
-          <WorkspaceStatusBar
-            onSearch={() => setCommandsOpen(true)}
-            onSettings={() => {
-              setSettingsCategory('General');
-              setActiveTab('preferences');
-            }}
-          />
           {/* Pages visited now and then sit under the list: what work produced, then Agents,
               which holds the installed agents, saved bots and what both can use. A bot
               waiting on the person opens Agents at Bots. */}
@@ -924,6 +914,13 @@ export function Shell({
       <HistoryRecoveryNotice />
       <UnsavedTasksNotice />
       <CompanionSources />
+      <WorkspaceStatusBar
+        onSearch={() => setCommandsOpen(true)}
+        onSettings={() => {
+          setSettingsCategory('General');
+          setActiveTab('preferences');
+        }}
+      />
 
       <Suspense fallback={null}>
         {commandsSeen && (

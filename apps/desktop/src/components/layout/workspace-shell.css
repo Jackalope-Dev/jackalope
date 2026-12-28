@@ -953,7 +953,7 @@ button.project-tree-toggle:hover {
   gap: 6px;
   min-height: 28px;
   border-radius: var(--radius-sm);
-  padding: 4px 6px;
+  padding: 4px 8px;
 }
 /* Tinted from the text colour so the hover reads on any ground and theme. */
 .workspace-statusbar button {
@@ -1558,79 +1558,9 @@ html[data-window-glass] .workspace-shell .workspace-navigation {
   flex-shrink: 0;
   max-width: 100%;
 }
-/* The status items at the sidebar's foot: one wrapping row of quiet controls. Text labels
-   give way to icons with their names on hover; the branch keeps its name. */
-.workspace-navigation .workspace-statusbar {
-  flex-wrap: wrap;
-  gap: 2px;
-  margin-top: 0;
-  padding: 4px 0 2px;
-}
-.workspace-navigation .workspace-statusbar :is(.statusbar-label, .statusbar-usage-label) {
-  display: none;
-}
-.workspace-navigation .workspace-statusbar > .chrome-branch {
-  flex: 1 1 0;
-  max-width: none;
-}
-.workspace-navigation .workspace-statusbar > .statusbar-changes {
-  flex-shrink: 0;
-}
-.workspace-navigation .workspace-statusbar > .statusbar-usage {
-  margin-left: auto;
-}
-/* Two rows, so nothing is squeezed: the branch (named in full) with its changes, then the
-   tools, with the allowance and the companion at the row's end. */
-.workspace-navigation:not([data-collapsed]) .workspace-statusbar::after {
-  content: "";
-  flex-basis: 100%;
-  order: 1;
-}
-.workspace-navigation:not([data-collapsed])
-  .workspace-statusbar
-  > :not(.chrome-branch, .statusbar-changes) {
-  order: 2;
-  flex-shrink: 0;
-}
-/* One account's figure fits beside the tools; the popover lists every account. */
-.workspace-navigation .workspace-statusbar .statusbar-quota {
-  margin-left: 0;
-  padding-left: 0;
-  border-left: 0;
-}
-.workspace-navigation
-  .workspace-statusbar
-  :is(
-    .statusbar-quota ~ .statusbar-quota,
-    .statusbar-quota-more,
-    .statusbar-usage:has(.statusbar-quota) > svg
-  ) {
-  display: none;
-}
-.workspace-navigation[data-collapsed] .workspace-statusbar {
-  flex-flow: column nowrap;
-  align-items: center;
-}
-.workspace-navigation[data-collapsed]
-  .workspace-statusbar
-  :is(.chrome-branch, .statusbar-changes, .statusbar-activity, .statusbar-quota-readout) {
-  display: none;
-}
-.workspace-navigation[data-collapsed] .workspace-statusbar > .statusbar-usage {
-  margin-left: 0;
-}
 html[data-window-glass] .workspace-shell .workspace-statusbar {
   margin: 8px 0;
   /* Side padding keeps the first and last items (the mascot's badge) inside the rounded corners. */
   padding: 2px 6px;
   border-radius: var(--radius-lg);
-}
-/* Inside the sidebar the status items are part of it, not a second pane of glass. */
-html[data-window-glass] .workspace-shell .workspace-navigation .workspace-statusbar {
-  margin: 0;
-  padding: 4px 0 2px;
-  border-radius: 0;
-  outline: 0;
-  box-shadow: none;
-  background: transparent;
 }

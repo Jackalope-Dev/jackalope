@@ -221,10 +221,7 @@ two lines (title, then kind, project and age) and opens its work beside the queu
 list stays put while they work down it, and arrow keys move between rows. Projects files
 the work: favorite projects and work as tiles, then project folders and the projects
 outside them, each project with its pinned work, folders, live work and an "N more" row that brings the quiet rest into the list in place.
-The status items sit at the sidebar's foot as one row of quiet icons with the branch named
-(branch and changes, Terminal, account allowance, Devices, the companion), so no bar runs
-across the window and content keeps the full height; "status bar" below means this row.
-Under it, one row of icons holds the pages visited now and then: Library,
+At the sidebar's foot, one row of icons holds the pages visited now and then: Library,
 Agents and Settings. A settled call in the Inbox queue (answered, merged, or the agent
 moved on) hands over to the next one after a beat unless the person opened something else.
 Command search is also the way around: before anything is typed it leads with the places

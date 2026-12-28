@@ -57,12 +57,7 @@ export function WorkspaceStatusBar({
       {project && !host && <StatusBarChanges projectPath={project.path} checkout={checkout} />}
       {/* The open sidebar already lists this work; the count stands in while it is collapsed. */}
       {(navCollapsed || host) && (active > 0 || attention > 0) && (
-        <button
-          type="button"
-          className="statusbar-activity"
-          onClick={activity}
-          title="Work across all projects"
-        >
+        <button type="button" onClick={activity} title="Work across all projects">
           <ListTodo size={15} aria-hidden="true" />
           {host ? 'This computer: ' : ''}
           {active} running
