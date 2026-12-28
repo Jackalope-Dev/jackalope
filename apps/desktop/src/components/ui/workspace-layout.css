@@ -19,6 +19,11 @@
   -webkit-user-select: text;
   user-select: text;
 }
+/* A track or field directly in the page scrolls sideways, which lets a tall page squash it;
+   controls keep their height and the page scrolls instead. */
+.workspace-page-layout > :is(.ui-segmented, .ui-search-field, .ui-button) {
+  flex-shrink: 0;
+}
 /* Controls keep clicks and drags from starting a selection. */
 .workspace-page-layout
   :where(

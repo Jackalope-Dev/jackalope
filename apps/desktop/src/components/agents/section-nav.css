@@ -4,5 +4,7 @@
 }
 .workspace-page-layout .section-nav {
   display: flex;
+  /* The track scrolls sideways, so a column that runs out of height would squash it. */
+  flex-shrink: 0;
   width: fit-content;
 }
