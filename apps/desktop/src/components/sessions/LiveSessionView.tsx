@@ -1,12 +1,21 @@
 import { AgentCharacter } from '@jackalope/brand/agent-character';
 import { isActive } from '@jackalope/contracts/runs';
-import { Button, CopyButton, InlineNotice, SegmentedControl, Tooltip } from '@jackalope/ui';
+import {
+  Button,
+  CopyButton,
+  IconButton,
+  InlineNotice,
+  SegmentedControl,
+  Tooltip,
+} from '@jackalope/ui';
 import {
   AlarmClock,
   ArrowLeft,
   ChevronDown,
   ChevronUp,
   ExternalLink,
+  Maximize2,
+  Minimize2,
   Minus,
   PanelRightClose,
   Pause,
@@ -189,6 +198,8 @@ export function LiveSessionView({
   };
   const [topicsOpen, setTopicsOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  // A view opened beside the conversation can take the full width, as a task's can.
+  const [panelFull, setPanelFull] = useState(false);
   // Each view takes the whole canvas; the conversation is one of them, not a sidebar.
   const [tab, setTab] = useState(() => {
     const saved = useWorkViewStore.getState().reading[`session:${session.id}`];
@@ -915,12 +926,27 @@ export function LiveSessionView({
             ]}
           />
           {/* A conversation pops out its review, preview and terminal; the transcript stays. */}
+          {tab !== 'conversation' && !detached && (
+            <IconButton
+              variant="ghost"
+              className="live-panel-focus"
+              label={panelFull ? 'Show the conversation beside this' : 'Give this the full width'}
+              aria-pressed={panelFull}
+              onClick={() => setPanelFull((current) => !current)}
+            >
+              {panelFull ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+            </IconButton>
+          )}
           {workspace.popOut && tab !== 'conversation' && isPopOutPane(tab) && (
             <PopOutButton pane={tab} onPopOut={workspace.popOut} />
           )}
         </div>
       )}
-      <div className="live-columns">
+      <div
+        className="live-columns"
+        data-panel={(tab !== 'conversation' && !detached) || undefined}
+        data-full={panelFull || undefined}
+      >
         {/* Review and Preview keep the composer under them: a follow-up is the usual next
             step when either finds a problem. Only the transcript steps aside. */}
         <div

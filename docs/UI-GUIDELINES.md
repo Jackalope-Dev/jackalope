@@ -67,7 +67,9 @@ A task is conversation first: Result, the conversation, stays on screen, and any
 section (Review, Preview, then the quieter tools Terminal, Screen, Activity and Report
 after a hairline) opens beside it as a panel that scrolls on its own. Below the width that
 fits both, the section takes the conversation's place. Choosing Result closes the panel,
-and the panel's expand button gives it the full width for a long review. A page or conversation header is one block with a single divider beneath it; stacked
+and the panel's expand button gives it the full width for a long review. A conversation
+follows the same rule: Review, Preview, Terminal and Screen open beside the transcript and
+its composer when there is room, with the same expand button. A page or conversation header is one block with a single divider beneath it; stacked
 bars share its surface instead of adding rules. Keep one primary action visible and
 group secondary actions such as pause, stop and reopen in an options menu. Link to more
 of a list with `NoticeRow` (quiet surface, info icon, arrow), not an underlined inline

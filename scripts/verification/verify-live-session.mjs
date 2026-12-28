@@ -338,8 +338,13 @@ try {
   const reviewWidth = await page
     .locator('.task-review')
     .evaluate((el) => el.getBoundingClientRect().width);
-  // Narrow windows give review the full width; wide ones open it beside the conversation.
-  assert.ok(reviewWidth > 800, 'Session review uses the full workspace width');
+  // With room for both, review opens beside the conversation, which stays readable.
+  assert.ok(reviewWidth > 480, 'Session review keeps a usable width beside the conversation');
+  assert.equal(
+    await page.locator('.live-transcript').isVisible(),
+    true,
+    'The conversation stays beside its review',
+  );
   assert.equal(await input.isVisible(), true, 'Follow-up stays available during review');
   const reviewPanel = await page.locator('.live-work').boundingBox();
   await page.getByRole('button', { name: 'Preview', exact: true }).click();
@@ -420,7 +425,12 @@ try {
   await page.getByRole('button', { name: 'Start preview', exact: true }).click();
   await page.locator('summary').filter({ hasText: 'Capture a fresh page snapshot' }).click();
   await page.getByRole('button', { name: 'Capture evidence', exact: true }).click();
-  await page.getByRole('button', { name: 'Add evidence to follow-up', exact: true }).click();
+  // Beside the conversation the pane scrolls on its own: bring the button into view and let
+  // the scroll settle, so the click lands on it and not on the preview frame above.
+  const addEvidence = page.getByRole('button', { name: 'Add evidence to follow-up', exact: true });
+  await addEvidence.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(300);
+  await addEvidence.click();
   await page
     .getByText('Send or shorten your follow-up before adding more feedback.', { exact: false })
     .locator('visible=true')
