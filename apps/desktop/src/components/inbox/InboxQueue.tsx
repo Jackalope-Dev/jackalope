@@ -1,5 +1,5 @@
 import { CheckCircle2, GitPullRequest } from 'lucide-react';
-import type { KeyboardEvent, ReactNode } from 'react';
+import { type KeyboardEvent, type ReactNode, useEffect, useRef } from 'react';
 import type { CatchUpDecision } from '../../lib/catch-up';
 import type { LiveEntry } from '../../lib/live-work';
 import { pullRequestPhaseView } from '../../lib/pull-requests';
@@ -14,6 +14,9 @@ import { openLiveEntry } from '../overview/LiveWorkRow';
 import { activityTime, ago, decisionKinds, decisionTone } from './decision-kinds';
 import { useInboxWork } from './useInboxWork';
 import './inbox-queue.css';
+
+/** How long settled work stays up before the queue opens the next call. */
+const ADVANCE_MS = 1200;
 
 /** Arrow keys walk the queue's rows, so a run of decisions needs no pointer. */
 function moveFocus(event: KeyboardEvent<HTMLElement>) {
@@ -78,6 +81,32 @@ export function InboxQueue({ hint, onOpen }: { hint?: string; onOpen: () => void
     openWork(item);
     onOpen();
   };
+  // Working down the queue: once the open call is settled (answered, merged, or the agent
+  // moved on), the one that took its place opens after a beat. Opening something else in
+  // the meantime cancels it, and Back returns to the settled work.
+  const openId = decisions.find((decision) => isOpen(decision.item))?.item.id;
+  const selection = `${selectedRun}:${selectedSession}:${selectedManaged}`;
+  const before = useRef<{ ids: string[]; openId?: string; selection: string }>({
+    ids: [],
+    selection,
+  });
+  const latest = useRef({ decisions, selection, open });
+  latest.current = { decisions, selection, open };
+  const ids = decisions.map((decision) => decision.item.id).join();
+  useEffect(() => {
+    const was = before.current;
+    before.current = { ids: ids ? ids.split(',') : [], openId, selection };
+    if (!was.openId || was.selection !== selection || before.current.ids.includes(was.openId))
+      return;
+    const at = was.ids.indexOf(was.openId);
+    const timer = setTimeout(() => {
+      const now = latest.current;
+      if (now.selection !== selection) return;
+      const next = now.decisions[Math.min(at, now.decisions.length - 1)];
+      if (next) now.open(next.item);
+    }, ADVANCE_MS);
+    return () => clearTimeout(timer);
+  }, [ids, openId, selection]);
   const decisionRow = (decision: CatchUpDecision) => {
     const kind = decisionKinds[decision.kind];
     const Icon = kind.icon;

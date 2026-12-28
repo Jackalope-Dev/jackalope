@@ -941,6 +941,25 @@ button.project-tree-toggle:hover {
   margin-top: 4px;
   font-size: var(--text-xs);
 }
+/* The status items at the sidebar's foot: one wrapping row of quiet controls. Text labels
+   give way to icons with their names on hover; the branch keeps its name. */
+.workspace-navigation .workspace-statusbar {
+  gap: 0;
+  margin-top: 0;
+  padding: 4px 0 2px;
+}
+.workspace-navigation .workspace-statusbar :is(.statusbar-label, .statusbar-usage-label) {
+  display: none;
+}
+.workspace-navigation[data-collapsed] .workspace-statusbar {
+  flex-direction: column;
+  align-items: center;
+}
+.workspace-navigation[data-collapsed]
+  .workspace-statusbar
+  :is(.chrome-branch, .statusbar-activity) {
+  display: none;
+}
 .workspace-statusbar > button,
 .workspace-statusbar > [data-state] {
   display: inline-flex;
@@ -948,7 +967,7 @@ button.project-tree-toggle:hover {
   gap: 6px;
   min-height: 28px;
   border-radius: var(--radius-sm);
-  padding: 4px 8px;
+  padding: 4px 6px;
 }
 /* Tinted from the text colour so the hover reads on any ground and theme. */
 .workspace-statusbar button {
