@@ -46,6 +46,8 @@ interface Status {
   /** Pairing through the relay; null or absent when this build has no relay. */
   relay?: RelayStatus | null;
   error: string | null;
+  /** Chosen projects the last save left out because they are not on a Git branch. */
+  notShared?: string[];
 }
 interface RelayStatus {
   enabled: boolean;
@@ -118,6 +120,7 @@ export function RemoteAccess() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [notShared, setNotShared] = useState<string[]>([]);
   const [pair, setPair] = useState<PairingCode | null>(null);
   const [expires, setExpires] = useState(0);
   const [revoking, setRevoking] = useState<Status['devices'][number] | null>(null);
@@ -236,6 +239,7 @@ export function RemoteAccess() {
       projects: templates,
     });
     apply(next);
+    setNotShared(next.notShared ?? []);
     setPair(null);
     // The host keeps icons only for shared projects, so newly shared ones need theirs.
     syncProjectIcons(true);
@@ -381,6 +385,11 @@ export function RemoteAccess() {
       {notice && (
         <InlineNotice tone="success" role="status">
           {notice}
+        </InlineNotice>
+      )}
+      {notShared.length > 0 && (
+        <InlineNotice tone="warning" role="status">
+          Not shared: {notShared.join(', ')}. A shared project must be a Git repository on a branch.
         </InlineNotice>
       )}
 
