@@ -132,6 +132,11 @@ export function TaskWorkspace({
   const [parallel, setParallel] = useState(false);
   /** A launchpad starting point, handed to the composer like any other seed. */
   const [starterSeed, setStarterSeed] = useState<ComposerSeed | null>(null);
+  // The sidebar already lists the work, so the page leads with the composer alone; the
+  // full list and board open on request, and take over while the sidebar is folded away.
+  const browsing = useWorkViewStore((state) => state.homeList);
+  const setBrowsing = useWorkViewStore((state) => state.setHomeList);
+  const navCollapsed = useWorkViewStore((state) => state.navCollapsed);
   const hasWork = !!(
     runs.length ||
     ideas.length ||
@@ -168,6 +173,7 @@ export function TaskWorkspace({
   const setView = (value: typeof view) => saveView(viewKey, value);
   useEffect(() => {
     if (!listRequest) return;
+    useWorkViewStore.getState().setHomeList(true);
     const key = `${projectFilter}:current:build`;
     const saved = useWorkViewStore.getState().views[key];
     saveView(key, { ...defaultWorkView, ...saved, filter: listRequest, query: '' });
@@ -324,8 +330,15 @@ export function TaskWorkspace({
       />
     </div>
   );
+  const listed = browsing || navCollapsed || archived;
   const pageMenuItems = project && (
     <>
+      {browsing && !navCollapsed && (
+        <Menu.Item className="workspace-menu-item" onSelect={() => setBrowsing(false)}>
+          <ListTodo size={16} aria-hidden="true" />
+          Hide work list
+        </Menu.Item>
+      )}
       <Menu.Item className="workspace-menu-item" onSelect={() => setParallel(true)}>
         <Workflow size={16} aria-hidden="true" />
         Plan feature work
@@ -342,7 +355,7 @@ export function TaskWorkspace({
     </>
   );
   return (
-    <WorkspacePage className="task-home">
+    <WorkspacePage className="task-home" data-focus={(hasWork && !listed) || undefined}>
       <WorkHeader
         scope={scope}
         project={project}
@@ -383,8 +396,16 @@ export function TaskWorkspace({
           setScope('project');
         }}
       />
-      {hasWork && !archived && <WorkCatchUp />}
-      {hasWork ? (
+      {hasWork && listed && !archived && <WorkCatchUp />}
+      {hasWork && !listed ? (
+        <div className="task-home-browse">
+          <Button variant="ghost" onClick={() => setBrowsing(true)}>
+            <ListTodo size={16} aria-hidden="true" />
+            All work
+            <span className="task-home-browse-count">{items.length}</span>
+          </Button>
+        </div>
+      ) : hasWork ? (
         <Suspense fallback={<LoadingState label="Loading work list…" />}>
           <TaskCollection
             key={String(archived)}

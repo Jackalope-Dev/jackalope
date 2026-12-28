@@ -179,8 +179,8 @@ export const VIEW_PAGES: Record<PageTab, (ctx: ViewContext) => ReactNode> = {
   mcps: (ctx) => mcpWorkspace(ctx, 'configured'),
   'mcp-marketplace': (ctx) => mcpWorkspace(ctx, 'marketplace'),
   'connected-apps': (ctx) => <ConnectedApps subnav={sectionNav(ctx, 'tools', 'connected-apps')} />,
-  skills: () => <SkillsPage />,
-  plugins: () => <PluginsPage />,
+  skills: (ctx) => <SkillsPage subnav={sectionNav(ctx, 'tools', 'skills')} />,
+  plugins: (ctx) => <PluginsPage subnav={sectionNav(ctx, 'tools', 'plugins')} />,
   usage: (ctx) => (
     <UsageDashboard subnav={sectionNav(ctx, 'usage', 'usage')} onTask={() => ctx.open('kanban')} />
   ),

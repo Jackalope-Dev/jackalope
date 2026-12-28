@@ -400,3 +400,33 @@
   overflow-wrap: anywhere;
   user-select: text;
 }
+
+/* Conversation first: with another section chosen, the conversation keeps the left column
+   and the section opens as a panel beside it, each scrolling on its own. Below the width
+   that fits both, the section takes the conversation's place as before. */
+@container (min-width: 880px) {
+  .task-working-area[data-panel] .result-canvas {
+    display: grid;
+    grid-template-columns: minmax(320px, 2fr) minmax(0, 3fr);
+    padding-block: 0;
+    overflow: hidden;
+  }
+  .task-working-area[data-panel] .result-canvas > .ui-tabs-content {
+    min-height: 0;
+    padding-block: var(--space-6);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .task-working-area[data-panel] .result-canvas > .task-result-column {
+    padding-right: var(--space-6);
+  }
+  .task-working-area[data-panel] .result-canvas > :not(.task-result-column) {
+    padding-left: var(--space-6);
+    border-left: 1px solid var(--color-border-subtle);
+  }
+}
+@container (max-width: 879.98px) {
+  .task-working-area[data-panel] .result-canvas > .task-result-column {
+    display: none;
+  }
+}

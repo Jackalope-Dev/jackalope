@@ -97,8 +97,9 @@ try {
   const sidebar = page.getByRole('navigation', { name: 'Workspace', exact: true });
   const main = page.locator('#workspace-main, main').first();
 
-  // Work: the list, its menus, the board and the composer.
-  await step('work-list', async () => {});
+  // Work: home leads with the composer; the list, its menus and the board open on request.
+  await step('work-home', async () => {});
+  await step('work-list', () => page.getByRole('button', { name: /^All work/ }).click());
   await step('work-project-switcher', () => page.locator('.work-header-switch').click());
   await dismiss();
   await step('work-status-filter', () =>
@@ -128,9 +129,8 @@ try {
   // Opened from the keyboard: the list may still be settling, and a pointer click aimed at
   // a row's old position would open its neighbour.
   await step('task', async () => {
-    await page.locator('.work-item', { hasText: 'Speed up the dashboard query' }).focus();
-    await page.keyboard.press('Enter');
-    await page.locator('.work-item').first().waitFor({ state: 'detached' });
+    await page.locator('.work-sidebar-item', { hasText: 'Speed up the dashboard' }).click();
+    await main.getByRole('tab', { name: 'Result', exact: true }).waitFor();
   });
   // The headline action leads to the pull request when one is followed.
   await step('task-pull-request', () => button('Fix checks').click());
@@ -227,9 +227,12 @@ try {
     await sectionPage('Usage pages', 'Routing').click();
   });
   // Plugins: the preview shows sample plugins, so every view has content.
-  await step('plugins-installed', () =>
-    main.getByRole('button', { name: 'Plugins' }).first().click(),
-  );
+  await step('plugins-installed', async () => {
+    await main.getByRole('button', { name: 'Tools', exact: true }).first().click();
+    await sectionPage('Tools pages', 'Plugins').click();
+  });
+  await step('skills', () => sectionPage('Tools pages', 'Skills').click());
+  await sectionPage('Tools pages', 'Plugins').click();
   const pluginView = (name) =>
     page.locator('.plugins-tabs').getByRole('button', { name, exact: false }).first();
   await step('plugins-browse', () => pluginView('Browse').click());

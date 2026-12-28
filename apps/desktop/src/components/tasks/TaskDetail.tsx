@@ -784,7 +784,14 @@ export function TaskDetail({
           ))}
         </TaskQuestions>
       )}
-      <Tabs.Root className="task-working-area" value={tab} onValueChange={setTab}>
+      {/* The conversation stays on screen: any other section opens beside it as a panel
+          where there is room, and takes its place where there is not. */}
+      <Tabs.Root
+        className="task-working-area"
+        data-panel={tab !== 'result' || undefined}
+        value={tab}
+        onValueChange={setTab}
+      >
         <div className="task-view-controls">
           <Tabs.List aria-label="Task sections">
             {[
@@ -807,7 +814,7 @@ export function TaskDetail({
           )}
         </div>
         <div className="result-canvas">
-          <Tabs.Content value="result" forceMount hidden={tab !== 'result'}>
+          <Tabs.Content value="result" forceMount className="task-result-column">
             {attempts
               .filter((attempt) => Date.parse(attempt.startedAt) < Date.parse(run.startedAt))
               .map((attempt, index) => (

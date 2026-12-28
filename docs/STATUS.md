@@ -133,8 +133,10 @@ separate acceptance; smaller responses do not establish general cost or speed ga
 - The workspace has one layout: a collapsible sidebar beside the open
   item, with review, preview, terminal or activity next to its conversation. The sidebar
   switches between Inbox, a queue across projects of what needs you, what is running and
-  what waits on others, and Projects, the same work filed by project. Bots and Schedules
-  are pages of the Agents section. The work
+  what waits on others, and Projects, the same work filed by project. Work's home leads
+  with the composer and opens the full list on request; a task keeps its conversation on
+  screen with Review, Preview and the other sections beside it. Bots, Schedules, Skills
+  and Plugins are pages of the Agents section. The work
   list offers list and board views, and its filters save per project.
   Needs you prioritizes recovery and questions, then older reviews. Task context
   retains a compact visit receipt, workspace identity and checks.

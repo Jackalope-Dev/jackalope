@@ -14,6 +14,8 @@ const SECTIONS = {
       { id: 'mcps', label: 'Connections' },
       { id: 'mcp-marketplace', label: 'Marketplace' },
       { id: 'connected-apps', label: 'Apps' },
+      { id: 'skills', label: 'Skills' },
+      { id: 'plugins', label: 'Plugins' },
     ],
   },
   usage: {

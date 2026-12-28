@@ -63,8 +63,10 @@ place, a row's options menu or the page header, not both. Setup with several dec
 walks through short steps with a few related choices each and validates per step;
 editing something already set up shows every section on one page for quick changes.
 
-A task's tab row leads with what the work produced (Result, Review, Preview); Terminal,
-Screen, Activity and Report follow as quieter tools after a hairline. A page or conversation header is one block with a single divider beneath it; stacked
+A task is conversation first: Result, the conversation, stays on screen, and any other
+section (Review, Preview, then the quieter tools Terminal, Screen, Activity and Report
+after a hairline) opens beside it as a panel that scrolls on its own. Below the width that
+fits both, the section takes the conversation's place. Choosing Result closes the panel. A page or conversation header is one block with a single divider beneath it; stacked
 bars share its surface instead of adding rules. Keep one primary action visible and
 group secondary actions such as pause, stop and reopen in an options menu. Link to more
 of a list with `NoticeRow` (quiet surface, info icon, arrow), not an underlined inline
@@ -216,8 +218,12 @@ the work: favorite projects and work as tiles, then project folders and the proj
 outside them, each project with its pinned work, folders, live work and an "N more" row that brings the quiet rest into the list in place.
 Under either reading, one row of icons holds the pages visited now and then: Library,
 Agents and Settings. Agents is one section for who does the work and what they can use
-(Installed, Bots, Schedules, Tools, Skills, Plugins, Usage); a bot waiting on the person
-opens it at Bots. Do not add a top-level destination for a page that fits a section.
+(Installed, Bots, Schedules, Tools, Usage); a bot waiting on the person opens it at Bots.
+Tools holds Connections, Marketplace, Apps, Skills and Plugins as pages linked by one row
+under the heading. Work's home is the composer: while the sidebar lists the work, the page
+holds one centred column with the composer, "All work" and the project's starting points,
+and the full list and board open from "All work" (the list's menu hides it again). With
+the sidebar folded to icons the page lists the work itself. Do not add a top-level destination for a page that fits a section.
 The sidebar is part of the window, not a second card: only the content beside it is a raised
 surface. Its rows are one line and one height with a small agent mark, the tooltip carries
 a title too long to fit, row actions lie over the row's end instead of moving the title, and a collapsed project shows its counts by status (needs

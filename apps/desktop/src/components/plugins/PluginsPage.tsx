@@ -13,6 +13,7 @@ import {
   SettingRow,
 } from '@jackalope/ui';
 import { Package, Plus, RefreshCw, Search, Store } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useEffect, useMemo, useState } from 'react';
 import { pluginSupportNote } from '../../lib/agent-catalog';
 import {
@@ -64,7 +65,7 @@ function SupportList({ support }: { support: AgentSupport[] }) {
  * Plugins installed here, the plugins added marketplaces list, and the
  * marketplaces themselves. Plugins and marketplaces use Claude Code's formats.
  */
-export function PluginsPage() {
+export function PluginsPage({ subnav }: { subnav?: ReactNode }) {
   const {
     view,
     setView,
@@ -132,6 +133,7 @@ export function PluginsPage() {
           </div>
         }
       />
+      {subnav}
       {sample && (
         <InlineNotice tone="info" className="plugins-notice">
           This preview shows sample plugins. Open the desktop app to browse and install real ones.

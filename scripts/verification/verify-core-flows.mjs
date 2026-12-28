@@ -150,6 +150,8 @@ try {
   }
   await page.setViewportSize({ width: 1280, height: 840 });
   // Work opened from the sidebar lists every project.
+  // Home leads with the composer alone; the full list opens on request.
+  await page.getByRole('button', { name: /^All work/ }).click();
   await page.locator('.work-item').filter({ hasText: 'Improve billing' }).waitFor();
   // A filter left on the list is cleared so the rest shows. Pressed from the keyboard: the
   // list is still settling after the resize above, and a pointer click aimed at the

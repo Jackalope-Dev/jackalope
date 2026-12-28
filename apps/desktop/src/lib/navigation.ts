@@ -217,6 +217,7 @@ export const WORKSPACE_VIEWS = [
     description: 'Agents: skills on this computer, and syncing them between your computers.',
     icon: Sparkles,
     group: 'agents',
+    within: 'mcps',
     feature: 'agents',
     keywords: 'skill SKILL.md claude codex agents sync share export import personal project',
   },
@@ -226,6 +227,7 @@ export const WORKSPACE_VIEWS = [
     description: 'Agents: install plugins and add the marketplaces that list them.',
     icon: Package,
     group: 'agents',
+    within: 'mcps',
     feature: 'agents',
     keywords:
       'plugin marketplace install browse hooks commands skills MCP servers claude code extensions directory',
