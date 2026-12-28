@@ -579,6 +579,44 @@ img[src="/mascot.svg"] {
   top: 12vh;
   max-height: 76vh;
 }
+.command-results {
+  max-height: 60vh;
+  overflow-y: auto;
+}
+/* Before anything is typed the bar offers the places to go, so it is also the way around. */
+.command-places {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: var(--space-2);
+  padding: 0 var(--space-3) var(--space-3);
+}
+.command-place {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: 0;
+  min-height: var(--control-height);
+  padding: 0 var(--space-5);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  color: var(--color-text-primary);
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.command-place-icon {
+  flex-shrink: 0;
+  color: var(--color-accent-ink);
+}
+.command-place-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.command-place:is(:hover, :focus-visible) {
+  border-color: var(--color-border);
+  background: var(--color-surface-hover);
+}
 .command-file-row {
   display: flex;
   align-items: center;

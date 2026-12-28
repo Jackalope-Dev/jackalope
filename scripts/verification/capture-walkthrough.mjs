@@ -158,7 +158,7 @@ try {
   await step('next-needs-you', () => page.keyboard.press('Control+Shift+U'));
   await step('help-menu', () => button('Help and community').click());
   await dismiss();
-  await step('command-search', () => page.keyboard.press('Control+k'));
+  await step('command-search', () => page.keyboard.press('ControlOrMeta+k'));
   await dismiss();
   await step('keyboard-shortcuts', () => page.keyboard.press('?'));
   await dismiss();

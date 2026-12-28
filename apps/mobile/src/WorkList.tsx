@@ -1,6 +1,6 @@
 import { Button, InlineNotice } from '@jackalope/ui';
 import { X } from 'lucide-react';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { AgentMark } from './Bar';
 import type { Host } from './native';
 import { Row, RowList } from './Row';
@@ -31,6 +31,7 @@ function WorkItem({
   placed,
   offline,
   index,
+  swipe,
   onOpen,
 }: {
   row: Item;
@@ -38,6 +39,7 @@ function WorkItem({
   placed?: boolean;
   offline: boolean;
   index: number;
+  swipe?: RowSwipe;
   onOpen: () => void;
 }) {
   const mark = statusMark(row.status);
@@ -52,6 +54,7 @@ function WorkItem({
       index={index}
       disabled={offline}
       onPress={onOpen}
+      swipe={swipe && { label: swipe.label, icon: swipe.icon, onCommit: () => swipe.onCommit(row) }}
       label={`${row.title}. ${offline ? 'Its computer is offline.' : `${row.status.label}${changes ? `, ${changes}` : ''}. ${workAction(row).action}.`} ${where}`}
       leading={<StatusMark kind={kind} />}
       title={row.title}
@@ -70,6 +73,8 @@ function WorkItem({
   );
 }
 
+export type RowSwipe = { label: string; icon: ReactNode; onCommit: (row: Item) => void };
+
 /** Work as one inset list. */
 export function WorkList({
   items,
@@ -77,6 +82,7 @@ export function WorkList({
   placed,
   offline,
   label,
+  swipe,
   onOpen,
 }: {
   items: Item[];
@@ -84,6 +90,8 @@ export function WorkList({
   placed?: boolean;
   offline: (host: Host) => boolean;
   label?: string;
+  /** What dragging a row left does to its item. */
+  swipe?: RowSwipe;
   onOpen: (row: Item) => void;
 }) {
   return (
@@ -96,6 +104,7 @@ export function WorkList({
           placed={placed}
           offline={offline(row.host)}
           index={index}
+          swipe={swipe}
           onOpen={() => onOpen(row)}
         />
       ))}

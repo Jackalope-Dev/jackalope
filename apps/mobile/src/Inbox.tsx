@@ -1,5 +1,6 @@
 import { Button, EmptyState, InlineNotice } from '@jackalope/ui';
-import { Inbox as InboxIcon, SquarePen } from 'lucide-react';
+import { Clock, Inbox as InboxIcon, SquarePen, Undo2 } from 'lucide-react';
+import { useLater } from './later';
 import { Mascot } from './Mascot';
 import { headline } from './mood';
 import type { Host } from './native';
@@ -10,7 +11,7 @@ import { groupWork, isOlder } from './status';
 import { Usage } from './Usage';
 import type { ComputerState } from './useComputers';
 import type { Item, useWork } from './useWork';
-import { UnreachableNotices, WorkList } from './WorkList';
+import { type RowSwipe, UnreachableNotices, WorkList } from './WorkList';
 
 /** Finished work shown under Recent; Projects lists the rest. */
 const RECENT = 5;
@@ -44,20 +45,26 @@ export function Inbox({
 }) {
   const several = hosts.length > 1;
   const groups = Object.fromEntries(groupWork(work.items));
-  const needsYou = groups['Needs you'] ?? [];
+  // Dragging a row left sets it aside until its status changes; it waits under "Later".
+  const { isLater, setAside, bringBack } = useLater();
+  const waiting = [...(groups['Needs you'] ?? []), ...(groups['Ready to review'] ?? [])];
+  const later = waiting.filter(isLater);
+  const needsYou = (groups['Needs you'] ?? []).filter((row) => !isLater(row));
   // Waiting work from over a week ago sits under "Older" so fresh asks lead.
   const older = needsYou.filter((row) => isOlder(row));
   const fresh = needsYou.filter((row) => !older.includes(row));
   const working = groups.Working ?? [];
-  const review = groups['Ready to review'] ?? [];
+  const review = (groups['Ready to review'] ?? []).filter((row) => !isLater(row));
+  const aside = { label: 'Later', icon: <Clock size={18} />, onCommit: setAside };
   const recent = (groups.Recent ?? []).slice(0, RECENT);
   const caughtUp = !needsYou.length && !working.length && !review.length;
-  const list = (items: Item[], label: string) => (
+  const list = (items: Item[], label: string, swipe?: RowSwipe) => (
     <WorkList
       items={items}
       several={several}
       offline={work.offline}
       label={label}
+      swipe={swipe}
       onOpen={onOpen}
     />
   );
@@ -90,17 +97,17 @@ export function Inbox({
       {work.loading && <SkeletonRows label="Loading work…" />}
       {fresh.length > 0 && (
         <Section title="Needs you" count={needsYou.length} tone="asks">
-          {list(fresh, 'Needs you')}
+          {list(fresh, 'Needs you', aside)}
         </Section>
       )}
       {older.length > 0 && (
         <Section title={fresh.length ? 'Older' : 'Needs you'} count={older.length} tone="asks">
-          {list(older, 'Older')}
+          {list(older, 'Older', aside)}
         </Section>
       )}
       {review.length > 0 && (
         <Section title="Ready to review" count={review.length}>
-          {list(review, 'Ready to review')}
+          {list(review, 'Ready to review', aside)}
         </Section>
       )}
       {working.length > 0 && (
@@ -126,6 +133,19 @@ export function Inbox({
             ) : undefined
           }
         />
+      )}
+      {later.length > 0 && (
+        <Section
+          title="Later"
+          count={later.length}
+          footer="Set aside until the agent has something new."
+        >
+          {list(later, 'Later', {
+            label: 'Bring back',
+            icon: <Undo2 size={18} />,
+            onCommit: bringBack,
+          })}
+        </Section>
       )}
       {recent.length > 0 && (
         <Section

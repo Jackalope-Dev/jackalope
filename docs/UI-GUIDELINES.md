@@ -208,7 +208,9 @@ Sizes come from one scale in `@jackalope/ui` (`foundation.css`). Desktop is dens
 body text (`--text-sm`), 12px meta (`--text-xs`), controls at `--control-height` (32px) and
 menu rows, segments, sidebar and navigation rows at `--control-height-compact` (28px);
 coarse pointers raise both to 44px. New gaps and paddings use the `--space-*` steps
-(2, 4, 6, 8, 12, 16, 24, 32, 48) rather than one-off values. The phone companion sets its
+(2, 4, 6, 8, 12, 16, 24, 32, 48) rather than one-off values. On the phone, dragging an
+Inbox row left sets it aside under "Later" until its status changes; every swipe has the
+same action as a focusable button, and a short or vertical drag does nothing. The phone companion sets its
 own larger text sizes and radii over the same tokens. The sidebar
 has two readings of the same work, chosen on one track under New work. Inbox is a queue
 across every project in the order it needs the person: what waits on them (with the key
@@ -223,6 +225,9 @@ across the window and content keeps the full height; "status bar" below means th
 Under it, one row of icons holds the pages visited now and then: Library,
 Agents and Settings. A settled call in the Inbox queue (answered, merged, or the agent
 moved on) hands over to the next one after a beat unless the person opened something else.
+Command search is also the way around: before anything is typed it leads with the places
+to go (Inbox, Work, the project's Changes and Plans, Library, the Agents pages, Settings),
+then the open task's actions and recent work.
 A section's tab row lists the views used daily; the rest sit under "More" beside it and
 show as a tab only while open (a project lists Overview, Changes and Plans). Agents is one section for who does the work and what they can use
 (Installed, Bots, Schedules, Tools, Usage); a bot waiting on the person opens it at Bots.

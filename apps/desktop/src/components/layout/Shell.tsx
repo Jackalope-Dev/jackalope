@@ -931,6 +931,7 @@ export function Shell({
             isOpen={commandsOpen}
             onClose={() => setCommandsOpen(false)}
             onNavigate={navigate}
+            onOpenInbox={openInbox}
             onSelectProject={switchProject}
             context={commandContext}
             onCommand={(command) => runCommand(command)}

@@ -2090,3 +2090,64 @@ button.mobile-row:active:not(:disabled) {
     display: none;
   }
 }
+
+/* A row with a swipe: dragging it left uncovers what letting go will do. The strip turns
+   solid once the drag is far enough to count. */
+.mobile-list > li[data-swipe] {
+  touch-action: pan-y;
+}
+.mobile-list > li[data-swipe] > .mobile-row {
+  position: relative;
+  z-index: 1;
+  background: var(--m-card);
+  transform: translateX(var(--swipe, 0));
+  transition: transform var(--motion-slow, 220ms) var(--ease-out, ease-out);
+}
+.mobile-list > li[data-swiping] > .mobile-row {
+  transition: none;
+}
+.mobile-swipe-action {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding-right: 18px;
+  background: var(--color-surface-hover);
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.mobile-list > li:not([data-swiping]) > .mobile-swipe-action {
+  visibility: hidden;
+}
+.mobile-list > li[data-armed] > .mobile-swipe-action {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+/* The same action without a gesture: out of sight until a keyboard or switch reaches it. */
+.mobile-swipe-button {
+  position: absolute;
+  right: 8px;
+  z-index: 2;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-elevated);
+  color: var(--color-text-primary);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  opacity: 0;
+  pointer-events: none;
+}
+.mobile-swipe-button:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  opacity: 1;
+  pointer-events: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mobile-list > li[data-swipe] > .mobile-row {
+    transition: none;
+  }
+}
