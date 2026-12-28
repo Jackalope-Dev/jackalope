@@ -258,7 +258,9 @@ separate acceptance; smaller responses do not establish general cost or speed ga
   native check output from existing events, without extra model calls.
   Project opens an overview with unfinished work, setup and recorded local deliveries.
 - The sidebar marks review and blocked work as needing you, ahead of active work, and the
-  Work link counts it across projects. Task
+  Work link counts it across projects. A project without a chosen mark gets its own logo
+  once: a logo file kept in the project, else the icon of the site its files or README name
+  (fetched straight from that site); removing or changing the mark is never undone. Task
   and session sections remember where the user was reading. Project readiness distinguishes
   unavailable inspection from a clean checkout.
 - Result views prioritize unanswered questions, recovery and failed checks. Isolated

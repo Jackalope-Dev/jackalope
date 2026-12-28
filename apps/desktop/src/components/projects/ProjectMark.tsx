@@ -200,7 +200,9 @@ function WebsiteIconField({ project, onDone }: { project: Project; onDone: () =>
             <strong>
               {fetchedFrom
                 ? `Applied the icon from ${fetchedFrom}`
-                : `Using the icon from ${siteHost(project.website) || 'the website'}`}
+                : project.website
+                  ? `Using the icon from ${siteHost(project.website)}`
+                  : 'Using the logo found in this project'}
             </strong>
             <span className="project-icon-result-sample">
               <ProjectMark project={project} />

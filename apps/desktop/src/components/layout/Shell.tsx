@@ -23,6 +23,7 @@ import {
   useKeybindingHandlers,
   useResolvedKeybindings,
 } from '../../hooks/useKeybindings';
+import { useProjectLogos } from '../../hooks/useProjectLogos';
 import { useTauriEvent } from '../../hooks/useTauriEvent';
 import {
   navigateWorkspace,
@@ -419,6 +420,7 @@ export function Shell({
   useOpenWorkSwitching();
   useSavedActionsMigration();
   useWorktreeRetention();
+  useProjectLogos();
   const selectedTaskId = useExecutionStore((state) => state.selectedId);
   const selectedSessionId = useLiveSessionStore((state) => state.selectedId);
   const selectedManagedId = useManagedTaskStore((state) => state.selectedId);
