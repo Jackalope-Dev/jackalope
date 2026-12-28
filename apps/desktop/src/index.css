@@ -13,28 +13,30 @@
 
 @theme {
   /* Same scale as @jackalope/ui so Tailwind rounded-* utilities match component CSS. */
-  --radius-xs: 6px;
-  --radius-sm: 8px;
-  --radius-md: 10px;
-  --radius-lg: 12px;
-  --radius-xl: 14px;
-  --radius-2xl: 18px;
-  --radius-3xl: 24px;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+  --radius-2xl: 14px;
+  --radius-3xl: 20px;
   --radius-full: 999px;
   --font-sans: "Plus Jakarta Sans Variable", "Segoe UI", system-ui, sans-serif;
   --font-display: "Bricolage Grotesque Variable", var(--font-sans);
   --font-mono: "JetBrains Mono Variable", "Cascadia Code", Consolas, monospace;
+  /* Dense desktop scale: 12px meta, 13px body, 15px lead, then titles. The phone companion
+     sets its own larger sizes over these. */
   --text-xs: 0.75rem;
-  --text-xs--line-height: 1.5;
-  --text-sm: 0.875rem;
-  --text-sm--line-height: 1.5;
-  --text-base: 1rem;
+  --text-xs--line-height: 1.35;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.45;
+  --text-base: 0.9375rem;
   --text-base--line-height: 1.5;
-  --text-lg: 1.125rem;
+  --text-lg: 1.0625rem;
   --text-lg--line-height: 1.4;
-  --text-xl: 1.25rem;
-  --text-xl--line-height: 1.4;
-  --text-2xl: 1.75rem;
+  --text-xl: 1.1875rem;
+  --text-xl--line-height: 1.35;
+  --text-2xl: 1.5rem;
   --text-2xl--line-height: 1.25;
   --text-4xl: 2.25rem;
   --text-4xl--line-height: 1.2;

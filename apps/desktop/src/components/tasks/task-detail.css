@@ -90,6 +90,23 @@
   padding-bottom: 8px;
   border-bottom: 1px solid var(--color-border);
 }
+/* Terminal, Screen, Activity and Report are tools for looking closer: quieter than the
+   result views and set off by a hairline, so the row reads as three views, not seven. */
+.task-view-controls .ui-tabs-trigger[data-tool]:not([data-state="active"]) {
+  color: var(--color-text-muted);
+}
+.task-view-controls .ui-tabs-trigger:not([data-tool]) + .ui-tabs-trigger[data-tool] {
+  position: relative;
+  margin-left: var(--space-5);
+}
+.task-view-controls .ui-tabs-trigger:not([data-tool]) + .ui-tabs-trigger[data-tool]::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--space-3) * -1 - 1px);
+  top: 25%;
+  height: 50%;
+  border-left: 1px solid var(--color-border);
+}
 .task-detail .result-canvas > .ui-tabs-content {
   padding-top: 0;
 }

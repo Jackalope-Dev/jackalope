@@ -1,5 +1,5 @@
 import { isActive } from '@jackalope/contracts/runs';
-import { Badge, Button, Select, SelectItem } from '@jackalope/ui';
+import { Badge, Button, IconButton, Select, SelectItem } from '@jackalope/ui';
 import {
   AlertTriangle,
   ArrowRight,
@@ -44,7 +44,7 @@ import {
 import { usePullRequestStore } from '../../stores/pullRequestStore';
 import { useChangeStats, useWorkSignalsStore } from '../../stores/workSignalsStore';
 import { useWorkViewStore } from '../../stores/workViewStore';
-import { AgentStack } from '../agents/AgentAvatar';
+import { AgentStack, LatestAgent } from '../agents/AgentAvatar';
 import { LiveWorkRow } from '../overview/LiveWorkRow';
 import { ProjectStatusList } from '../overview/ProjectStatusList';
 import { ProjectMark } from '../projects/ProjectMark';
@@ -138,19 +138,6 @@ function DecisionCard({
   const answerHere = !!question && !!run && isActive(run);
   const facts = [decision.changes, ...decision.evidence].filter(Boolean);
   const risk = decision.risk.level === 'medium' || decision.risk.level === 'high';
-  const toggle = (
-    <Button
-      variant={answerHere ? 'secondary' : 'ghost'}
-      size={answerHere ? undefined : 'sm'}
-      className={answerHere ? 'inbox-decision-action' : 'inbox-decision-toggle'}
-      aria-expanded={open}
-      aria-controls={`${id}-more`}
-      onClick={() => setOpen((current) => !current)}
-    >
-      {answerHere ? decision.action : 'Details'}
-      <ChevronDown size={14} aria-hidden="true" className="inbox-decision-chevron" />
-    </Button>
-  );
   return (
     <li
       className="inbox-decision-slot"
@@ -170,48 +157,67 @@ function DecisionCard({
           aria-labelledby={`${id}-title`}
         >
           <div className="inbox-decision-row">
-            <AgentStack agents={presence.agents} state={presence.state} size="md" />
+            <span className="inbox-decision-kind" title={decision.label ?? kind.label}>
+              <KindIcon size={16} aria-hidden="true" />
+            </span>
             <div className="inbox-decision-text">
-              <div className="inbox-decision-meta">
-                <span className="inbox-kind">
-                  <KindIcon size={14} aria-hidden="true" />
-                  {decision.label ?? kind.label}
-                </span>
-                <ProjectTag project={project} />
-                <time dateTime={activityTime(decision.item)}>
-                  {ago(activityTime(decision.item), now)}
-                </time>
-              </div>
-              <h3 id={`${id}-title`}>{decision.title}</h3>
+              {/* The title opens the work; the button beside it is the one call to act on. */}
+              <h3 id={`${id}-title`}>
+                <button
+                  type="button"
+                  className="inbox-decision-title"
+                  onClick={() => openWork(decision.item)}
+                >
+                  {decision.title}
+                </button>
+              </h3>
               <p className="inbox-decision-summary">
-                {decision.decision} <span>{facts.join(' · ')}</span>
+                <span className="inbox-decision-meta">
+                  <span className="inbox-kind">{decision.label ?? kind.label}</span>
+                  <ProjectTag project={project} />
+                  <time dateTime={activityTime(decision.item)}>
+                    {ago(activityTime(decision.item), now)}
+                  </time>
+                </span>
+                <span className="inbox-decision-line">
+                  {decision.decision} <span>{facts.join(' · ')}</span>
+                </span>
               </p>
             </div>
             <div className="inbox-decision-actions">
+              <LatestAgent agents={presence.agents} state={presence.state} size="xs" />
               {answerHere ? (
-                <>
-                  {toggle}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="inbox-decision-toggle"
-                    onClick={() => openWork(decision.item)}
-                  >
-                    Open
-                    <ArrowRight size={14} aria-hidden="true" />
-                  </Button>
-                </>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="inbox-decision-action"
+                  aria-expanded={open}
+                  aria-controls={`${id}-more`}
+                  onClick={() => setOpen((current) => !current)}
+                >
+                  {decision.action}
+                  <ChevronDown size={14} aria-hidden="true" className="inbox-decision-chevron" />
+                </Button>
               ) : (
                 <>
                   <Button
                     variant="secondary"
+                    size="sm"
                     className="inbox-decision-action"
                     onClick={() => openWork(decision.item)}
                   >
                     {question ? 'Open to answer' : decision.action}
-                    <ArrowRight size={14} aria-hidden="true" />
                   </Button>
-                  {toggle}
+                  <IconButton
+                    variant="ghost"
+                    className="inbox-decision-toggle"
+                    label="Details"
+                    aria-expanded={open}
+                    aria-controls={`${id}-more`}
+                    onClick={() => setOpen((current) => !current)}
+                  >
+                    <ChevronDown size={14} aria-hidden="true" className="inbox-decision-chevron" />
+                  </IconButton>
                 </>
               )}
             </div>

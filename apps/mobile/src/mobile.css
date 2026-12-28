@@ -9,6 +9,24 @@
   --safe-right: env(safe-area-inset-right, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
+  /* The phone's own scale over the desktop's dense one: text read at arm's length and
+     rounder corners that suit thumb-sized rows. */
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.5;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.5;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5;
+  --text-lg: 1.125rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.75rem;
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 14px;
+  --radius-2xl: 18px;
+  --radius-3xl: 24px;
 }
 
 .mobile-body {
@@ -88,7 +106,9 @@
   top: 0;
   z-index: 10;
   display: grid;
-  grid-template-columns: minmax(96px, 1fr) minmax(0, auto) minmax(96px, 1fr);
+  /* The sides take only what Back and the actions need, so a long title keeps the room;
+     it slides off centre before it truncates, as on iOS. */
+  grid-template-columns: minmax(min-content, 1fr) minmax(0, auto) minmax(44px, 1fr);
   align-items: center;
   gap: 4px;
   min-height: calc(var(--m-bar-height) + var(--safe-top));

@@ -33,8 +33,8 @@ separate acceptance; smaller responses do not establish general cost or speed ga
   the projects, and once added it holds work like any project.
   Inbox gathers work that needs the person, new results, app alerts (including accounts
   at or near their limits), running work, each project's status with PRs, checks and
-  previews, and pull requests waiting on others across projects. Its cards share one
-  height, a question is answered on its card, and Mod+Shift+U opens the next item that
+  previews, and pull requests waiting on others across projects. Each waiting item is one
+  compact row with one action, a question is answered on its row, and Mod+Shift+U opens the next item that
   needs the person. Library
   shows task screenshots, files agents saved under `.jackalope/artifacts`, pasted
   attachments and images or PDFs a task's latest workspace changed, filtered by project
@@ -242,7 +242,7 @@ separate acceptance; smaller responses do not establish general cost or speed ga
   Git count, and an unread marker for finished work not yet opened; work can be marked
   unread again. Sidebar rows keep their width for the title: they mark finished work whose
   changes have not landed with an icon, and show the changed lines on hover and in the task
-  header. Titles wrap to two lines, a collapsed project shows its counts by status, and a
+  header. Rows are one line each, a collapsed project shows its counts by status, and a
   project's quiet work opens in place from "N more". Mod+1–9 and Ctrl+Tab switch between
   recently opened tasks, chats and plans in the sidebar's order; closing a row never stops
   or archives work. Review is one surface: readiness and the merge or pull request action,

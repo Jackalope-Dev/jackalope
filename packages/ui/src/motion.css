@@ -5,9 +5,11 @@
    `transform` a surface already has. Reduced motion removes them. */
 @layer components {
   :root {
-    --motion-fast: 120ms;
-    --motion-base: 180ms;
-    --motion-slow: 240ms;
+    /* Fast is for anything pressed many times a day (hover, press, menus); base for a
+       surface that appears; slow only for dialogs and whole panels. */
+    --motion-fast: 100ms;
+    --motion-base: 150ms;
+    --motion-slow: 220ms;
     --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
     --ease-in: cubic-bezier(0.4, 0, 1, 1);
     /* Something already on screen travelling to a new resting place, such as a selection:
@@ -74,7 +76,8 @@
     [data-state="delayed-open"],
     [data-state="instant-open"]
   ) {
-    animation: ui-drop-in var(--motion-base) var(--ease-out);
+    /* Opened dozens of times a day, so they arrive at once. */
+    animation: ui-drop-in var(--motion-fast) var(--ease-out);
   }
   :is(.ui-menu, .ui-popover, .ui-tooltip, .themed-select-menu, .workspace-menu)[data-side="top"] {
     --ui-drop-offset: 4px;

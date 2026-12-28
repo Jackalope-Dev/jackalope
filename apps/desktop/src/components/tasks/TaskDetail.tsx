@@ -791,12 +791,13 @@ export function TaskDetail({
               { value: 'result', label: 'Result' },
               { value: 'changes', label: 'Review' },
               { value: 'preview', label: 'Preview' },
-              { value: 'terminal', label: 'Terminal' },
-              { value: 'screen', label: 'Screen' },
-              { value: 'activity', label: 'Activity' },
-              ...(reported ? [{ value: 'report', label: 'Report' }] : []),
-            ].map(({ value, label }) => (
-              <Tabs.Trigger key={value} value={value}>
+              // What the work produced leads; the tools for looking closer follow, quieter.
+              { value: 'terminal', label: 'Terminal', tool: true },
+              { value: 'screen', label: 'Screen', tool: true },
+              { value: 'activity', label: 'Activity', tool: true },
+              ...(reported ? [{ value: 'report', label: 'Report', tool: true }] : []),
+            ].map(({ value, label, tool }: { value: string; label: string; tool?: boolean }) => (
+              <Tabs.Trigger key={value} value={value} data-tool={tool || undefined}>
                 {label}
               </Tabs.Trigger>
             ))}
