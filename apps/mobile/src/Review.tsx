@@ -119,7 +119,7 @@ export function Review({ review, changes }: { review: ReviewData; changes?: Remo
         </Button>
       </div>
       {review.note && <p className="mobile-note">{review.note}</p>}
-      <ul className="mobile-diff-files mobile-card mobile-glass">
+      <ul className="mobile-diff-files mobile-card">
         {files.map((file) => (
           <FileCard
             key={file.path}

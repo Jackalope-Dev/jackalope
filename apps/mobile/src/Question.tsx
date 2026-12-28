@@ -395,7 +395,7 @@ export function Question({
   }
   return (
     <section
-      className="mobile-question mobile-glass"
+      className="mobile-question mobile-card"
       data-answered={answered || undefined}
       aria-label={label}
     >
