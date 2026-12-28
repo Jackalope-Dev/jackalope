@@ -64,8 +64,10 @@ walks through short steps with a few related choices each and validates per step
 editing something already set up shows every section on one page for quick changes.
 
 A task is conversation first: Result, the conversation, stays on screen, and any other
-section (Review, Preview, then the quieter tools Terminal, Screen, Activity and Report
-after a hairline) opens beside it as a panel that scrolls on its own. Below the width that
+section (Review, Preview, then the quieter Screen after a hairline) opens beside it as a
+panel that scrolls on its own. Activity and Report open from the conversation and show as
+a tab only while open. The terminal is a drawer under whichever view is open, toggled from
+the tab row, and keeps its session while closed. Below the width that
 fits both, the section takes the conversation's place. Choosing Result closes the panel,
 and the panel's expand button gives it the full width for a long review. A conversation
 follows the same rule: Review, Preview, Terminal and Screen open beside the transcript and

@@ -31,6 +31,8 @@ import {
   MoreHorizontal,
   Square,
   SquareArrowOutUpRight,
+  SquareTerminal,
+  X,
 } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
@@ -154,8 +156,14 @@ export function TaskDetail({
       ? 'activity'
       : savedTab === 'delivery'
         ? 'changes'
-        : (savedTab ?? 'result'),
+        : savedTab === 'terminal'
+          ? 'result'
+          : (savedTab ?? 'result'),
   );
+  // The terminal is a drawer under the open view; a task last left on it reopens it.
+  const [terminalOpen, setTerminalOpen] = useState(savedTab === 'terminal');
+  const [terminalSeen, setTerminalSeen] = useState(terminalOpen);
+  if (terminalOpen && !terminalSeen) setTerminalSeen(true);
   const [detailsOpen, setDetailsOpen] = useState(savedTab === 'context');
   const [reviewSection, setReviewSection] = useState<ReviewSection>(
     savedTab === 'delivery' ? 'delivery' : 'changes',
@@ -287,7 +295,8 @@ export function TaskDetail({
         ?.querySelector<HTMLElement>('button, input, textarea')
         ?.focus();
     } else {
-      setTab(['integrate', 'verify', 'delivery'].includes(section) ? 'changes' : section);
+      if (section === 'terminal') setTerminalOpen(true);
+      else setTab(['integrate', 'verify', 'delivery'].includes(section) ? 'changes' : section);
       if (section === 'verify') setReviewSection('checks');
       if (section === 'delivery') setReviewSection('delivery');
       if (section === 'integrate') {
@@ -804,11 +813,14 @@ export function TaskDetail({
               { value: 'result', label: 'Result' },
               { value: 'changes', label: 'Review' },
               { value: 'preview', label: 'Preview' },
-              // What the work produced leads; the tools for looking closer follow, quieter.
-              { value: 'terminal', label: 'Terminal', tool: true },
+              // What the work produced leads; the agent's screen follows, quieter. Activity
+              // and Report open from the conversation and show as a tab only while open;
+              // the terminal is a drawer under all of them.
               { value: 'screen', label: 'Screen', tool: true },
-              { value: 'activity', label: 'Activity', tool: true },
-              ...(reported ? [{ value: 'report', label: 'Report', tool: true }] : []),
+              ...(tab === 'activity' ? [{ value: 'activity', label: 'Activity', tool: true }] : []),
+              ...(tab === 'report' && reported
+                ? [{ value: 'report', label: 'Report', tool: true }]
+                : []),
             ].map(({ value, label, tool }: { value: string; label: string; tool?: boolean }) => (
               <Tabs.Trigger key={value} value={value} data-tool={tool || undefined}>
                 {label}
@@ -816,6 +828,17 @@ export function TaskDetail({
             ))}
           </Tabs.List>
           <div className="task-view-actions">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="task-terminal-toggle"
+              aria-pressed={terminalOpen}
+              aria-controls="task-terminal-drawer"
+              onClick={() => setTerminalOpen((open) => !open)}
+            >
+              <SquareTerminal size={15} aria-hidden="true" />
+              Terminal
+            </Button>
             {tab !== 'result' && (
               <IconButton
                 variant="ghost"
@@ -934,6 +957,10 @@ export function TaskDetail({
                 <TaskReportLink attempts={attempts} onOpen={() => setTab('report')} />
               </Suspense>
             )}
+            <button type="button" className="task-activity-link" onClick={() => setTab('activity')}>
+              See what the agent did
+              <ChevronRight size={14} aria-hidden="true" />
+            </button>
           </Tabs.Content>
           {((!active && run.workspace) || tab === 'changes') && (
             <Tabs.Content value="changes" forceMount hidden={tab !== 'changes'}>
@@ -1064,11 +1091,6 @@ export function TaskDetail({
               )}
             </Disclosure>
           </Tabs.Content>
-          <Tabs.Content value="terminal">
-            <Suspense fallback={<p>Loading terminal…</p>}>
-              <TaskTerminal run={run} />
-            </Suspense>
-          </Tabs.Content>
           <Tabs.Content value="screen">
             <AgentScreen run={run} visible={tab === 'screen'} />
           </Tabs.Content>
@@ -1088,6 +1110,34 @@ export function TaskDetail({
             )}
           </Tabs.Content>
         </div>
+        {/* The terminal sits under whichever view is open, so a command runs beside the
+            conversation or the review. Once opened it stays mounted, so closing the drawer
+            does not end its session. */}
+        {terminalSeen && (
+          <section
+            id="task-terminal-drawer"
+            className="task-terminal-drawer"
+            aria-label="Terminal"
+            hidden={!terminalOpen}
+          >
+            <header>
+              <h3>Terminal</h3>
+              {workspaceActions.popOut && (
+                <PopOutButton pane="terminal" onPopOut={workspaceActions.popOut} />
+              )}
+              <IconButton
+                variant="ghost"
+                label="Close terminal"
+                onClick={() => setTerminalOpen(false)}
+              >
+                <X size={16} />
+              </IconButton>
+            </header>
+            <Suspense fallback={<p>Loading terminal…</p>}>
+              <TaskTerminal run={run} />
+            </Suspense>
+          </section>
+        )}
       </Tabs.Root>
       {isLatest && (
         <TaskFollowUpPanel

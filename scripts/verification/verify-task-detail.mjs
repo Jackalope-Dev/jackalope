@@ -122,7 +122,8 @@ try {
     await page.screenshot({ path: `${output}/load-failure.png` });
     throw error;
   }
-  assert.equal(await page.getByRole('tab').count(), 6);
+  // Result, Review, Preview and Screen; Activity and Report join only while open.
+  assert.equal(await page.getByRole('tab').count(), 4);
   const tabs = page.getByRole('tablist', { name: 'Task sections' });
   await tabs.getByRole('tab', { name: 'Result', exact: true }).focus();
   await page.keyboard.press('ArrowRight');
@@ -134,7 +135,9 @@ try {
     await tabs.getByRole('tab', { name: 'Review', exact: true }).getAttribute('aria-selected'),
     'true',
   );
-  await tabs.getByRole('tab', { name: 'Activity', exact: true }).click();
+  // Activity opens from the conversation and shows as a tab only while open.
+  await page.getByRole('button', { name: 'See what the agent did', exact: true }).click();
+  await tabs.getByRole('tab', { name: 'Activity', exact: true }).waitFor();
   await page.getByRole('searchbox', { name: 'Search activity' }).fill('arrow-key');
   assert.equal(await page.locator('.task-activity-list > li').count(), 1);
   await page
@@ -266,7 +269,7 @@ try {
     for (const appearance of ['light', 'dark']) {
       await page.evaluate((value) => window.taskFixture.theme(value), appearance);
       const originalBounds = await tabs.boundingBox();
-      for (const name of ['Result', 'Review', 'Preview', 'Activity']) {
+      for (const name of ['Result', 'Review', 'Preview', 'Screen']) {
         await tabs.getByRole('tab', { name, exact: true }).click();
         const bounds = await tabs.boundingBox();
         assert.ok(Math.abs(bounds.x - originalBounds.x) < 1, `${name} keeps the left gutter`);

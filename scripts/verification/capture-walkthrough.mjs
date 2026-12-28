@@ -134,10 +134,13 @@ try {
   });
   // The headline action leads to the pull request when one is followed.
   await step('task-pull-request', () => button('Fix checks').click());
-  for (const name of ['Review', 'Activity'])
-    await step(`task-${slug(name)}`, () =>
-      main.getByRole('tab', { name, exact: false }).first().click(),
-    );
+  await step('task-review', () => main.getByRole('tab', { name: 'Review' }).first().click());
+  await step('task-terminal', () => button('Terminal').click());
+  await button('Close terminal').click();
+  await step('task-activity', async () => {
+    await main.getByRole('tab', { name: 'Result', exact: true }).click();
+    await button('See what the agent did').click();
+  });
   await step('task-question', () =>
     page.locator('.work-sidebar-item', { hasText: 'Rename the billing' }).click(),
   );

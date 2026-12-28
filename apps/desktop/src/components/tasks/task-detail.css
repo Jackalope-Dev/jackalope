@@ -90,8 +90,8 @@
   padding-bottom: 8px;
   border-bottom: 1px solid var(--color-border);
 }
-/* Terminal, Screen, Activity and Report are tools for looking closer: quieter than the
-   result views and set off by a hairline, so the row reads as three views, not seven. */
+/* Screen, and Activity or Report while open, are for looking closer: quieter than the
+   result views and set off by a hairline. */
 .task-view-controls .ui-tabs-trigger[data-tool]:not([data-state="active"]) {
   color: var(--color-text-muted);
 }
@@ -445,4 +445,51 @@
   .task-working-area .task-panel-focus {
     display: none;
   }
+}
+
+/* The terminal drawer: under the open view, a third of the height, with its own header. */
+.task-terminal-toggle[aria-pressed="true"] {
+  background: var(--color-surface-hover);
+  color: var(--color-text-primary);
+}
+.task-terminal-drawer {
+  display: flex;
+  flex: 0 0 clamp(180px, 38%, 420px);
+  flex-direction: column;
+  min-height: 0;
+  border-top: 1px solid var(--color-border);
+}
+.task-terminal-drawer[hidden] {
+  display: none;
+}
+.task-terminal-drawer > header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+}
+.task-terminal-drawer > header > h3 {
+  flex: 1;
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+.task-terminal-drawer > :not(header) {
+  flex: 1;
+  min-height: 0;
+}
+.task-activity-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  align-self: flex-start;
+  margin-top: var(--space-5);
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+.task-activity-link:is(:hover, :focus-visible) {
+  color: var(--color-text-primary);
 }
