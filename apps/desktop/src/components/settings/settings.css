@@ -354,7 +354,10 @@
 }
 .settings-page .settings-search {
   max-width: 360px;
-  flex: 1;
+  flex: 1 1 240px;
+}
+.settings-page > .workspace-heading > div:first-child {
+  flex-basis: 8rem;
 }
 .settings-page .settings-nav-item {
   min-height: var(--control-height-compact, 32px);

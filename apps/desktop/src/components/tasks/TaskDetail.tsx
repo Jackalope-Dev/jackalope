@@ -8,6 +8,7 @@ import {
   DialogHeader,
   Disclosure,
   DisclosureSummary,
+  IconButton,
   InlineNotice,
   DropdownMenu as Menu,
   Select,
@@ -25,6 +26,8 @@ import {
   GitBranch,
   ListTree,
   MailPlus,
+  Maximize2,
+  Minimize2,
   MoreHorizontal,
   Square,
   SquareArrowOutUpRight,
@@ -143,6 +146,8 @@ export function TaskDetail({
   const [acting, setActing] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const workRequest = useWorkViewStore((state) => state.request);
+  // A section opened beside the conversation can take the full width, for a long review.
+  const [panelFull, setPanelFull] = useState(false);
   const savedTab = useWorkViewStore.getState().reading[run.taskId];
   const [tab, setTab] = useState(
     savedTab === 'context'
@@ -789,6 +794,7 @@ export function TaskDetail({
       <Tabs.Root
         className="task-working-area"
         data-panel={tab !== 'result' || undefined}
+        data-full={(tab !== 'result' && panelFull) || undefined}
         value={tab}
         onValueChange={setTab}
       >
@@ -809,9 +815,22 @@ export function TaskDetail({
               </Tabs.Trigger>
             ))}
           </Tabs.List>
-          {workspaceActions.popOut && isPopOutPane(tab) && (
-            <PopOutButton pane={tab} onPopOut={workspaceActions.popOut} />
-          )}
+          <div className="task-view-actions">
+            {tab !== 'result' && (
+              <IconButton
+                variant="ghost"
+                className="task-panel-focus"
+                label={panelFull ? 'Show the conversation beside this' : 'Give this the full width'}
+                aria-pressed={panelFull}
+                onClick={() => setPanelFull((current) => !current)}
+              >
+                {panelFull ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+              </IconButton>
+            )}
+            {workspaceActions.popOut && isPopOutPane(tab) && (
+              <PopOutButton pane={tab} onPopOut={workspaceActions.popOut} />
+            )}
+          </div>
         </div>
         <div className="result-canvas">
           <Tabs.Content value="result" forceMount className="task-result-column">

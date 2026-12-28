@@ -447,7 +447,9 @@ export function InboxPage({
       <div className="inbox-section-heading">
         <h2 id="inbox-needs" className="inbox-section-title">
           {queueBeside ? 'Up next' : 'Needs you'}{' '}
-          <span className="inbox-count">{decisions.length}</span>
+          <span className="inbox-count">
+            {queueBeside ? `1 of ${decisions.length}` : decisions.length}
+          </span>
         </h2>
         {nextKey && (
           <p className="inbox-key-hint">

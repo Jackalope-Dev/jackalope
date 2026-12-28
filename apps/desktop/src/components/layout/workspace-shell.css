@@ -688,6 +688,11 @@ button.project-tree-toggle:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Row actions lie over the row's end; the title fades out under them instead of being
+   cut mid-letter. */
+.work-sidebar-row:is(:hover, :focus-within) .work-sidebar-title {
+  mask-image: linear-gradient(to right, #000 calc(100% - 64px), transparent calc(100% - 44px));
+}
 .work-sidebar-item[data-unread] .work-sidebar-title {
   font-weight: 600;
 }
@@ -1561,4 +1566,15 @@ html[data-window-glass] .workspace-shell .workspace-navigation {
 .workspace-shell .workspace-navigation:not([data-collapsed]) .workspace-setup .workspace-settings {
   margin-top: 0;
   margin-left: auto;
+}
+
+/* The lists end in a short fade, so a row cut by the foot reads as "more below". */
+.workspace-navigation:not([data-collapsed]) :is(.project-tree, .inbox-queue) {
+  padding-bottom: var(--space-5);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent);
+}
+/* Away from Work, the open item is remembered but not on screen: its row is marked, not lit. */
+.workspace-navigation[data-away] :is(.work-sidebar-item, .queue-row)[aria-current="page"] {
+  background: transparent;
+  box-shadow: inset 2px 0 0 var(--color-border);
 }

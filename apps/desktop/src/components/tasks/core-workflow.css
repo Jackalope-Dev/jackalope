@@ -132,7 +132,7 @@
   max-width: 760px;
 }
 .task-home[data-focus] > .live-start-embedded {
-  margin-top: clamp(24px, 14vh, 160px);
+  margin-top: clamp(16px, 6vh, 72px);
 }
 .task-home[data-focus] .live-start-composer:not(:focus-within, .is-never) textarea {
   min-height: 88px;

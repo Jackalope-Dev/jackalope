@@ -40,6 +40,9 @@
 }
 /* Sub-views sit above the page heading at the same gutter; the control carries its own track. */
 .workspace-subnavigation {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
   flex-shrink: 0;
   min-width: 0;
   padding: 12px var(--workspace-gutter, 20px) 0;
@@ -47,7 +50,7 @@
 /* Actions stay on the title row; long descriptions wrap beside them instead. */
 .workspace-heading {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px 24px;
@@ -58,12 +61,13 @@
   min-width: 0;
   max-width: 65ch;
 }
+/* The text keeps a readable measure; actions drop below it before they squeeze it. */
 .workspace-heading > div:first-child {
-  flex: 1 1 auto;
+  flex: 1 1 20rem;
 }
 .workspace-heading > :not(:first-child) {
   flex-shrink: 0;
-  max-width: 60%;
+  max-width: 100%;
 }
 .workspace-actions {
   display: flex;

@@ -66,7 +66,8 @@ editing something already set up shows every section on one page for quick chang
 A task is conversation first: Result, the conversation, stays on screen, and any other
 section (Review, Preview, then the quieter tools Terminal, Screen, Activity and Report
 after a hairline) opens beside it as a panel that scrolls on its own. Below the width that
-fits both, the section takes the conversation's place. Choosing Result closes the panel. A page or conversation header is one block with a single divider beneath it; stacked
+fits both, the section takes the conversation's place. Choosing Result closes the panel,
+and the panel's expand button gives it the full width for a long review. A page or conversation header is one block with a single divider beneath it; stacked
 bars share its surface instead of adding rules. Keep one primary action visible and
 group secondary actions such as pause, stop and reopen in an options menu. Link to more
 of a list with `NoticeRow` (quiet surface, info icon, arrow), not an underlined inline
@@ -216,8 +217,14 @@ two lines (title, then kind, project and age) and opens its work beside the queu
 list stays put while they work down it, and arrow keys move between rows. Projects files
 the work: favorite projects and work as tiles, then project folders and the projects
 outside them, each project with its pinned work, folders, live work and an "N more" row that brings the quiet rest into the list in place.
-Under either reading, one row of icons holds the pages visited now and then: Library,
-Agents and Settings. Agents is one section for who does the work and what they can use
+The status items sit at the sidebar's foot as one row of quiet icons with the branch named
+(branch and changes, Terminal, account allowance, Devices, the companion), so no bar runs
+across the window and content keeps the full height; "status bar" below means this row.
+Under it, one row of icons holds the pages visited now and then: Library,
+Agents and Settings. A settled call in the Inbox queue (answered, merged, or the agent
+moved on) hands over to the next one after a beat unless the person opened something else.
+A section's tab row lists the views used daily; the rest sit under "More" beside it and
+show as a tab only while open (a project lists Overview, Changes and Plans). Agents is one section for who does the work and what they can use
 (Installed, Bots, Schedules, Tools, Usage); a bot waiting on the person opens it at Bots.
 Tools holds Connections, Marketplace, Apps, Skills and Plugins as pages linked by one row
 under the heading. Work's home is the composer: while the sidebar lists the work, the page

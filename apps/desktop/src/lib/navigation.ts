@@ -52,6 +52,8 @@ interface ViewEntry {
   within?: string;
   /** The name the in-app helper opens this view by; Rust checks it against helper-destinations.json. */
   helper?: string;
+  /** Reached from "More" in its group's subnavigation; shown as a tab only while open. */
+  more?: boolean;
   /** Left out of subnavigation and the project menu unless open (or Swarm is connected). */
   listed?: 'when-open' | 'when-swarm';
 }
@@ -110,6 +112,7 @@ export const WORKSPACE_VIEWS = [
     description: 'Project: inspect and clean up branches.',
     icon: GitBranch,
     group: 'project',
+    more: true,
     feature: 'worktrees',
   },
   {
@@ -119,6 +122,7 @@ export const WORKSPACE_VIEWS = [
     description: 'Explore codebase dependencies and project worktrees.',
     icon: Network,
     group: 'project',
+    more: true,
     feature: 'codebase',
   },
   {
@@ -128,6 +132,7 @@ export const WORKSPACE_VIEWS = [
     description: 'Project: repository context, saved lessons and workflows.',
     icon: BookOpen,
     group: 'project',
+    more: true,
     feature: 'knowledge',
   },
   {
@@ -137,6 +142,7 @@ export const WORKSPACE_VIEWS = [
     description: 'Project: view, edit and create repository TODOs and roadmaps.',
     icon: ListTodo,
     group: 'project',
+    more: true,
     feature: 'project',
   },
   {
@@ -172,6 +178,7 @@ export const WORKSPACE_VIEWS = [
     description: 'Repository preferences, instructions and verification.',
     icon: Settings2,
     group: 'project',
+    more: true,
     feature: 'settings',
   },
   {
@@ -343,6 +350,11 @@ export function viewLabel(id: ActiveTab) {
 /** The subnavigation item that stays highlighted while `id` is open. */
 export function highlightedView(id: ActiveTab) {
   return (workspaceView(id).within as ActiveTab | undefined) ?? id;
+}
+
+/** Whether a view sits under "More" in its group's subnavigation. */
+export function isMoreView(view: { id: ActiveTab }) {
+  return !!workspaceView(view.id).more;
 }
 
 export const PRIMARY_VIEWS = WORKSPACE_VIEWS.filter((item) => 'primary' in item && item.primary);

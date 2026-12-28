@@ -179,9 +179,9 @@ export function AuditLogWorkspace() {
                 setConfirmClear(false);
                 setSelectedProjectFilter(value);
               }}
-              className="h-11 max-w-full"
+              className="max-w-full"
             >
-              <SelectItem value="all">All Projects</SelectItem>
+              <SelectItem value="all">All projects</SelectItem>
               <SelectItem value="global">Global / Jackalope Workspace</SelectItem>
               {projects.map((p) => (
                 <SelectItem key={p.id} value={p.id}>
@@ -209,9 +209,8 @@ export function AuditLogWorkspace() {
               aria-label="Filter by severity"
               value={selectedSeverity}
               onValueChange={(value) => setSelectedSeverity(value as AuditSeverity | 'all')}
-              className="h-11"
             >
-              <SelectItem value="all">All Severities</SelectItem>
+              <SelectItem value="all">All severities</SelectItem>
               <SelectItem value="info">Info only</SelectItem>
               <SelectItem value="success">Success only</SelectItem>
               <SelectItem value="warning">Warnings only</SelectItem>

@@ -92,6 +92,7 @@ import {
   DEFAULT_WORKSPACE_TAB,
   groupViews,
   highlightedView,
+  isMoreView,
   type PageTab,
   PRIMARY_VIEWS,
   viewLabel,
@@ -665,6 +666,7 @@ export function Shell({
           id="workspace-navigation"
           className="workspace-navigation"
           data-collapsed={navCollapsed || undefined}
+          data-away={activeTab !== 'kanban' || undefined}
           style={
             navWidth === undefined
               ? undefined
@@ -857,7 +859,12 @@ export function Shell({
               label={`${view.group.charAt(0).toUpperCase()}${view.group.slice(1)} views`}
               value={highlightedView(activeTab)}
               onChange={navigate}
-              items={subnavigation.map((item) => ({ id: item.id, label: viewLabel(item.id) }))}
+              items={subnavigation
+                .filter((item) => !isMoreView(item) || item.id === highlightedView(activeTab))
+                .map((item) => ({ id: item.id, label: viewLabel(item.id) }))}
+              more={subnavigation
+                .filter((item) => isMoreView(item) && item.id !== highlightedView(activeTab))
+                .map((item) => ({ id: item.id, label: viewLabel(item.id) }))}
             />
           )}
           {commandError && (
