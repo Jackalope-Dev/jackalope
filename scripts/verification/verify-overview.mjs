@@ -147,6 +147,21 @@ try {
 
     // Inbox: the finished conversation is not running, and live work shows its project.
     await page.getByRole('button', { name: 'Inbox', exact: true }).click();
+    // Beside the sidebar's queue the page leads with the next call alone, laid out in full.
+    await page.locator('.queue-row').first().waitFor();
+    await page.locator('.inbox-decision').first().waitFor();
+    assert.equal(
+      await page.locator('.inbox-decision:visible').count(),
+      1,
+      'the page shows only the next call beside the queue',
+    );
+    assert.ok(
+      (await page.locator('#queue-needs').innerText()).includes('Needs you'),
+      'the queue lists what needs the person',
+    );
+    await shots('inbox-queue');
+    // With the sidebar folded to icons, the page lists everything itself.
+    await page.getByRole('button', { name: 'Collapse sidebar', exact: true }).click();
     const rail = page.locator('section[aria-labelledby="inbox-running"]');
     await rail.waitFor();
     const rows = await rail.locator('.live-row').allInnerTexts();

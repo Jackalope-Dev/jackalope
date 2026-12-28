@@ -142,18 +142,12 @@ try {
     page.locator('.work-sidebar-item', { hasText: 'Rename the billing' }).click(),
   );
   await step('inbox', () => sidebar.getByRole('button', { name: 'Inbox', exact: true }).click());
-  // A question is answered in place; other cards open their details.
-  await step('inbox-answer', () =>
-    main
-      .locator('.inbox-decision', { hasText: 'Which rollout' })
-      .getByRole('button', { name: 'Answer' })
-      .click(),
-  );
-  await step('inbox-details', () =>
-    main.locator('.inbox-decision').nth(2).getByRole('button', { name: 'Details' }).click(),
-  );
-  // The sidebar at scale: a project's quiet work in place, then the project collapsed.
-  await step('sidebar-more', () => page.locator('.work-sidebar-more').first().click());
+  // The sidebar's queue opens work beside it; the page leads with the next call.
+  await step('inbox-queue-open', () => page.locator('.queue-row').nth(2).click());
+  await step('sidebar-more', async () => {
+    await sidebar.getByRole('button', { name: 'Projects', exact: true }).click();
+    await page.locator('.work-sidebar-more').first().click();
+  });
   // The pointer leaves the row: its counts by status give way to the row's actions on hover.
   await step('sidebar-collapsed', async () => {
     await page.getByRole('button', { name: 'Collapse Atlas', exact: true }).click();
@@ -197,7 +191,10 @@ try {
   await tabs('project');
 
   // Bots.
-  await step('bots-overview', () => button('Bots').click());
+  await step('bots-overview', async () => {
+    await button('Agents').click();
+    await main.getByRole('button', { name: 'Bots', exact: true }).first().click();
+  });
   await step('bots-options', () => button('Bot options').click());
   await dismiss();
   await step('bots-new-bot', () => button('New bot').click());
@@ -212,10 +209,6 @@ try {
     page.locator('.bots-roster-item').nth(1).click({ button: 'right' }),
   );
   await dismiss();
-  await button('Bots')
-    .click()
-    .catch(() => {});
-  await tabs('bots');
 
   // Agents and its sub-pages.
   await step('agents', () => button('Agents').click());

@@ -1,0 +1,134 @@
+/* The sidebar's Inbox reading. Rows are two lines: the work's title, then what kind of
+   call it is, its project and its age, so a row can be judged without opening it. */
+.inbox-queue {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-height: 0;
+  margin-top: var(--space-4);
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.queue-section {
+  display: grid;
+  gap: var(--space-1);
+}
+.queue-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0 var(--space-4);
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: var(--control-height-compact);
+}
+.queue-count {
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+.queue-kbd {
+  margin-left: auto;
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 400;
+}
+.queue-rows {
+  display: grid;
+  gap: 1px;
+}
+.queue-row {
+  --tone: var(--color-accent-ink);
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  color: var(--color-text-primary);
+  text-align: left;
+}
+.queue-row[data-tone="warning"] {
+  --tone: var(--color-warning);
+}
+.queue-row[data-tone="success"] {
+  --tone: var(--color-success);
+}
+.queue-row[data-tone="muted"] {
+  --tone: var(--color-text-muted);
+}
+.queue-row:hover:not(:disabled) {
+  background: var(--color-surface-hover);
+}
+.queue-row[aria-current="page"] {
+  background: var(--color-accent-subtle);
+}
+.queue-row:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: -2px;
+}
+.queue-mark {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--tone) 14%, transparent);
+  color: var(--tone);
+}
+.queue-mark[data-plain] {
+  background: transparent;
+}
+.queue-text {
+  display: grid;
+  flex: 1;
+  gap: 1px;
+  min-width: 0;
+}
+.queue-title,
+.queue-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.queue-title {
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: 1.35;
+}
+.queue-row[aria-current="page"] .queue-title {
+  color: var(--color-accent-ink);
+}
+.queue-meta {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.35;
+}
+.queue-meta > span + span::before {
+  content: " · ";
+}
+.queue-kind {
+  color: var(--tone);
+}
+.queue-time {
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+.queue-calm {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+.queue-calm svg {
+  color: var(--color-success);
+}

@@ -130,8 +130,11 @@ separate acceptance; smaller responses do not establish general cost or speed ga
   keeps in it between turns are stopped, so merge and clean up works on Windows; a folder
   another program still holds is refused before Git runs and reported. Native acceptance
   remains open.
-- The workspace has one layout: a collapsible project sidebar beside the open
-  item, with review, preview, terminal or activity next to its conversation. The work
+- The workspace has one layout: a collapsible sidebar beside the open
+  item, with review, preview, terminal or activity next to its conversation. The sidebar
+  switches between Inbox, a queue across projects of what needs you, what is running and
+  what waits on others, and Projects, the same work filed by project. Bots and Schedules
+  are pages of the Agents section. The work
   list offers list and board views, and its filters save per project.
   Needs you prioritizes recovery and questions, then older reviews. Task context
   retains a compact visit receipt, workspace identity and checks.

@@ -431,18 +431,8 @@ button.project-tree-toggle:hover {
   font-weight: 500;
   white-space: nowrap;
 }
-/* The key is a reminder for the pointer already on the row; the count is the news. */
-.workspace-shell .workspace-nav-item:not(:hover, :focus-visible) .workspace-nav-kbd {
-  display: none;
-}
 .workspace-shell .workspace-nav-kbd + .workspace-nav-count {
   margin-left: 0;
-}
-.workspace-shell
-  .workspace-nav-item:not(:hover, :focus-visible)
-  .workspace-nav-kbd
-  + .workspace-nav-count {
-  margin-left: auto;
 }
 .workspace-shell .workspace-navigation[data-collapsed] .workspace-nav-kbd {
   display: none;
@@ -934,7 +924,7 @@ button.project-tree-toggle:hover {
   .workspace-shell .workspace-settings {
     margin-top: 0;
   }
-  .workspace-shell :is(.project-tree, .project-rail, .workspace-navigation-resizer) {
+  .workspace-shell :is(.project-tree, .project-rail, .inbox-queue, .workspace-navigation-resizer) {
     display: none;
   }
 }
@@ -1487,4 +1477,69 @@ html[data-window-glass] .workspace-shell .app-titlebar-center .command-trigger.c
 /* A frosted window tints the sidebar as its own pane, so it keeps the room a card needs. */
 html[data-window-glass] .workspace-shell .workspace-navigation {
   padding: 6px;
+}
+
+/* Inbox | Projects: one track, two readings of the sidebar. The chosen one is raised. */
+.workspace-shell .workspace-navigation:not([data-collapsed]) .workspace-mode {
+  flex-direction: row;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-hover);
+}
+.workspace-shell .workspace-navigation:not([data-collapsed]) .workspace-mode .workspace-nav-item {
+  flex: 1;
+  justify-content: center;
+  width: auto;
+  min-width: 0;
+  border-radius: var(--radius-md);
+  color: var(--color-text-secondary);
+}
+.workspace-shell
+  .workspace-navigation:not([data-collapsed])
+  .workspace-mode
+  .workspace-nav-item[data-active] {
+  background: var(--color-surface-elevated);
+  box-shadow: var(--shadow-sm, 0 1px 2px rgb(0 0 0 / 0.12));
+  color: var(--color-text-primary);
+  font-weight: 500;
+}
+.workspace-shell .workspace-navigation:not([data-collapsed]) .workspace-mode .workspace-nav-count {
+  margin-left: 0;
+}
+/* Pages visited now and then are one row of icons under the list; each names itself on
+   hover and to assistive technology. */
+.workspace-shell .workspace-navigation:not([data-collapsed]) .workspace-setup {
+  flex-direction: row;
+  align-items: center;
+  gap: 2px;
+}
+.workspace-shell .workspace-navigation:not([data-collapsed]) .workspace-setup .workspace-nav-item {
+  position: relative;
+  justify-content: center;
+  width: var(--control-height);
+  height: var(--control-height);
+  padding: 0;
+}
+.workspace-shell
+  .workspace-navigation:not([data-collapsed])
+  .workspace-setup
+  .workspace-nav-item
+  > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.workspace-shell .workspace-navigation:not([data-collapsed]) .workspace-setup .workspace-nav-count {
+  position: absolute;
+  top: 0;
+  right: 0;
+  margin: 0;
+}
+.workspace-shell .workspace-navigation:not([data-collapsed]) .workspace-setup .workspace-settings {
+  margin-top: 0;
+  margin-left: auto;
 }

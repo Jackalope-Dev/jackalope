@@ -619,3 +619,25 @@
   width: 16px;
   height: 16px;
 }
+
+/* Beside the sidebar's queue the page does not repeat it: the next call is laid out in
+   full and ready to act on, and the rail keeps what the queue does not show. Below the
+   width where the sidebar folds away, the page lists everything again. */
+@media (min-width: 761px) {
+  .inbox-page[data-queue] .inbox-decision-slot:not(:first-child),
+  .inbox-page[data-queue] .inbox-key-hint,
+  .inbox-page[data-queue]
+    :is(section[aria-labelledby="inbox-running"], section[aria-labelledby="inbox-others"]) {
+    display: none;
+  }
+}
+.inbox-decision[data-featured] {
+  border-color: color-mix(in srgb, var(--tone) 40%, var(--color-border));
+}
+.inbox-decision[data-featured] .inbox-decision-title {
+  font-size: var(--text-base);
+}
+.inbox-decision[data-featured] .inbox-decision-line,
+.inbox-decision[data-featured] :is(.inbox-decision-toggle, .inbox-decision-action[aria-expanded]) {
+  display: none;
+}

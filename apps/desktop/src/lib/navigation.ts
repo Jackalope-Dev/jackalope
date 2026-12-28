@@ -27,7 +27,7 @@ import {
 } from 'lucide-react';
 import { openExternalUrl } from './native/env.ts';
 import type { SettingsCategory } from './settings-categories';
-export type ViewGroup = 'tasks' | 'library' | 'bots' | 'hosts' | 'project' | 'agents' | 'settings';
+export type ViewGroup = 'tasks' | 'library' | 'hosts' | 'project' | 'agents' | 'settings';
 
 /**
  * Every workspace view. Shell renders each page from workspace-views.tsx, records the
@@ -76,24 +76,6 @@ export const WORKSPACE_VIEWS = [
     group: 'library',
     feature: 'tasks',
     keywords: 'gallery artifacts screenshots captures images attachments files output',
-  },
-  {
-    id: 'bots',
-    label: 'Bots',
-    description: 'Saved agents with their own role, model, apps and routines.',
-    icon: BotMessageSquare,
-    group: 'bots',
-    primary: true,
-    feature: 'agents',
-  },
-  {
-    id: 'schedules',
-    helper: 'schedules',
-    label: 'Schedules',
-    description: 'Bots: recurring tasks and their run history.',
-    icon: CalendarClock,
-    group: 'bots',
-    feature: 'schedules',
   },
   {
     id: 'remote-hosts',
@@ -196,11 +178,29 @@ export const WORKSPACE_VIEWS = [
     id: 'agents',
     helper: 'agents',
     label: 'Agents',
+    shortLabel: 'Installed',
     description: 'Install and sign in to agents, and choose defaults.',
     icon: Bot,
     group: 'agents',
     primary: true,
     feature: 'agents',
+  },
+  {
+    id: 'bots',
+    label: 'Bots',
+    description: 'Saved agents with their own role, model, apps and routines.',
+    icon: BotMessageSquare,
+    group: 'agents',
+    feature: 'agents',
+  },
+  {
+    id: 'schedules',
+    helper: 'schedules',
+    label: 'Schedules',
+    description: 'Bots: recurring tasks and their run history.',
+    icon: CalendarClock,
+    group: 'agents',
+    feature: 'schedules',
   },
   {
     id: 'mcps',
