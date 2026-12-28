@@ -1479,29 +1479,44 @@ html[data-window-glass] .workspace-shell .workspace-navigation {
 }
 
 /* Inbox | Projects: one track, two readings of the sidebar. The chosen one is raised. */
+.workspace-mode-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.workspace-mode-actions {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+}
+/* Two plain words, the open one filled: the list under them is what carries weight. */
 .workspace-shell .workspace-navigation:not([data-collapsed]) .workspace-mode {
   flex-direction: row;
   gap: 2px;
-  padding: 2px;
-  border-radius: var(--radius-lg);
-  background: var(--color-surface-hover);
+  min-width: 0;
 }
 .workspace-shell .workspace-navigation:not([data-collapsed]) .workspace-mode .workspace-nav-item {
-  flex: 1;
-  justify-content: center;
+  flex: none;
   width: auto;
   min-width: 0;
+  padding-inline: var(--space-4);
   border-radius: var(--radius-md);
-  color: var(--color-text-secondary);
+  color: var(--color-text-muted);
+}
+.workspace-shell
+  .workspace-navigation:not([data-collapsed])
+  .workspace-mode
+  .workspace-nav-item
+  > svg {
+  display: none;
 }
 .workspace-shell
   .workspace-navigation:not([data-collapsed])
   .workspace-mode
   .workspace-nav-item[data-active] {
-  background: var(--color-surface-elevated);
-  box-shadow: var(--shadow-sm, 0 1px 2px rgb(0 0 0 / 0.12));
+  background: var(--color-surface-hover);
   color: var(--color-text-primary);
-  font-weight: 500;
+  font-weight: 600;
 }
 .workspace-shell .workspace-navigation:not([data-collapsed]) .workspace-mode .workspace-nav-count {
   margin-left: 0;

@@ -59,7 +59,12 @@ import { useExternalSessionStore } from '../../stores/externalSessionStore';
 import { useImportedConversationStore } from '../../stores/importedConversationStore';
 import { useLiveSessionStore } from '../../stores/liveSessionStore';
 import { useManagedTaskStore } from '../../stores/managedTaskStore';
-import { GENERAL_PROJECT_ID, type Project, useProjectStore } from '../../stores/projectStore';
+import {
+  GENERAL_PROJECT_ID,
+  isGeneralProject,
+  type Project,
+  useProjectStore,
+} from '../../stores/projectStore';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { type SidebarFolder, useSidebarStore } from '../../stores/sidebarStore';
 import { useChangeStats, useWorkSignalsStore } from '../../stores/workSignalsStore';
@@ -154,7 +159,7 @@ function newFolder(projectId: string, workId?: string) {
 }
 
 /** A new project folder, opened for naming; `projectId` moves that project into it. */
-function newProjectFolder(projectId?: string) {
+export function newProjectFolder(projectId?: string) {
   const store = useSidebarStore.getState();
   const id = store.addProjectFolder('New folder');
   if (projectId) store.placeProject(projectId, id);
@@ -1155,7 +1160,7 @@ export function WorkSidebar({
             >
               <ProjectMark project={project} />
               <span className="project-tree-label">{project.name}</span>
-              {hints.has(project.id) && (
+              {hints.has(project.id) && !isGeneralProject(project) && (
                 <span className="project-tree-hint">{hints.get(project.id)}</span>
               )}
               {!expanded && (attention > 0 || review > 0 || running > 0) && (
@@ -1344,31 +1349,6 @@ export function WorkSidebar({
           </div>
         </section>
       )}
-      <div className="project-tree-heading">
-        <h2>Projects</h2>
-        <span className="project-tree-heading-actions">
-          <Tooltip side="right" content="New project folder">
-            <button
-              type="button"
-              className="project-tree-action"
-              aria-label="New project folder"
-              onClick={() => newProjectFolder()}
-            >
-              <FolderPlus size={14} aria-hidden="true" />
-            </button>
-          </Tooltip>
-          <Tooltip side="right" content="Add a project">
-            <button
-              type="button"
-              className="project-tree-action"
-              aria-label="Add a project"
-              onClick={onAddProject}
-            >
-              <Plus size={14} aria-hidden="true" />
-            </button>
-          </Tooltip>
-        </span>
-      </div>
       {projectFolders.map((folder) => {
         const inside = inProjectFolder(folder.id);
         return (

@@ -1,6 +1,7 @@
 import { describeError } from '@jackalope/contracts/errors';
 import { InlineNotice, LoadingState, SearchIcon, Tooltip } from '@jackalope/ui';
 import {
+  FolderPlus,
   FolderTree,
   Images,
   Inbox,
@@ -84,7 +85,7 @@ import { InboxQueue } from '../inbox/InboxQueue';
 import { useTrackOpenWork } from '../tasks/WorkSignals';
 import { DeferredHost } from './DeferredHost';
 import { useOpenWorkSwitching } from './useOpenWorkSwitching';
-import { CollapsedProjects, NeedsYouCount, WorkSidebar } from './WorkSidebar';
+import { CollapsedProjects, NeedsYouCount, newProjectFolder, WorkSidebar } from './WorkSidebar';
 import { WorkspaceStatusBar } from './WorkspaceStatusBar';
 import './workspace-shell.css';
 import { useShallow } from 'zustand/react/shallow';
@@ -709,35 +710,62 @@ export function Shell({
           </div>
           {/* The sidebar has two readings of the same work: Inbox orders it by what needs
               the person, across every project; Projects files it under each project. */}
-          <nav aria-label="Workspace" className="workspace-nav-list workspace-mode">
-            <button
-              type="button"
-              onClick={openInbox}
-              aria-current={inboxOpen ? 'page' : undefined}
-              aria-label="Inbox"
-              data-active={inboxMode || undefined}
-              title={withShortcut(
-                'Inbox: what needs you across every project. Jump to the next',
-                shortcuts.nextNeedsYou,
-              )}
-              className="workspace-nav-item"
-            >
-              <Inbox aria-hidden="true" />
-              <span>Inbox</span>
-              <NeedsYouCount />
-            </button>
-            <button
-              type="button"
-              onClick={() => useWorkViewStore.getState().setScope('project')}
-              aria-label="Projects"
-              data-active={!inboxMode || undefined}
-              title="Projects: your work filed under each project"
-              className="workspace-nav-item"
-            >
-              <FolderTree aria-hidden="true" />
-              <span>Projects</span>
-            </button>
-          </nav>
+          <div className="workspace-mode-row">
+            <nav aria-label="Workspace" className="workspace-nav-list workspace-mode">
+              <button
+                type="button"
+                onClick={openInbox}
+                aria-current={inboxOpen ? 'page' : undefined}
+                aria-label="Inbox"
+                data-active={inboxMode || undefined}
+                title={withShortcut(
+                  'Inbox: what needs you across every project. Jump to the next',
+                  shortcuts.nextNeedsYou,
+                )}
+                className="workspace-nav-item"
+              >
+                <Inbox aria-hidden="true" />
+                <span>Inbox</span>
+                <NeedsYouCount />
+              </button>
+              <button
+                type="button"
+                onClick={() => useWorkViewStore.getState().setScope('project')}
+                aria-label="Projects"
+                data-active={!inboxMode || undefined}
+                title="Projects: your work filed under each project"
+                className="workspace-nav-item"
+              >
+                <FolderTree aria-hidden="true" />
+                <span>Projects</span>
+              </button>
+            </nav>
+            {/* Adding sits beside the list it adds to, so the list needs no heading of its own. */}
+            {!inboxMode && !navCollapsed && (
+              <span className="workspace-mode-actions">
+                <Tooltip side="right" content="New project folder">
+                  <button
+                    type="button"
+                    className="project-tree-action"
+                    aria-label="New project folder"
+                    onClick={() => newProjectFolder()}
+                  >
+                    <FolderPlus size={14} aria-hidden="true" />
+                  </button>
+                </Tooltip>
+                <Tooltip side="right" content="Add a project">
+                  <button
+                    type="button"
+                    className="project-tree-action"
+                    aria-label="Add a project"
+                    onClick={openProjectSetup}
+                  >
+                    <Plus size={14} aria-hidden="true" />
+                  </button>
+                </Tooltip>
+              </span>
+            )}
+          </div>
           {navCollapsed ? (
             <CollapsedProjects {...projectActions} />
           ) : inboxMode ? (
