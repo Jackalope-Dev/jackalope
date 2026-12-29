@@ -29,6 +29,17 @@ pub(super) fn preparation_failure(record: &PreparationRecord) -> String {
     }
 }
 
+/// Headless Grok denies what its mode does not approve and has no reply channel,
+/// so outside plan sessions every tool is approved. Its own plan mode is not
+/// used; a plan session keeps the mode that approves file edits only.
+pub(super) fn grok_permission_mode(read_only: bool) -> &'static str {
+    if read_only {
+        "acceptEdits"
+    } else {
+        "bypassPermissions"
+    }
+}
+
 pub(super) fn worktree_command_failure(name: &str, record: &PreparationRecord) -> String {
     let command = &record.command;
     match (&record.reason, record.exit_code) {
@@ -1297,6 +1308,7 @@ impl TaskRuntime {
                 &mut cmd,
                 &workspace,
                 previous.as_ref().and_then(|old| old.session_id.as_deref()),
+                !read_only,
             );
         } else if adapter == "opencode" {
             if let Some(ref old) = previous {
@@ -1324,7 +1336,7 @@ impl TaskRuntime {
                 "--output-format",
                 "streaming-messages-json",
                 "--permission-mode",
-                "acceptEdits",
+                grok_permission_mode(read_only),
             ]);
             cmd.arg("--prompt-file")
                 .arg(self.directory.join(format!("{id}.prompt")));
@@ -1341,6 +1353,7 @@ impl TaskRuntime {
             gemini::configure(
                 &mut cmd,
                 previous.as_ref().and_then(|old| old.session_id.as_deref()),
+                read_only,
             );
         } else {
             return Err(format!("Jackalope cannot launch {} tasks yet.", spec.name));

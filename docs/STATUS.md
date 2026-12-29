@@ -889,7 +889,7 @@ separate acceptance; smaller responses do not establish general cost or speed ga
   any input ask. Saved always-allow rules still apply; a chained command (`&&`,
   `;`, `|`) is allowed when every command in it has a rule, and choosing always
   allow saves one for each, except chains through shells, interpreters or `sudo`. Codex runs without its own sandbox (read-only for plan sessions), so it can commit, push and deploy when asked and nothing asks before it writes outside the workspace; Gemini
-  CLI, Grok and Antigravity follow their own CLI approval policies.
+  CLI, Grok and Antigravity are started with every tool approved outside plan sessions, so they also commit, push and deploy when asked, and their commands run without this check or the project's tool rules.
   OpenCode tasks use an authenticated owned server for recoverable permission prompts,
   structured questions, exact-session continuation and child-session usage. Scope,
   native-output and provider-effort ablations retain matched permission policies and
