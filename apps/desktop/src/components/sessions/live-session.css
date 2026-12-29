@@ -89,9 +89,9 @@
   background: var(--color-surface);
   flex: none;
 }
-/* The current panel's pop-out button sits at the far end of the tabs. */
-.live-tabbar > .ui-button {
-  margin-left: auto;
+/* The panel's expand and pop-out buttons sit together at the far end of the tabs. */
+.live-tabbar > .live-tabs {
+  margin-right: auto;
 }
 .live-status-actions {
   display: flex;
@@ -405,6 +405,16 @@
   min-height: 0;
   overflow: auto;
   padding: 20px;
+}
+/* A panel with nothing to show yet says so in its middle, not in a corner. */
+.live-work > p:only-child {
+  display: grid;
+  place-items: center;
+  min-height: 100%;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  text-align: center;
+  text-wrap: balance;
 }
 .live-tabs > .ui-segment {
   padding-inline: 12px;
@@ -983,4 +993,36 @@ html[data-window-glass] .external-continue {
   flex-wrap: wrap;
   align-items: flex-start;
   gap: 8px 12px;
+}
+
+/* Pointing at an agent's character names it, its model and how the attempt is going. */
+.agent-run-info {
+  display: grid;
+  gap: 2px;
+  min-width: 11rem;
+  max-width: 18rem;
+}
+.agent-run-info-note {
+  color: var(--color-text-secondary);
+}
+.agent-run-info-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+.agent-run-info-row > :first-child {
+  flex: none;
+  color: var(--color-text-secondary);
+}
+.agent-run-info-row > :last-child {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+/* The attach hint follows the agent's details under a hairline. */
+.agent-run-info + .window-glob-tip {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--color-border-subtle);
+  color: var(--color-text-secondary);
 }
