@@ -647,7 +647,7 @@ fn follow_ups_reuse_the_warm_app_server_and_resume_saved_threads_by_id() {
     );
     let start = &fixture.requests("thread/start")[0]["params"];
     assert_eq!(start["approvalPolicy"], "on-request");
-    assert_eq!(start["sandbox"], "workspace-write");
+    assert_eq!(start["sandbox"], "danger-full-access");
     let turn = &fixture.requests("turn/start")[0]["params"];
     assert_eq!(turn["threadId"], thread.as_str());
     assert!(turn["input"][0]["text"].as_str().unwrap().contains("First"));

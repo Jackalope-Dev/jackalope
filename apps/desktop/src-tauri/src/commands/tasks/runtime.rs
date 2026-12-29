@@ -1219,7 +1219,9 @@ impl TaskRuntime {
                 if read_only {
                     "sandbox_mode=\"read-only\""
                 } else {
-                    "sandbox_mode=\"workspace-write\""
+                    // Asked-for commits, pushes and deploys need the Git folder and the
+                    // network, which Codex's workspace sandbox withholds.
+                    "sandbox_mode=\"danger-full-access\""
                 },
             ]);
             if let Some(ref old) = previous {

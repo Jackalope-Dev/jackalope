@@ -888,7 +888,7 @@ separate acceptance; smaller responses do not establish general cost or speed ga
   command, a file change with no readable path, and a request with neither a kind nor
   any input ask. Saved always-allow rules still apply; a chained command (`&&`,
   `;`, `|`) is allowed when every command in it has a rule, and choosing always
-  allow saves one for each, except chains through shells, interpreters or `sudo`. Codex keeps its workspace-write sandbox; Gemini
+  allow saves one for each, except chains through shells, interpreters or `sudo`. Codex runs without its own sandbox (read-only for plan sessions), so it can commit, push and deploy when asked and nothing asks before it writes outside the workspace; Gemini
   CLI, Grok and Antigravity follow their own CLI approval policies.
   OpenCode tasks use an authenticated owned server for recoverable permission prompts,
   structured questions, exact-session continuation and child-session usage. Scope,

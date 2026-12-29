@@ -751,7 +751,7 @@ A local Codex turn starts `codex app-server --listen stdio://` with the same pro
 environment and `-c` overrides `codex exec` would get, except the settings a turn passes
 through the protocol: `initialize`, then `thread/start` (or `thread/resume` with the saved
 thread ID, which is the ID `codex exec` reports) with the workspace, sandbox
-(`workspace-write`, or `read-only` for plan sessions) and approval policy (`on-request`,
+(`danger-full-access`, or `read-only` for plan sessions) and approval policy (`on-request`,
 or `never` for plan sessions), then `turn/start` with the turn's model, reasoning effort
 and service tier. Standard speed sends the `default` tier; Fast keeps
 `features.fast_mode=true` on the process. Notifications of the turn are translated into

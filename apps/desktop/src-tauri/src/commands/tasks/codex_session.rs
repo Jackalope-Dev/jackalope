@@ -6,9 +6,9 @@
 //! other), then sends the task with this turn's model, reasoning effort and service tier.
 //! Codex's notifications become the `codex exec --json` events the attempt record is built
 //! from ([`mapping`]), so the transcript and everything reading it stay as they were.
-//! Codex runs in its workspace-write or read-only sandbox; with the `on-request` approval
-//! policy it asks before going beyond it, and [`approval`] decides those requests through
-//! the project's permission settings. A read-only plan session uses the `never` policy and
+//! Codex runs without its sandbox, or read-only for a plan; with the `on-request` approval
+//! policy it asks before commands it does not trust, and [`approval`] decides those requests
+//! through the project's permission settings. A read-only plan session uses the `never` policy and
 //! denies any request that still arrives.
 //!
 //! The process belongs to the attempt running its turn: it is registered in the runtime's
@@ -110,7 +110,7 @@ impl Settings {
         if self.read_only {
             "read-only"
         } else {
-            "workspace-write"
+            "danger-full-access"
         }
     }
 
