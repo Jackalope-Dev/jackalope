@@ -1108,7 +1108,10 @@ fn dispatch(service: &RemoteAccess, config: &Config, action: Action) -> Result<V
             let text = if instructions.is_empty() {
                 text
             } else {
-                format!("{text}\n\nProject instructions:\n{instructions}")
+                format!(
+                    "{text}{}{instructions}",
+                    crate::commands::live_sessions::PROJECT_INSTRUCTIONS
+                )
             };
             template.id = id.clone();
             let session = service.sessions.create_with_limits(

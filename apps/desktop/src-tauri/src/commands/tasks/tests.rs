@@ -69,6 +69,7 @@ pub(super) fn sample(agent: &str) -> TaskRun {
         model_mismatch: None,
         model_reported: false,
         prompt: "Example".into(),
+        delivery: Vec::new(),
         status: RunStatus::Running,
         started_at: Utc::now().to_rfc3339(),
         ended_at: None,
@@ -333,9 +334,18 @@ fn antigravity_permissions_and_interactive_questions_cannot_be_successful() {
 }
 
 #[test]
-fn antigravity_uses_literal_stdin_and_explicit_workspace_without_bypassing_permissions() {
+fn grok_approves_every_tool_outside_plan_sessions() {
+    assert_eq!(
+        super::runtime::grok_permission_mode(false),
+        "bypassPermissions"
+    );
+    assert_eq!(super::runtime::grok_permission_mode(true), "acceptEdits");
+}
+
+#[test]
+fn antigravity_uses_literal_stdin_and_explicit_workspace() {
     let mut cmd = Command::new("agy");
-    antigravity::configure(&mut cmd, "C:/a workspace", Some("conversation-1"));
+    antigravity::configure(&mut cmd, "C:/a workspace", Some("conversation-1"), false);
     let args: Vec<_> = cmd
         .get_args()
         .map(|arg| arg.to_string_lossy().into_owned())
@@ -349,8 +359,29 @@ fn antigravity_uses_literal_stdin_and_explicit_workspace_without_bypassing_permi
     assert!(!args
         .iter()
         .any(|arg| arg == "--dangerously-skip-permissions"
+            || arg == "--mode"
             || arg == "--continue"
             || arg == "--print"));
+    let mut cmd = Command::new("agy");
+    antigravity::configure(&mut cmd, "C:/a workspace", Some("conversation-1"), true);
+    let unattended: Vec<_> = cmd
+        .get_args()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(
+        unattended
+            .iter()
+            .filter(|arg| *arg == "--dangerously-skip-permissions")
+            .count(),
+        1
+    );
+    assert_eq!(
+        unattended
+            .iter()
+            .filter(|arg| *arg != "--dangerously-skip-permissions")
+            .collect::<Vec<_>>(),
+        args.iter().collect::<Vec<_>>()
+    );
     let input = antigravity::input("/logout\n\"quoted\" $HOME", "C:/a workspace");
     assert_eq!(input.lines().count(), 1);
     let value: Value = serde_json::from_str(&input).unwrap();
@@ -458,6 +489,7 @@ pub(super) fn trial_request(
         workspace_mode: None,
         previous_run_id: None,
         connection_ids: Some(vec![]),
+        delivery: Vec::new(),
         coordination: None,
         prepare_command: None,
         setup_files: Vec::new(),
@@ -1202,6 +1234,7 @@ process.stdin.on('end', () => {
         isolated: false,
         workspace_mode: None,
         previous_run_id: None,
+        delivery: Vec::new(),
         coordination: None,
         connection_ids: None,
     };
@@ -1333,6 +1366,7 @@ process.stdin.on('end', () => {
             isolated: false,
             workspace_mode: None,
             previous_run_id: None,
+            delivery: Vec::new(),
             coordination: None,
             connection_ids: None,
         })

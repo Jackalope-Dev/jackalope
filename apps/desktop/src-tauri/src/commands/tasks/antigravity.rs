@@ -1,6 +1,16 @@
 use super::*;
 
-pub(in crate::commands) fn configure(cmd: &mut Command, workspace: &str, session: Option<&str>) {
+/// `unattended` approves every tool, because nothing can answer a headless
+/// approval prompt. Without it the person's own `agy` settings decide.
+pub(in crate::commands) fn configure(
+    cmd: &mut Command,
+    workspace: &str,
+    session: Option<&str>,
+    unattended: bool,
+) {
+    if unattended {
+        cmd.arg("--dangerously-skip-permissions");
+    }
     cmd.args([
         "--input-format",
         "stream-json",
@@ -95,7 +105,7 @@ impl Stream {
                 let mode = event["init"]["permission_mode"]
                     .as_str()
                     .unwrap_or("not reported");
-                activity(run, &format!("Antigravity CLI permission mode: {mode}. Uses the CLI's configured policy."));
+                activity(run, &format!("Antigravity CLI permission mode: {mode}."));
             }
             Some("step_update") => {
                 if !self.initialized || self.completed {
@@ -160,7 +170,7 @@ impl Stream {
                         }
                     }
                     if ["ask_question", "ask_permission", "ask_custom_permission"].contains(&tool) {
-                        run.error.get_or_insert("Antigravity requested interactive input in headless mode. Review activity and continue with an answer or update the CLI permission rules. Jackalope bridge questions can be answered while a task runs.".into());
+                        run.error.get_or_insert("Antigravity requested interactive input in headless mode. Review activity and continue with an answer. Jackalope bridge questions can be answered while a task runs.".into());
                     }
                 }
             }
@@ -265,5 +275,5 @@ pub(super) fn permission_denied(message: &str) -> bool {
 }
 
 pub(super) fn mark_permission_denied(run: &mut TaskRun) {
-    run.error.get_or_insert("Antigravity could not obtain a required permission. Review activity and diagnostics, allow the specific operation in the CLI if intended, then continue the task.".into());
+    run.error.get_or_insert("Antigravity could not obtain a required permission. Jackalope approves every tool outside plan sessions, so a plan session or the CLI's own settings blocked the operation. Review activity and diagnostics, then continue the task.".into());
 }

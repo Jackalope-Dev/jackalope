@@ -578,7 +578,11 @@ try {
     document.querySelector('textarea').value.includes('External issue body.'),
   );
   assert.ok((await input.inputValue()).startsWith('A separate draft'));
-  assert.ok((await input.inputValue()).includes("user's explicit authorization"));
+  assert.ok(
+    (await input.inputValue()).includes(
+      'push the task branch when the request or repository instructions call for it',
+    ),
+  );
   await page.getByRole('dialog').waitFor({ state: 'hidden' });
   assert.equal(await input.evaluate((node) => node === document.activeElement), true);
   await page.getByRole('button', { name: 'Conversation options', exact: true }).click();

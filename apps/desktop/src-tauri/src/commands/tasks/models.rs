@@ -205,6 +205,10 @@ pub struct TaskRun {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub model_reported: bool,
     pub prompt: String,
+    /// The kinds of delivery the person's own conversation messages asked this attempt
+    /// for, which the permission check lets through without a question.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub delivery: Vec<crate::commands::delivery_request::Delivery>,
     pub status: RunStatus,
     pub started_at: String,
     pub ended_at: Option<String>,
@@ -394,6 +398,11 @@ pub struct RunRequest {
     #[serde(skip)]
     pub account_binding: Option<crate::commands::agent_profiles::AccountBinding>,
     pub prompt: String,
+    /// The kinds of delivery the person asked for in the conversation messages this
+    /// attempt runs. Set only from those messages, never read from a saved or sent
+    /// request: a task prompt can be text Jackalope or an agent composed.
+    #[serde(skip)]
+    pub delivery: Vec<crate::commands::delivery_request::Delivery>,
     pub isolated: bool,
     /// Where a new Git task runs. When present it overrides `isolated`: only
     /// `worktree` isolates, `branch` and `current` edit the project checkout,
@@ -456,6 +465,7 @@ impl RunRequest {
             target_branch: None,
             account_binding: None,
             prompt,
+            delivery: Vec::new(),
             isolated: true,
             workspace_mode: None,
             previous_run_id: None,
@@ -598,6 +608,7 @@ impl TaskRun {
             model_mismatch: self.model_mismatch.clone(),
             model_reported: self.model_reported,
             prompt: self.prompt.chars().take(500).collect(),
+            delivery: self.delivery.clone(),
             status: self.status.clone(),
             started_at: self.started_at.clone(),
             ended_at: self.ended_at.clone(),

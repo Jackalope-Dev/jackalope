@@ -416,6 +416,7 @@ fn request(
         isolated: false,
         workspace_mode: None,
         previous_run_id: previous.map(str::to_string),
+        delivery: Vec::new(),
         coordination: None,
         connection_ids: None,
     }
@@ -647,7 +648,7 @@ fn follow_ups_reuse_the_warm_app_server_and_resume_saved_threads_by_id() {
     );
     let start = &fixture.requests("thread/start")[0]["params"];
     assert_eq!(start["approvalPolicy"], "on-request");
-    assert_eq!(start["sandbox"], "workspace-write");
+    assert_eq!(start["sandbox"], "danger-full-access");
     let turn = &fixture.requests("turn/start")[0]["params"];
     assert_eq!(turn["threadId"], thread.as_str());
     assert!(turn["input"][0]["text"].as_str().unwrap().contains("First"));
@@ -819,6 +820,42 @@ fn approval_requests_follow_the_project_permission_settings() {
         ),
         Some(json!({"decision": "decline"}))
     );
+
+    // A saved rule covers a command the risk check passes, with auto-approval off too,
+    // and never one it classes as a plain risk.
+    let rules = crate::commands::permission_rules::path(&fixture.runtime.preferences_directory());
+    crate::commands::permission_rules::remember(
+        &rules,
+        &fixture.project,
+        &["Bash:git status".to_string(), "Bash:git push".to_string()],
+    )
+    .unwrap();
+    let decide = |command: &str| {
+        approval::answer(
+            &fixture.runtime,
+            "codex-ask",
+            false,
+            "item/commandExecution/requestApproval",
+            &json!({ "command": command }),
+            &[],
+            &std::sync::atomic::AtomicBool::new(false),
+        )
+    };
+    let prompts = || fixture.runtime.run_snapshot("codex-ask").unwrap().prompts;
+    let asked_before = prompts().len();
+    assert_eq!(
+        decide("/bin/zsh -lc 'git status'"),
+        Some(json!({"decision": "accept"}))
+    );
+    assert_eq!(prompts().len(), asked_before);
+    assert_eq!(
+        decide("/bin/zsh -lc 'git push --force origin master'"),
+        Some(json!({"decision": "decline"}))
+    );
+    // The plain risk is asked about, without an offer to always allow it.
+    let asked = prompts();
+    assert_eq!(asked.len(), asked_before + 1);
+    assert_eq!(asked[asked_before].options, ["Allow once", "Deny"]);
 }
 
 #[test]

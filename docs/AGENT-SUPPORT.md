@@ -86,7 +86,16 @@ What the partial and missing cells mean:
   tools. Other CLIs' plan flags are not used: Gemini CLI's headless plan mode approves
   its own exit and then runs in YOLO mode.
 - **Permission prompts.** Headless Grok, Antigravity and Gemini CLI accept no permission
-  replies; they run with file edits accepted and their own policy for the rest.
+  replies, so outside plan sessions Jackalope starts them with every tool approved:
+  Grok with `--permission-mode bypassPermissions`, Antigravity with
+  `--dangerously-skip-permissions` and Gemini CLI with `--approval-mode yolo`. They can
+  commit, push, merge and deploy when asked. Their commands do not pass through
+  Jackalope's per-command check or the project's tool rules, so nothing asks before a
+  command runs and the limits on force-pushing, rewriting published history and deleting
+  branches, workspaces or data rest on the task instructions alone. A plan session keeps
+  the narrower launch: Grok with `--permission-mode acceptEdits`, Gemini CLI with
+  `--approval-mode auto_edit` and Antigravity with the person's own `agy` settings. A
+  tool the CLI still denies fails the attempt.
 
 ## Failure reasons and served models
 
@@ -152,11 +161,17 @@ equivalent to no available model.
 
 ## Gemini CLI
 
-Gemini tasks run `gemini --output-format stream-json --approval-mode auto_edit`
+Gemini tasks run `gemini --output-format stream-json --approval-mode yolo`
 with the task on stdin, as described in the
 [headless mode reference](https://geminicli.com/docs/cli/headless/).
-`auto_edit` approves file edits only; tools that need interactive confirmation,
-including shell commands unless the CLI's own policy allows them, are unavailable.
+`yolo` approves every tool, shell commands included, because a headless run has
+nothing to answer a confirmation. Plan sessions run with `--approval-mode auto_edit`,
+which approves file edits only; tools that need interactive confirmation, including
+shell commands unless the CLI's own policy allows them, are unavailable there.
+A device whose Gemini CLI settings or administrator turn off YOLO mode refuses that
+launch, so only plan sessions start there and the task names the setting. A device
+whose own policy files deny a tool keeps that restriction. Jackalope passes no sandbox
+flag.
 Task processes suppress browser sign-in prompts; an expired or missing login must
 be renewed through account setup before retrying.
 Gemini CLI has no MCP flag, so a bridged task points `GEMINI_CLI_SYSTEM_SETTINGS_PATH`
@@ -165,12 +180,12 @@ settings, when there are any, plus Jackalope's bridge as the `jackalope` MCP ser
 The CLI merges `mcpServers` across its
 [settings files](https://geminicli.com/docs/reference/configuration/), so the person's
 own servers stay available and their settings files are never written. The entry is
-trusted, because headless mode runs only tools that need no confirmation, and its
+trusted, because a plan session runs only tools that need no confirmation, and its
 bearer token is a `${JACKALOPE_BRIDGE_TOKEN}` reference the CLI fills in from the task
 process environment; the file holds no secret and is removed when the attempt ends. A
 system settings file that is not plain JSON fails the launch with a message naming it.
 A device that turned on Gemini CLI's folder trust must trust the workspace, as before.
-Jackalope does not enable unrestricted shell access or change the CLI's policy.
+Jackalope does not write the CLI's policy files.
 Automatic saved checks run natively after a successful attempt even when in-agent
 checks are unavailable.
 A selected model is passed with `--model`; Gemini CLI has no model catalog command,
@@ -353,8 +368,8 @@ a new model name alone does not establish those contracts. See
 | Antigravity quota and model | Implemented with version-gated read-only `/usage` and `/model` commands. `/usage` returns subscription groups; `/model` reports one selected model, not a full catalog. |
 | OpenCode account quota | OpenCode routes to independent providers, API keys and local models. Its task usage events do not supply a universal remaining-account allowance. No arbitrary provider balance is assigned to an OpenCode profile. |
 | Grok / Antigravity direct MCP | The retained headless interfaces lack a per-process MCP override: `grok mcp` and `agy mcp` write the person's own configuration, which Jackalope does not change. Project tools work through on-demand discovery. Grok ACP advertises MCP; moving execution to it needs usage, permission and resume parity with the existing adapter, rather than silently changing an established session protocol. |
-| Antigravity coordinator, native prompts and subscription profiles | Headless stdin accepts user messages, not permission replies; no verified tool-free invocation or isolated subscription-keychain override is connected. Worker tools and questions use the shared harness; named profiles use separate Gemini API keys. Plan mode alone is not a no-tools guarantee. |
-| Gemini CLI direct MCP, prompts, quota and helpers | The bridge is delivered through a per-task system settings file. Selected connections are not added there, because a headless run could use them only as trusted servers with every tool approved, so project tools use on-demand discovery. Headless mode has no permission-reply channel; questions use the shared harness. No quota reader or tool-free helper interface is connected, so Gemini runs as a worker with unknown capacity. |
+| Antigravity coordinator, native prompts and subscription profiles | Headless stdin accepts user messages, not permission replies, so tasks approve every tool outside plan sessions; no verified tool-free invocation or isolated subscription-keychain override is connected. Worker tools and questions use the shared harness; named profiles use separate Gemini API keys. Plan mode alone is not a no-tools guarantee. |
+| Gemini CLI direct MCP, prompts, quota and helpers | The bridge is delivered through a per-task system settings file. Selected connections are not added there, because a headless run could use them only as trusted servers with every tool approved, so project tools use on-demand discovery. Headless mode has no permission-reply channel, so tasks approve every tool outside plan sessions; questions use the shared harness. No quota reader or tool-free helper interface is connected, so Gemini runs as a worker with unknown capacity. |
 | Codex legacy SSE | Its direct MCP interface uses stdio or streamable HTTP. Use a supported transport; legacy SSE must not be silently relabeled HTTP. Claude, Kimi and OpenCode support direct SSE. |
 
 Sources: [Kimi ACP](https://www.kimi.com/code/docs/en/kimi-code-cli/reference/kimi-acp),

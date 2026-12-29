@@ -73,8 +73,12 @@ If Git has removed the earlier snapshot, the view falls back to all current chan
 
 Before sending a new chat, optional workflow starters prepare editable issue, PR-review,
 CI-repair or dependency-update requests. Reads use the selected repository's code host
-(see Code hosts below); imported evidence is bounded and labeled when incomplete. No
-remote write is performed.
+(see Code hosts below); imported evidence is bounded and labeled when incomplete.
+Preparing a request performs no remote write. The PR-review and CI-repair requests ask the
+agent to commit its fix and push it to that change request's branch only, without
+force-pushing or merging, and a CI repair whose run belongs to no change request stays
+committed on the task branch; issue and dependency requests leave pushing to the request or
+repository instructions. An imported issue or pull request carries the same wording.
 Optional session limits cap the number of batches or pause at a reported cost estimate.
 They only block the next batch; a running batch can exceed the threshold. Missing cost
 for any batch or routing work pauses further dispatch when a cost threshold is set.
@@ -531,7 +535,11 @@ An iOS app runs in the task's Simulator instead, under the same ownership; see
 Delivery can inspect local Git state or read PR/CI through an installed, authenticated
 GitHub CLI. Ahead/behind counts use local upstream references, without fetching. PR
 checks apply to their recorded head; a different local head is shown explicitly.
-Delivery preparation creates an editable handoff and does not publish, merge or deploy.
+Delivery preparation creates a handoff for an agent; Jackalope itself does not publish,
+merge or deploy when it is chosen. The pull request and Deployment handoffs ask the agent to
+carry that step out with the project's existing remote and environments, without
+force-pushing; the CI verification and TestFlight handoffs, the copied handoff and
+Continue in a new chat ask for preparation only.
 Deployment remains unverified until checked in the target environment.
 
 ### Code hosts

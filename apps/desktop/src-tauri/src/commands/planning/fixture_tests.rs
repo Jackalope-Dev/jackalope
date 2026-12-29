@@ -235,7 +235,7 @@ fn a_fixture_planner_drafts_a_plan_that_is_revised_approved_only_exactly_and_exp
             && input.contains("AC-1")
         {
             let worker = args.lines().nth(1).unwrap();
-            assert!(worker.contains("workspace-write"), "{worker}");
+            assert!(worker.contains("danger-full-access"), "{worker}");
             break;
         }
         if Instant::now() > deadline {

@@ -1,5 +1,16 @@
 [
   {
+    "id": "agents-commit-push-and-deploy-when-you-ask",
+    "date": "2026-12-29",
+    "title": "Agents commit, push and deploy when you ask.",
+    "description": "Ask an agent to commit, push, merge or deploy and it does, instead of leaving it for you.",
+    "items": [
+      "An agent still leaves changes for your review by default; asking for a commit, push, merge, pull request or deploy now carries it out in the same task.",
+      "Codex runs with full access outside plan mode, so it can reach Git and the network. It no longer asks before writing outside the task's workspace.",
+      "Agents are still told never to force-push or delete the workspace."
+    ]
+  },
+  {
     "id": "answer-from-inbox-review-on-one-page",
     "date": "2026-12-23",
     "title": "Answer from Inbox, review on one page.",

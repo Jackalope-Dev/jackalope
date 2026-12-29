@@ -733,7 +733,8 @@ impl LiveSessions {
         // The agent has the message, so it joins the batch it went to even if that batch
         // settled meanwhile.
         let _gate = self.gate.lock().map_err(|e| e.to_string())?;
-        self.update(|ledger| {
+        let mut delivery = Vec::new();
+        let draft = self.update(|ledger| {
             let session = Self::session(ledger, id)?;
             let now = Utc::now().to_rfc3339();
             session.messages.push(SessionMessage {
@@ -748,6 +749,13 @@ impl LiveSessions {
             if let Some(batch) = session.batches.iter_mut().find(|b| b.run_id == run_id) {
                 batch.message_ids.push(message_id.clone());
             }
+            // The added message can ask for a delivery, or withdraw one, for the running turn.
+            let batch: Vec<&SessionMessage> = session
+                .messages
+                .iter()
+                .filter(|message| message.run_id.as_deref() == Some(run_id.as_str()))
+                .collect();
+            delivery = batch_delivery(&batch);
             session.updated_at = now;
             if draft_revision == Some(session.draft.revision) {
                 session.draft = SessionDraft {
@@ -756,7 +764,9 @@ impl LiveSessions {
                 };
             }
             Ok(Some(session.draft.clone()))
-        })
+        })?;
+        self.runtime.update(&run_id, |run| run.delivery = delivery);
+        Ok(draft)
     }
 
     /// Queues a message the person did not type, such as a bot reply, without touching the draft.
@@ -1386,6 +1396,7 @@ impl LiveSessions {
                 .iter()
                 .filter(|message| batch.message_ids.contains(&message.id))
                 .collect();
+            request.delivery = batch_delivery(&asked);
             let answered_in_place = in_place::turn_in_place(&latest, &asked, previous);
             if answered_in_place {
                 // A question is answered in the project folder: no worktree, setup or checks.
@@ -1532,6 +1543,26 @@ fn batch_prompt(session: &LiveSession, messages: &[&SessionMessage]) -> String {
     batch_prompt_with(session, messages, "")
 }
 
+/// Opens the project's saved instructions where a message carries them after what the
+/// person typed.
+pub(in crate::commands) const PROJECT_INSTRUCTIONS: &str = "\n\nProject instructions:\n";
+
+/// The kinds of delivery the person asked for in a batch, which its attempt may make
+/// without a question. Only what the person typed in these messages counts: a wake-up, a
+/// bot's message, a card answer, saved project instructions or an earlier batch grants
+/// nothing.
+fn batch_delivery(messages: &[&SessionMessage]) -> Vec<super::delivery_request::Delivery> {
+    super::delivery_request::requested_in(
+        messages
+            .iter()
+            .filter(|message| message.origin.is_none() && !message.canceled)
+            .map(|message| {
+                let typed = message.text.split(PROJECT_INSTRUCTIONS).next();
+                typed.unwrap_or(&message.text)
+            }),
+    )
+}
+
 /// `memory` is the bot's saved notes and recent conversations, placed after its guidance.
 /// The waiting messages the next batch takes, in order: up to eight, stopping before a
 /// message that asks for another effort level so each batch runs at one level.
@@ -1548,7 +1579,7 @@ fn next_batch(messages: &[SessionMessage]) -> Vec<&SessionMessage> {
 }
 
 fn batch_prompt_with(session: &LiveSession, messages: &[&SessionMessage], memory: &str) -> String {
-    let mut prompt = format!("Live session: {}\nHandle these messages in order as one batch; later ones override earlier ones. A question does not authorize unrelated edits. Keep earlier work from this conversation. Do not commit, reset, change branches or create another worktree.\n", session.title);
+    let mut prompt = format!("Live session: {}\nHandle these messages in order as one batch; later ones override earlier ones. A question does not authorize unrelated edits. Keep earlier work from this conversation. Leave changes uncommitted unless a message or repository instructions ask you to commit, push, merge or deploy; then do it. Do not reset, switch this workspace's branch or create another worktree; for a requested merge, push this branch to the target branch or open and merge a pull request.\n", session.title);
     if let Some(persona) = &session.persona {
         prompt.push_str(&format!(
             "You are {}, a saved Jackalope bot. Follow the user's standing instructions for this bot in every batch unless a message overrides them:

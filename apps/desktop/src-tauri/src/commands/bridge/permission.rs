@@ -53,36 +53,42 @@ fn permission_decision(input: serde_json::Value, answer: Option<&str>) -> serde_
 
 /// Decides a Claude Code style permission request the way Claude Code's
 /// permission prompt tool does: standing project rules, then the project's
-/// auto-approval, then a question to the person. Returns the prompt tool's
-/// `behavior` answer.
+/// auto-approval, then a question to the person. A request the risk check
+/// classes as plainly risky is never covered by a standing rule and is not
+/// offered one. Returns the prompt tool's `behavior` answer.
 async fn permission_for(
     service: &Coordinator,
     run: &TaskRun,
     input: PermissionPromptInput,
 ) -> serde_json::Value {
+    use crate::commands::permission_risk;
     let rules = crate::commands::permission_rules::path(&service.runtime.preferences_directory());
-    let standing = crate::commands::permission_rules::rule_for(&input.tool_name, &input.input);
+    let verdict = permission_risk::classify(&service.runtime, run, |scope| {
+        permission_risk::assess(&input.tool_name, &input.input, scope)
+    });
+    let standing = permission_risk::standing_rules_apply(&verdict)
+        .then(|| crate::commands::permission_rules::rule_for(&input.tool_name, &input.input))
+        .flatten();
     let always = standing
         .as_ref()
         .map(|(_, label)| format!("{ALWAYS_PREFIX}{label} in {}", run.project_name));
     let mut asked = false;
     let mut automatic = false;
     let mut escalation = None;
-    let answer = if crate::commands::permission_rules::allows(
-        &rules,
-        &run.project_id,
-        &input.tool_name,
-        &input.input,
-    ) {
+    let answer = if standing.is_some()
+        && crate::commands::permission_rules::allows(
+            &rules,
+            &run.project_id,
+            &input.tool_name,
+            &input.input,
+        ) {
         Some(ALLOW_ONCE.to_string())
-    } else if let crate::commands::permission_risk::Decision::Ask(reason) =
-        crate::commands::permission_risk::decide(
-            &service.runtime,
-            &run.id,
-            &crate::commands::permission_risk::label(&input.tool_name, &input.input),
-            |scope| crate::commands::permission_risk::assess(&input.tool_name, &input.input, scope),
-        )
-    {
+    } else if let permission_risk::Decision::Ask(reason) = permission_risk::settle(
+        &service.runtime,
+        &run.id,
+        &permission_risk::label(&input.tool_name, &input.input),
+        verdict,
+    ) {
         escalation = reason;
         asked = true;
         None

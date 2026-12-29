@@ -44,6 +44,8 @@ test('issue drafts remain launchable with Unicode bodies and retain a safe sourc
   });
   assert.ok(new TextEncoder().encode(prompt).length < 12000);
   assert.match(prompt, /excerpt/);
+  assert.match(prompt, /push the task branch when the request or repository instructions call/);
+  assert.doesNotMatch(prompt, /force-push|explicit authorization/);
   assert.equal(workSource(prompt), 'https://linear.app/team/issue/TEAM-42');
   for (const url of [
     'javascript:alert(1)',

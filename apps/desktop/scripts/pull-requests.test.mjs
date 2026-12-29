@@ -97,7 +97,7 @@ test('open pull requests are read on a schedule, finished ones never', () => {
   assert.equal(duePullRequests(tracked, now, true, 1).length, 1);
 });
 
-test('follow-ups name the pull request and keep publishing with the person', () => {
+test('follow-ups name the pull request and push the fix to its branch', () => {
   const run = {
     workspace: 'C:/code/shop/.worktrees/t',
     branch: 'jackalope/t',
@@ -112,8 +112,12 @@ test('follow-ups name the pull request and keep publishing with the person', () 
   assert.match(conflict, /conflicts with main/);
   for (const text of [checks, review, conflict]) {
     assert.ok(text.includes(url));
-    assert.match(text, /do not .*push/i);
+    assert.match(text, /push jackalope\/t to update the pull request/);
+    assert.match(text, /do not force-push/);
+    assert.match(text, /do not merge or close the pull request/);
+    assert.doesNotMatch(text, /until I approve/);
   }
+  assert.match(checksHandoff({ ...run, branch: '' }, url, ['build']), /push its branch to update/);
 });
 
 test('a tracked pull request places finished work', () => {

@@ -501,7 +501,10 @@ Finished isolated work keeps review, merge and workspace cleanup on the Review t
 The primary action opens that path: inspect the change, merge into the task target
 branch, then remove the workspace. The explicit merge still retains source/target
 snapshots, check requirements, conflict handling and receipt recovery. Mark reviewed
-still only records a review. Merging does not push. Source cleanup follows the merge
+still only records a review. Merging does not push. An agent leaves its changes
+uncommitted for this path unless the person or the repository instructions ask it to
+commit, push, merge, open a pull request or deploy; then it does so within the task,
+under the same permission check as any other command. Source cleanup follows the merge
 choice and defaults on. Before a worktree is removed, the warm agent processes Jackalope
 keeps in it between turns are stopped, because Windows cannot delete a folder a process
 runs in; a conversation that had one resumes from its saved session. A folder another
@@ -516,8 +519,10 @@ changes, conflict, checks running, draft, waiting for review, ready to merge, me
 closed. That state places finished work in the work list (Needs you, In review, Ready to
 merge or Finished) and never moves work that is running, blocked on a question or failed
 on its own. A failed read keeps the last state and says so. Fix requests are editable
-follow-ups in the task's own composer; pushing an update and merging on GitHub each need
-their own confirmation, and no state change sends, pushes or merges by itself.
+follow-ups in the task's own composer that ask the agent to commit its fix and push it to
+the pull request's branch, without force-pushing, merging or closing the pull request.
+Jackalope's own push of an update and merge on GitHub each need their own confirmation, and
+no state change sends, pushes or merges by itself.
 
 ### Edit from here
 

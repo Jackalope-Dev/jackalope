@@ -65,7 +65,8 @@ pub(super) fn run(
             "acceptEdits",
         ]);
     } else if adapter == "antigravity" {
-        tasks::antigravity::configure(&mut cmd, &repo.to_string_lossy(), None);
+        // Trials keep the CLI's own permission settings so results stay comparable.
+        tasks::antigravity::configure(&mut cmd, &repo.to_string_lossy(), None, false);
     } else if adapter == "opencode" {
         cmd.args(["run", "--format", "json"]);
     } else {

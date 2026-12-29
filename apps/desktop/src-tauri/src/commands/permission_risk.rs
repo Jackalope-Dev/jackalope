@@ -3,20 +3,30 @@
 //!
 //! Ordinary tool use is approved without asking. A request that matches a
 //! high-risk rule, or that cannot be read reliably, is escalated to the person
-//! with its reason. Compound shell commands are split on every separator and
-//! substitution, and any risky part escalates the whole request. The rules err
-//! toward asking: a missed routine case costs one question, a missed risky
-//! case could cost data.
+//! with its reason. A request that delivers work (a push to a shared branch, a
+//! merge, a release, a deploy or a publish) is approved when the person's own
+//! message asked for that kind of delivery and escalated otherwise. Compound
+//! shell commands are split on every separator and substitution: any risky
+//! part escalates the whole request, and every delivery in it must have been
+//! asked for. The rules err toward asking: a missed routine case costs one
+//! question, a missed risky case could cost data.
 
 use serde_json::Value;
 use std::path::Path;
 use std::rc::Rc;
 
-use super::tasks::TaskRuntime;
+use super::delivery_request::Delivery;
+use super::tasks::{TaskRun, TaskRuntime};
+
+/// Kinds of delivery of which the person must have asked for one.
+pub type AnyOf = Vec<Delivery>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Verdict {
     Routine,
+    /// Delivers work: routine when the person asked for every listed delivery,
+    /// and escalated with the reason otherwise.
+    Delivery(Vec<AnyOf>, String),
     Risky(String),
 }
 
@@ -26,20 +36,59 @@ fn risky(reason: &str) -> Verdict {
     Risky(reason.to_string())
 }
 
+fn delivers(kinds: &[Delivery], reason: &str) -> Verdict {
+    Verdict::Delivery(vec![kinds.to_vec()], reason.to_string())
+}
+
 impl Verdict {
     fn or(self, next: impl FnOnce() -> Verdict) -> Verdict {
         match self {
             Routine => next(),
-            other => other,
+            Risky(_) => self,
+            delivery => combined([delivery, next()]),
         }
     }
 }
 
-fn first_risk(verdicts: impl IntoIterator<Item = Verdict>) -> Verdict {
-    verdicts
-        .into_iter()
-        .find(|verdict| *verdict != Routine)
-        .unwrap_or(Routine)
+/// The verdict for several parts of one request: the first risk, or else every
+/// delivery the parts make.
+fn combined(verdicts: impl IntoIterator<Item = Verdict>) -> Verdict {
+    let mut needs: Vec<AnyOf> = Vec::new();
+    let mut reasons: Vec<String> = Vec::new();
+    for verdict in verdicts {
+        match verdict {
+            Routine => {}
+            Risky(_) => return verdict,
+            Verdict::Delivery(kinds, reason) => {
+                for need in kinds {
+                    if !needs.contains(&need) {
+                        needs.push(need);
+                    }
+                }
+                if !reasons.contains(&reason) {
+                    reasons.push(reason);
+                }
+            }
+        }
+    }
+    if needs.is_empty() {
+        Routine
+    } else {
+        Verdict::Delivery(needs, reasons.join(" and "))
+    }
+}
+
+/// The deliveries in `needs` as the person asked for them ("push and deploy"),
+/// or `None` when `requested` leaves one of them out.
+pub fn asked_for(requested: &[Delivery], needs: &[AnyOf]) -> Option<String> {
+    let mut verbs: Vec<&str> = Vec::new();
+    for need in needs {
+        let kind = need.iter().find(|kind| requested.contains(kind))?;
+        if !verbs.contains(&kind.verb()) {
+            verbs.push(kind.verb());
+        }
+    }
+    Some(verbs.join(" and "))
 }
 
 /// What the permission handler should do with a request.
@@ -90,13 +139,46 @@ pub fn decide(
     label: &str,
     assess: impl FnOnce(&Scope) -> Verdict,
 ) -> Decision {
-    let Some(run) = runtime.run_snapshot(run_id) else {
-        return Decision::Ask(None);
-    };
-    if !super::project_registry::auto_approve(runtime, &run.project_id) || run.workspace.is_empty()
-    {
-        return Decision::Ask(None);
+    match automatic(runtime, run_id) {
+        Some(run) => settle_run(runtime, &run, label, classify(runtime, &run, assess)),
+        None => Decision::Ask(None),
     }
+}
+
+/// [`decide`] for a request already classified with [`classify`].
+pub fn settle(runtime: &TaskRuntime, run_id: &str, label: &str, verdict: Verdict) -> Decision {
+    match automatic(runtime, run_id) {
+        Some(run) => settle_run(runtime, &run, label, verdict),
+        None => Decision::Ask(None),
+    }
+}
+
+/// Classifies a request of `run` whatever its project's setting, recording
+/// nothing, so a caller can tell a plain risk from the rest before it consults
+/// anything else, such as the project's standing rules.
+pub fn classify(
+    runtime: &TaskRuntime,
+    run: &TaskRun,
+    assess: impl FnOnce(&Scope) -> Verdict,
+) -> Verdict {
+    assess(&Scope::of_run(runtime, &run.id, Path::new(&run.workspace)))
+}
+
+/// Whether a project's standing "always allow" rule may cover a request with
+/// this verdict. A plain risk always asks, whatever was allowed before.
+pub fn standing_rules_apply(verdict: &Verdict) -> bool {
+    !matches!(verdict, Risky(_))
+}
+
+/// The run, when its project auto-approves requests and it has a workspace to
+/// judge them in.
+fn automatic(runtime: &TaskRuntime, run_id: &str) -> Option<TaskRun> {
+    runtime.run_snapshot(run_id).filter(|run| {
+        super::project_registry::auto_approve(runtime, &run.project_id) && !run.workspace.is_empty()
+    })
+}
+
+fn settle_run(runtime: &TaskRuntime, run: &TaskRun, label: &str, verdict: Verdict) -> Decision {
     let label: String = label
         .split_whitespace()
         .collect::<Vec<_>>()
@@ -104,20 +186,25 @@ pub fn decide(
         .chars()
         .take(160)
         .collect();
-    match assess(&Scope::of_run(runtime, run_id, Path::new(&run.workspace))) {
-        Routine => {
-            runtime.update(run_id, |r| {
-                super::tasks::events::activity(r, &format!("Auto-approved {label}"))
-            });
-            Decision::Approve
-        }
-        Risky(reason) => {
-            runtime.update(run_id, |r| {
-                super::tasks::events::activity(r, &format!("Asking: {reason} ({label})"))
-            });
-            Decision::Ask(Some(reason))
-        }
-    }
+    let (line, decision) = match verdict {
+        Routine => (format!("Auto-approved {label}"), Decision::Approve),
+        Verdict::Delivery(needs, reason) => match asked_for(&run.delivery, &needs) {
+            Some(asked) => (
+                format!("Approved because you asked to {asked}: {label}"),
+                Decision::Approve,
+            ),
+            None => (
+                format!("Asking: {reason} ({label})"),
+                Decision::Ask(Some(reason)),
+            ),
+        },
+        Risky(reason) => (
+            format!("Asking: {reason} ({label})"),
+            Decision::Ask(Some(reason)),
+        ),
+    };
+    runtime.update(&run.id, |r| super::tasks::events::activity(r, &line));
+    decision
 }
 
 /// The short form of a request for activity lines: the tool and what it acts on.
@@ -186,6 +273,13 @@ pub fn assess(tool: &str, input: &Value, scope: &Scope) -> Verdict {
     Context::new(scope).tool(tool, input)
 }
 
+/// Classifies one request that covers several inputs of a tool, such as each
+/// file a change writes.
+pub fn assess_each(tool: &str, inputs: &[Value], scope: &Scope) -> Verdict {
+    let context = Context::new(scope);
+    combined(inputs.iter().map(|input| context.tool(tool, input)))
+}
+
 /// Classifies an ACP `session/request_permission` tool call (Kimi Code and
 /// custom ACP agents), merged with what earlier updates reported about it.
 /// Shell commands and file changes are read as tool rules read them, because
@@ -215,7 +309,7 @@ fn assess_acp_kind(context: &Context, tool_call: &Value, scope: &Scope) -> Verdi
         if paths.is_empty() {
             return risky("the affected files could not be read");
         }
-        return first_risk(paths.iter().map(|path| context.write_path(path)));
+        return combined(paths.iter().map(|path| context.write_path(path)));
     }
     match tool_call["kind"].as_str().unwrap_or("other") {
         kind @ ("delete" | "move") => {
@@ -223,7 +317,7 @@ fn assess_acp_kind(context: &Context, tool_call: &Value, scope: &Scope) -> Verdi
             if paths.is_empty() {
                 return risky("the affected files could not be read");
             }
-            first_risk(paths.iter().map(|path| {
+            combined(paths.iter().map(|path| {
                 context.write_path(path).or(|| {
                     if kind == "delete" {
                         context.delete_target(path, true)
@@ -234,7 +328,7 @@ fn assess_acp_kind(context: &Context, tool_call: &Value, scope: &Scope) -> Verdi
             }))
         }
         "read" | "search" | "fetch" | "think" | "switch_mode" => {
-            first_risk(input_paths(raw).iter().map(|path| context.read_path(path)))
+            combined(input_paths(raw).iter().map(|path| context.read_path(path)))
         }
         _ if !raw.is_object() => risky("the request could not be read"),
         // Kimi names MCP tools without an `mcp__` prefix (`deploy_site`).
@@ -245,17 +339,91 @@ fn assess_acp_kind(context: &Context, tool_call: &Value, scope: &Scope) -> Verdi
     }
 }
 
-/// Risky when a connected tool's name says it deletes, deploys or publishes.
+/// What a connected tool's name says it does: risky when it deletes or undoes,
+/// a delivery when one of its words says it pushes, merges, releases, deploys
+/// or publishes. A name that only reads (`get_release`) is routine.
 fn external_action(tool: &str) -> Verdict {
-    const EXTERNAL: [&str; 8] = [
-        "delete", "drop", "destroy", "deploy", "publish", "release", "push", "merge",
+    const DELIVERIES: [(&str, Delivery); 5] = [
+        ("deploy", Delivery::Deploy),
+        ("publish", Delivery::Publish),
+        ("release", Delivery::Release),
+        ("push", Delivery::Push),
+        ("merge", Delivery::Merge),
     ];
-    let name = tool.to_ascii_lowercase();
-    let action = name.rsplit("__").next().unwrap_or(&name);
-    if EXTERNAL.iter().any(|verb| action.contains(verb)) {
-        risky("the connected tool can delete, deploy or publish")
-    } else {
+    const READS: [&str; 8] = [
+        "get", "list", "search", "read", "describe", "view", "fetch", "show",
+    ];
+    let action = tool.rsplit("__").next().unwrap_or(tool);
+    let lower = action.to_ascii_lowercase();
+    if ["delete", "drop", "destroy"]
+        .iter()
+        .any(|verb| lower.contains(verb))
+    {
+        return risky("the connected tool can delete data");
+    }
+    // Words of `deploy_site`, `deploy-site` and `DeploySite` alike.
+    let mut words: Vec<String> = Vec::new();
+    let mut previous = ' ';
+    for c in action.chars() {
+        if !c.is_ascii_alphanumeric() {
+            words.push(String::new());
+        } else {
+            if c.is_ascii_uppercase() && previous.is_ascii_lowercase() || words.is_empty() {
+                words.push(String::new());
+            }
+            if let Some(word) = words.last_mut() {
+                word.push(c.to_ascii_lowercase());
+            }
+        }
+        previous = c;
+    }
+    words.retain(|word| !word.is_empty());
+    if words
+        .first()
+        .is_some_and(|word| READS.contains(&word.as_str()))
+    {
+        return Routine;
+    }
+    let reason = "the connected tool can push, merge, release, deploy or publish";
+    // A name for taking a delivery back or forcing it (`rollback_deployment`).
+    const UNDOES: [&str; 20] = [
+        "rollback",
+        "roll",
+        "revert",
+        "undo",
+        "cancel",
+        "abort",
+        "remove",
+        "rm",
+        "yank",
+        "purge",
+        "wipe",
+        "reset",
+        "force",
+        "stop",
+        "pause",
+        "disable",
+        "archive",
+        "terminate",
+        "kill",
+        "promote",
+    ];
+    let undoes = words.iter().any(|word| UNDOES.contains(&word.as_str()));
+    let mut needs = Vec::new();
+    for (stem, kind) in DELIVERIES {
+        if undoes && lower.contains(stem) {
+            return risky(reason);
+        } else if words.iter().any(|word| word.starts_with(stem)) {
+            needs.push(vec![kind]);
+        } else if lower.contains(stem) {
+            // The verb is buried in another word (`unpublish`), which may undo a delivery.
+            return risky(reason);
+        }
+    }
+    if needs.is_empty() {
         Routine
+    } else {
+        Verdict::Delivery(needs, reason.into())
     }
 }
 
@@ -271,17 +439,17 @@ pub fn assess_opencode(
         "bash" => {
             let mut commands: Vec<String> = patterns.to_vec();
             commands.extend(command_text(metadata));
-            first_risk(
+            combined(
                 commands
                     .iter()
                     .map(|command| context.command(command, 0, false)),
             )
         }
         "edit" | "write" | "patch" | "multiedit" => {
-            first_risk(patterns.iter().map(|path| context.write_path(path)))
+            combined(patterns.iter().map(|path| context.write_path(path)))
         }
         "read" | "list" | "glob" | "grep" => {
-            first_risk(patterns.iter().map(|path| context.read_path(path)))
+            combined(patterns.iter().map(|path| context.read_path(path)))
         }
         "external_directory" => risky("it works outside the workspace"),
         "doom_loop" => risky("the agent is repeating the same action"),
@@ -399,7 +567,7 @@ impl Context {
         .iter()
         .any(|verb| name.contains(verb));
         let paths = input_paths(input);
-        let verdict = first_risk(paths.iter().map(|path| {
+        let verdict = combined(paths.iter().map(|path| {
             if writes {
                 self.write_path(path)
             } else {
@@ -415,7 +583,7 @@ impl Context {
             }
         }
         if name.starts_with("mcp__") {
-            return external_action(&name);
+            return external_action(tool);
         }
         Routine
     }
@@ -564,11 +732,13 @@ impl Context {
         let Some((parts, nested)) = split(command, powershell) else {
             return risky("the command could not be parsed reliably");
         };
+        let mut verdicts = Vec::new();
         for inner in &nested {
             let verdict = self.command(inner, depth + 1, powershell);
-            if verdict != Routine {
+            if matches!(verdict, Risky(_)) {
                 return verdict;
             }
+            verdicts.push(verdict);
         }
         let mut simples = Vec::with_capacity(parts.len());
         for part in &parts {
@@ -609,13 +779,12 @@ impl Context {
                 let inner = inner.to_ascii_lowercase();
                 DOWNLOADERS[..6].iter().any(|word| inner.contains(word))
             });
-        for simple in &simples {
-            let verdict = self.simple(simple, depth, downloads);
-            if verdict != Routine {
-                return verdict;
-            }
-        }
-        Routine
+        verdicts.extend(
+            simples
+                .iter()
+                .map(|simple| self.simple(simple, depth, downloads)),
+        );
+        combined(verdicts)
     }
 
     fn simple(&self, simple: &Simple, depth: usize, downloads: bool) -> Verdict {
@@ -627,15 +796,22 @@ impl Context {
                 return risky("it writes files outside the workspace");
             }
         }
-        let mut message = false;
-        for source in simple.reads.iter().chain(simple.words.iter()) {
-            // A commit message may mention `.env` without touching it.
-            if std::mem::replace(&mut message, matches!(source.as_str(), "-m" | "--message")) {
-                continue;
-            }
-            if secret_in(source) {
-                return risky("it reads or changes credential or secret files");
-            }
+        let (program, args, dynamic) = strip_wrappers(&simple.words);
+        // A commit message or pull request body may mention `.env` without touching it.
+        let prose = message_words(program.as_deref(), &args);
+        let first_argument = simple.words.len() - args.len();
+        let named = simple.words.iter().enumerate().filter(|(index, _)| {
+            index
+                .checked_sub(first_argument)
+                .is_none_or(|argument| !prose.contains(&argument))
+        });
+        if simple
+            .reads
+            .iter()
+            .chain(named.map(|(_, word)| word))
+            .any(|source| secret_in(source))
+        {
+            return risky("it reads or changes credential or secret files");
         }
         if simple.words.iter().any(|word| {
             let program = basename(word);
@@ -646,7 +822,6 @@ impl Context {
         }) {
             return risky("it runs with elevated privileges");
         }
-        let (program, args, dynamic) = strip_wrappers(&simple.words);
         let Some(program) = program else {
             return Routine;
         };
@@ -917,7 +1092,7 @@ impl Context {
                 if dynamic {
                     return risky("it moves a computed list of files");
                 }
-                first_risk(
+                combined(
                     path_args(&args)
                         .map(|arg| self.write_path(arg))
                         .collect::<Vec<_>>(),
@@ -943,55 +1118,56 @@ impl Context {
                 }
             }
             "tee" | "touch" | "mkdir" | "md" | "set-content" | "add-content" | "out-file"
-            | "truncate" | "ac" | "new-item" | "ni" => first_risk(
+            | "truncate" | "ac" | "new-item" | "ni" => combined(
                 path_args(&args)
                     .filter(|arg| looks_like_path(arg))
                     .map(|arg| self.write_path(arg))
                     .collect::<Vec<_>>(),
             ),
-            "npm" | "pnpm" | "yarn" | "bun" | "deno" => package_manager(&lower),
-            "cargo" if matches!(first.as_str(), "publish" | "yank" | "owner" | "login") => {
-                risky("it publishes or changes a released package")
+            "npm" | "pnpm" | "yarn" | "bun" | "deno" => package_manager(&args),
+            "cargo" if first == "publish" => publishes(),
+            "cargo" if matches!(first.as_str(), "yank" | "owner" | "login") => {
+                risky(RELEASED_PACKAGE)
             }
-            "twine" if first == "upload" => risky("it publishes or changes a released package"),
-            "gem" if matches!(first.as_str(), "push" | "yank" | "owner") => {
-                risky("it publishes or changes a released package")
-            }
-            "nuget" if matches!(first.as_str(), "push" | "delete") => {
-                risky("it publishes or changes a released package")
+            "twine" if first == "upload" => publishes(),
+            "gem" if first == "push" => publishes(),
+            "gem" if matches!(first.as_str(), "yank" | "owner") => risky(RELEASED_PACKAGE),
+            "nuget" if first == "push" => publishes(),
+            "nuget" if first == "delete" => risky(RELEASED_PACKAGE),
+            "dotnet"
+                if lower
+                    .windows(2)
+                    .any(|pair| pair[0] == "nuget" && pair[1] == "delete") =>
+            {
+                risky(RELEASED_PACKAGE)
             }
             "dotnet"
-                if lower.windows(2).any(|pair| {
-                    pair[0] == "nuget" && matches!(pair[1].as_str(), "push" | "delete")
-                }) =>
+                if lower
+                    .windows(2)
+                    .any(|pair| pair[0] == "nuget" && pair[1] == "push") =>
             {
-                risky("it publishes or changes a released package")
+                publishes()
             }
-            "poetry" | "flit" | "hatch" | "uv" if first == "publish" => {
-                risky("it publishes or changes a released package")
-            }
+            "poetry" | "flit" | "hatch" | "uv" if first == "publish" => publishes(),
             "docker" | "podman" | "buildah" => {
-                if has("push") || lower.iter().any(|arg| arg == "prune") {
-                    risky("it publishes an image or deletes container data")
+                if has("prune") {
+                    risky("it deletes container data")
+                } else if has("push") {
+                    delivers(&[Delivery::Publish], "it publishes an image")
                 } else {
                     Routine
                 }
             }
             "wrangler" => {
-                if lower.iter().any(|arg| {
-                    matches!(
-                        arg.as_str(),
-                        "deploy"
-                            | "publish"
-                            | "delete"
-                            | "secret"
-                            | "rollback"
-                            | "--remote"
-                            | "put"
-                            | "upload"
-                            | "promote"
-                    )
-                }) {
+                // Checked first, wherever it stands: `wrangler pages deployment delete`.
+                if ["delete", "secret", "rollback", "--remote", "put", "promote"]
+                    .iter()
+                    .any(|word| has(word))
+                {
+                    risky("it deletes or changes a live service or its secrets")
+                } else if has("deploy") || has("publish") || has("versions") && has("upload") {
+                    delivers(&[Delivery::Deploy], DEPLOYS)
+                } else if has("upload") {
                     risky("it deploys or changes a live service")
                 } else {
                     Routine
@@ -1008,12 +1184,16 @@ impl Context {
                     || program == "expo" && first == "start"
                 {
                     Routine
+                } else if hosting_deploy(&program, &lower) {
+                    delivers(&[Delivery::Deploy], DEPLOYS)
+                } else if program == "eas" && lower.first().is_some_and(|arg| arg == "submit") {
+                    delivers(&[Delivery::Publish], "it submits an app to a store")
                 } else {
                     risky("it deploys or changes a live service")
                 }
             }
-            "gh" => github(&lower),
-            "glab" => gitlab(&lower),
+            "gh" => github(&args),
+            "glab" => gitlab(&args),
             "terraform" | "tofu" | "terragrunt"
                 if matches!(
                     first.as_str(),
@@ -1202,7 +1382,7 @@ impl Context {
                 Routine
             };
         }
-        first_risk(
+        combined(
             targets
                 .iter()
                 .map(|target| self.delete_target(target, recursive)),
@@ -1242,19 +1422,23 @@ impl Context {
     }
 
     fn git(&self, args: &[String], lower: &[String]) -> Verdict {
-        let mut index = 0;
-        while let Some(arg) = args.get(index) {
-            if matches!(
-                arg.as_str(),
-                "-C" | "-c" | "--git-dir" | "--work-tree" | "--namespace" | "--exec-path"
-            ) {
-                index += 2;
-            } else if arg.starts_with('-') {
-                index += 1;
-            } else {
-                break;
-            }
-        }
+        let index = git_subcommand(args);
+        // Git pointed at a repository other than the workspace's, or given
+        // configuration that can point a remote anywhere.
+        let elsewhere = args[..index.min(args.len())]
+            .iter()
+            .enumerate()
+            .any(|(at, arg)| {
+                arg == "-c"
+                    || arg.starts_with("--config-env")
+                    || arg.starts_with("--git-dir")
+                    || arg.starts_with("--work-tree")
+                    || arg == "-C"
+                        && args
+                            .get(at + 1)
+                            .and_then(|directory| self.resolve(directory))
+                            .is_none_or(|directory| directory != self.workspace)
+            });
         let Some(subcommand) = lower.get(index) else {
             return Routine;
         };
@@ -1277,6 +1461,8 @@ impl Context {
                         || arg.contains(":+")
                 }) {
                     risky("it force-pushes or deletes remote history")
+                } else if elsewhere {
+                    risky(UNCHECKED_PUSH)
                 } else {
                     self.push(original)
                 }
@@ -1367,15 +1553,30 @@ impl Context {
     }
 }
 
+const UNCHECKED_PUSH: &str = "it pushes to a remote, branch or tag that could not be checked";
+const DEPLOYS: &str = "it deploys a live service";
+const RELEASED_PACKAGE: &str = "it changes a released package or who owns it";
+
+fn publishes() -> Verdict {
+    delivers(&[Delivery::Publish], "it publishes a package")
+}
+
 impl Context {
-    /// A push without force: routine when it sends existing local branches,
-    /// other than a protected or default one, to a configured remote.
+    /// A push without force to a configured remote. Sending an existing local
+    /// branch is routine; sending a protected or default one is a delivery,
+    /// and so is sending a tag, which can start a release. Anything else asks.
     fn push(&self, args: &[String]) -> Verdict {
-        let pushes = || risky("it pushes to a shared branch or an unchecked target");
         let Some(repository) = Repository::open(Path::new(&self.workspace)) else {
-            return pushes();
+            return risky(UNCHECKED_PUSH);
         };
         let mut positional = Vec::new();
+        let mut verdicts = Vec::new();
+        let tag = || {
+            delivers(
+                &[Delivery::Release],
+                "it pushes a tag, which can start a release",
+            )
+        };
         let mut index = 0;
         while let Some(arg) = args.get(index) {
             index += 1;
@@ -1385,41 +1586,83 @@ impl Context {
                 | "--no-progress" | "--follow-tags" | "--no-follow-tags" | "--atomic"
                 | "--no-atomic" | "--porcelain" | "-n" | "--dry-run" | "--no-verify"
                 | "--verify" => {}
+                "--tags" => verdicts.push(tag()),
                 _ if arg.starts_with("--push-option=") || arg.starts_with("--signed") => {}
-                _ if arg.starts_with('-') => return pushes(),
+                _ if arg.starts_with('-') => return risky(UNCHECKED_PUSH),
                 _ => positional.push(arg.as_str()),
             }
         }
-        let mut targets = positional.iter().skip(1).map(|refspec| {
-            let destination = refspec.rsplit(':').next().unwrap_or(refspec);
-            let destination = destination
-                .strip_prefix("refs/heads/")
-                .unwrap_or(destination);
-            if destination == "HEAD" {
-                repository.branch.clone()
-            } else {
-                Some(destination.to_string())
-            }
-        });
-        let named = positional.len() > 1;
         let remote = positional.first().copied();
-        let remote_ok = remote.is_none_or(|remote| repository.has_remote(remote));
-        let branches: Option<Vec<String>> = if named {
-            targets.by_ref().collect()
-        } else {
-            repository.branch.clone().map(|branch| vec![branch])
-        };
-        match branches {
-            Some(branches)
-                if remote_ok
-                    && branches.iter().all(|branch| {
-                        repository.has_branch(branch)
-                            && !repository.protected(branch, remote.unwrap_or("origin"))
-                    }) =>
-            {
-                Routine
+        if !remote.is_none_or(|remote| repository.has_remote(remote)) {
+            return risky(UNCHECKED_PUSH);
+        }
+        let remote = remote.unwrap_or("origin");
+        let current = repository.branch.as_deref();
+        let branch = |name: &str| -> Option<String> {
+            let name = name.strip_prefix("refs/heads/").unwrap_or(name);
+            if name == "HEAD" {
+                current.map(str::to_string)
+            } else {
+                Some(name.to_string())
             }
-            _ => pushes(),
+        };
+        let mut refspecs = positional.iter().skip(1).copied();
+        // With no refspec, `--tags` sends only the tags.
+        if positional.len() < 2 && verdicts.is_empty() {
+            verdicts.push(match current {
+                Some(current) => self.branch_push(&repository, remote, current, current),
+                None => risky(UNCHECKED_PUSH),
+            });
+        }
+        while let Some(refspec) = refspecs.next() {
+            // `git push origin tag v1.0.0`.
+            let (refspec, tagged) = match (refspec, refspecs.clone().next()) {
+                ("tag", Some(name)) => {
+                    refspecs.next();
+                    (name, true)
+                }
+                _ => (refspec, false),
+            };
+            let (source, destination) = refspec.split_once(':').unwrap_or((refspec, refspec));
+            let named_tag = destination.strip_prefix("refs/tags/");
+            verdicts.push(match (named_tag, branch(source), branch(destination)) {
+                (Some(name), _, _) if repository.has_tag(name) => tag(),
+                (None, _, _) if tagged && repository.has_tag(destination) => tag(),
+                (None, Some(source), Some(destination))
+                    if !tagged && repository.has_branch(&destination) =>
+                {
+                    self.branch_push(&repository, remote, &source, &destination)
+                }
+                (None, Some(_), Some(name))
+                    if !tagged && source == destination && repository.has_tag(&name) =>
+                {
+                    tag()
+                }
+                _ => risky(UNCHECKED_PUSH),
+            });
+        }
+        combined(verdicts)
+    }
+
+    /// Sending local branch `source` to `destination`, an existing local
+    /// branch name, on `remote`.
+    fn branch_push(
+        &self,
+        repository: &Repository,
+        remote: &str,
+        source: &str,
+        destination: &str,
+    ) -> Verdict {
+        if !repository.protected(destination, remote) {
+            return Routine;
+        }
+        let reason = "it pushes to a shared branch";
+        // A plain push of the shared branch the task works on is what "push"
+        // means there; from any other branch it lands work on the shared one.
+        if source == destination && repository.branch.as_deref() == Some(destination) {
+            delivers(&[Delivery::Push, Delivery::Merge, Delivery::Deploy], reason)
+        } else {
+            delivers(&[Delivery::Merge, Delivery::Deploy], reason)
         }
     }
 }
@@ -1464,14 +1707,21 @@ impl Repository {
             })
     }
 
-    /// A local branch, so a tag push that can start a release still asks.
-    fn has_branch(&self, branch: &str) -> bool {
-        !branch.is_empty()
-            && !branch.contains(['*', ':', '^', '~', '\\'])
-            && !branch
+    /// Whether `name` is a plain ref name, not a pattern or revision expression.
+    fn plain(name: &str) -> bool {
+        !name.is_empty()
+            && !name.contains(['*', ':', '^', '~', '\\'])
+            && !name
                 .split('/')
                 .any(|part| part.is_empty() || part.starts_with('.'))
-            && self.has_ref(&format!("refs/heads/{branch}"))
+    }
+
+    fn has_branch(&self, branch: &str) -> bool {
+        Self::plain(branch) && self.has_ref(&format!("refs/heads/{branch}"))
+    }
+
+    fn has_tag(&self, tag: &str) -> bool {
+        Self::plain(tag) && self.has_ref(&format!("refs/tags/{tag}"))
     }
 
     /// A remote named in the repository's configuration, not a URL or path.
@@ -1592,45 +1842,244 @@ fn installs_software(program: &str, lower: &[String]) -> bool {
     }
 }
 
-fn package_manager(lower: &[String]) -> Verdict {
-    let mut words = lower.iter().filter(|arg| !arg.starts_with('-'));
+/// The index of Git's subcommand, after its global options.
+fn git_subcommand(args: &[String]) -> usize {
+    let mut index = 0;
+    while let Some(arg) = args.get(index) {
+        if matches!(
+            arg.as_str(),
+            "-C" | "-c" | "--git-dir" | "--work-tree" | "--namespace" | "--exec-path"
+        ) {
+            index += 2;
+        } else if arg.starts_with('-') {
+            index += 1;
+        } else {
+            break;
+        }
+    }
+    index
+}
+
+/// Which arguments are text a person reads, such as a commit message or a pull
+/// request body, where naming a file does not touch it. Only the flags of the
+/// subcommands that take such text count, so `git diff -b .env` still names a
+/// file, and a flag that reads its text from a file (`--body-file`) never does.
+fn message_words(program: Option<&str>, args: &[String]) -> Vec<usize> {
+    let lower = |index: usize| args.get(index).map(|arg| arg.to_ascii_lowercase());
+    let (flags, start): (&[&str], usize) = match program {
+        Some("git") => {
+            let subcommand = git_subcommand(args);
+            if !lower(subcommand).is_some_and(|name| {
+                matches!(
+                    name.as_str(),
+                    "commit" | "tag" | "merge" | "notes" | "stash" | "revert"
+                )
+            }) {
+                return Vec::new();
+            }
+            (&["-m", "--message"], subcommand + 1)
+        }
+        Some(cli @ ("gh" | "glab")) => {
+            let mut words = (0..args.len()).filter(|index| !args[*index].starts_with('-'));
+            let (group, action) = (words.next(), words.next());
+            let described = group
+                .and_then(lower)
+                .is_some_and(|group| matches!(group.as_str(), "pr" | "issue" | "release" | "mr"))
+                && action.and_then(lower).is_some_and(|action| {
+                    matches!(
+                        action.as_str(),
+                        "create" | "edit" | "comment" | "merge" | "review" | "note" | "update"
+                    )
+                });
+            if !described {
+                return Vec::new();
+            }
+            let flags: &[&str] = if cli == "gh" {
+                &["-b", "--body", "-t", "--title", "-n", "--notes"]
+            } else {
+                &[
+                    "-d",
+                    "--description",
+                    "-m",
+                    "--message",
+                    "-t",
+                    "--title",
+                    "-n",
+                    "--notes",
+                ]
+            };
+            (flags, action.map_or(0, |action| action + 1))
+        }
+        _ => return Vec::new(),
+    };
+    let mut prose = Vec::new();
+    for index in start..args.len() {
+        let arg = args[index].as_str();
+        if arg == "--" {
+            break;
+        }
+        if flags.contains(&arg) {
+            prose.push(index + 1);
+        } else if flags
+            .iter()
+            .any(|flag| flag.starts_with("--") && arg.starts_with(&format!("{flag}=")))
+        {
+            prose.push(index);
+        } else if program == Some("git") && arg.starts_with('-') && !arg.starts_with("--") {
+            if arg.starts_with("-m") {
+                // `-m"Fix it"` carries the message itself.
+                prose.push(index);
+            } else if arg.ends_with('m') && arg[1..].chars().all(|c| c.is_ascii_alphabetic()) {
+                // `-am` ends in the message flag.
+                prose.push(index + 1);
+            }
+        }
+    }
+    prose
+}
+
+/// A deploy by a hosting CLI in the forms that only deploy: its deploy
+/// subcommand first, or Vercel's bare command. Tools whose deploy changes cloud
+/// infrastructure or submits to an app store are not among them.
+fn hosting_deploy(program: &str, lower: &[String]) -> bool {
+    if lower.iter().any(|arg| arg == "--force" || arg == "-f") {
+        return false;
+    }
+    let first = lower.first().map_or("", String::as_str);
+    match program {
+        "vercel" => {
+            first == "deploy"
+                || lower.iter().all(|arg| {
+                    matches!(
+                        arg.as_str(),
+                        "--prod" | "--prebuilt" | "--yes" | "-y" | "--confirm"
+                    )
+                })
+        }
+        "railway" => matches!(first, "deploy" | "up"),
+        "netlify" | "firebase" | "fly" | "flyctl" | "render" | "eb" => first == "deploy",
+        _ => false,
+    }
+}
+
+fn package_manager(args: &[String]) -> Verdict {
+    // The value of a filter or directory option is not the script.
+    let mut words: Vec<String> = Vec::new();
+    let mut value = false;
+    for arg in args {
+        if std::mem::take(&mut value) {
+            continue;
+        }
+        if matches!(
+            arg.as_str(),
+            "--filter" | "-F" | "-C" | "--dir" | "--prefix" | "--cwd"
+        ) {
+            value = true;
+        } else if !arg.starts_with('-') {
+            words.push(arg.to_ascii_lowercase());
+        }
+    }
+    let mut words = words.iter();
     let Some(first) = words.next() else {
         return Routine;
     };
+    if first == "publish" {
+        return publishes();
+    }
     if matches!(
         first.as_str(),
-        "publish" | "unpublish" | "deprecate" | "dist-tag" | "owner" | "token" | "adduser"
+        "unpublish" | "deprecate" | "dist-tag" | "owner" | "token" | "adduser"
     ) {
-        return risky("it publishes or changes a released package");
+        return risky(RELEASED_PACKAGE);
     }
     let script = if matches!(first.as_str(), "run" | "run-script") {
         words.next()
     } else {
         Some(first)
     };
-    let releases = script.is_some_and(|script| {
-        script
-            .split([':', '-', '_', '.'])
-            .any(|part| matches!(part, "deploy" | "publish" | "release"))
-    });
-    if releases {
-        risky("it runs a deploy, publish or release script")
-    } else {
+    let needs: Vec<AnyOf> = script
+        .into_iter()
+        .flat_map(|script| script.split([':', '-', '_', '.']))
+        .filter_map(|part| match part {
+            "deploy" => Some(vec![Delivery::Deploy]),
+            "publish" => Some(vec![Delivery::Publish]),
+            "release" => Some(vec![Delivery::Release]),
+            _ => None,
+        })
+        .collect();
+    if needs.is_empty() {
         Routine
+    } else {
+        combined([Verdict::Delivery(
+            needs,
+            "it runs a deploy, publish or release script".into(),
+        )])
     }
 }
 
-fn github(lower: &[String]) -> Verdict {
-    let words: Vec<&str> = lower
-        .iter()
-        .filter(|arg| !arg.starts_with('-'))
-        .map(String::as_str)
-        .collect();
+/// The words of a `gh` or `glab` command in lower case, without its options
+/// or the repository an option names, and whether it names one: another
+/// repository is not the one the task was started for.
+fn forge_words(args: &[String]) -> (Vec<String>, bool) {
+    let mut words = Vec::new();
+    let mut elsewhere = false;
+    let mut value = false;
+    for arg in args {
+        if std::mem::take(&mut value) {
+            continue;
+        }
+        if arg == "-R" || arg == "--repo" {
+            elsewhere = true;
+            value = true;
+        } else if arg.starts_with("--repo=") || arg.starts_with("-R") && !arg.starts_with("--") {
+            elsewhere = true;
+        } else if !arg.starts_with('-') {
+            words.push(arg.to_ascii_lowercase());
+        }
+    }
+    (words, elsewhere)
+}
+
+/// Whether a short option cluster holds `letter` (`-sd` holds `d`).
+fn short_flag(args: &[String], letter: char) -> bool {
+    args.iter()
+        .any(|arg| arg.starts_with('-') && !arg.starts_with("--") && arg.contains(letter))
+}
+
+fn github(args: &[String]) -> Verdict {
+    let lower: Vec<String> = args.iter().map(|arg| arg.to_ascii_lowercase()).collect();
+    let has = |flag: &str| {
+        lower
+            .iter()
+            .any(|arg| arg == flag || arg.starts_with(&format!("{flag}=")))
+    };
+    let (words, elsewhere) = forge_words(args);
+    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    let delivery = |kinds: &[Delivery], reason: &str| {
+        if elsewhere {
+            risky(reason)
+        } else {
+            delivers(kinds, reason)
+        }
+    };
     match words.as_slice() {
+        ["release", "upload", ..] if has("--clobber") => {
+            risky("it replaces files of a GitHub release")
+        }
+        ["release", "create" | "upload" | "edit", ..] => delivery(
+            &[Delivery::Release],
+            "it creates or changes a GitHub release",
+        ),
         ["release", action, ..] if !matches!(*action, "list" | "view" | "download") => {
             risky("it creates or changes a GitHub release")
         }
-        ["pr", "merge", ..] => risky("it merges a pull request"),
+        ["pr", "merge", ..] if has("--admin") => {
+            risky("it merges a pull request past its required checks")
+        }
+        ["pr", "merge", ..] if has("--delete-branch") || short_flag(args, 'd') => {
+            risky("it merges a pull request and deletes its branch")
+        }
+        ["pr", "merge", ..] => delivery(&[Delivery::Merge], "it merges a pull request"),
         ["repo", action, ..]
             if matches!(*action, "delete" | "archive" | "rename" | "edit" | "create") =>
         {
@@ -1639,9 +2088,12 @@ fn github(lower: &[String]) -> Verdict {
         ["secret" | "variable", action, ..] if !matches!(*action, "list") => {
             risky("it changes repository secrets or variables")
         }
-        ["workflow", action, ..] if matches!(*action, "run" | "enable" | "disable") => {
-            risky("it starts or changes a GitHub workflow")
-        }
+        // A workflow can cut a release or deploy; either request covers it.
+        ["workflow", "run", ..] => delivery(
+            &[Delivery::Release, Delivery::Deploy],
+            "it starts a GitHub workflow",
+        ),
+        ["workflow", "enable" | "disable", ..] => risky("it changes a GitHub workflow"),
         ["auth", "token", ..] => risky("it reads stored credentials"),
         ["api", ..]
             if lower.windows(2).any(|pair| {
@@ -1658,17 +2110,35 @@ fn github(lower: &[String]) -> Verdict {
 }
 
 /// The GitLab CLI's writes, mirroring [`github`].
-fn gitlab(lower: &[String]) -> Verdict {
-    let words: Vec<&str> = lower
-        .iter()
-        .filter(|arg| !arg.starts_with('-'))
-        .map(String::as_str)
-        .collect();
+fn gitlab(args: &[String]) -> Verdict {
+    let lower: Vec<String> = args.iter().map(|arg| arg.to_ascii_lowercase()).collect();
+    let has = |flag: &str| {
+        lower
+            .iter()
+            .any(|arg| arg == flag || arg.starts_with(&format!("{flag}=")))
+    };
+    let (words, elsewhere) = forge_words(args);
+    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    let delivery = |kinds: &[Delivery], reason: &str| {
+        if elsewhere {
+            risky(reason)
+        } else {
+            delivers(kinds, reason)
+        }
+    };
     match words.as_slice() {
+        ["release", "create" | "upload", ..] => delivery(
+            &[Delivery::Release],
+            "it creates or changes a GitLab release",
+        ),
         ["release", action, ..] if !matches!(*action, "list" | "view" | "download") => {
             risky("it creates or changes a GitLab release")
         }
-        ["mr", "merge" | "approve", ..] => risky("it merges or approves a merge request"),
+        ["mr", "merge", ..] if has("--remove-source-branch") || short_flag(args, 'd') => {
+            risky("it merges a merge request and deletes its branch")
+        }
+        ["mr", "merge", ..] => delivery(&[Delivery::Merge], "it merges a merge request"),
+        ["mr", "approve", ..] => risky("it approves a merge request"),
         ["repo", action, ..]
             if matches!(
                 *action,
@@ -1680,8 +2150,12 @@ fn gitlab(lower: &[String]) -> Verdict {
         ["variable" | "securefile", action, ..] if !matches!(*action, "list" | "get") => {
             risky("it changes project variables or secure files")
         }
-        ["ci", action, ..] if matches!(*action, "run" | "retry" | "cancel" | "delete") => {
-            risky("it starts or changes a GitLab pipeline")
+        ["ci", "run", ..] => delivery(
+            &[Delivery::Release, Delivery::Deploy],
+            "it starts a GitLab pipeline",
+        ),
+        ["ci", action, ..] if matches!(*action, "retry" | "cancel" | "delete") => {
+            risky("it restarts or changes a GitLab pipeline")
         }
         ["auth", "status", ..] if lower.iter().any(|arg| arg == "--show-token" || arg == "-t") => {
             risky("it reads stored credentials")
@@ -2575,6 +3049,24 @@ mod tests {
         assert_ne!(verdict, Routine, "expected escalation: {input}");
     }
 
+    /// A delivery that needs one kind from each of `needs`.
+    #[track_caller]
+    fn delivery(verdict: Verdict, needs: &[&[Delivery]], input: &str) {
+        let Verdict::Delivery(found, _) = verdict else {
+            panic!("expected a delivery: {input}: {verdict:?}");
+        };
+        let needs: Vec<AnyOf> = needs.iter().map(|need| need.to_vec()).collect();
+        assert_eq!(found, needs, "{input}");
+    }
+
+    #[track_caller]
+    fn plain_risk(verdict: Verdict, input: &str) {
+        assert!(
+            matches!(verdict, Risky(_)),
+            "expected a plain risk: {input}: {verdict:?}"
+        );
+    }
+
     #[test]
     fn ordinary_development_commands_are_routine() {
         for command in [
@@ -2909,6 +3401,253 @@ mod tests {
             "prisma migrate reset --force",
         ] {
             asks(bash(command), command);
+        }
+    }
+
+    #[test]
+    fn delivery_commands_name_the_delivery_they_make() {
+        use Delivery::{Deploy, Merge, Publish, Release};
+        for (command, kind) in [
+            ("npm publish", Publish),
+            ("pnpm publish --access public", Publish),
+            ("cargo publish", Publish),
+            ("twine upload dist/*", Publish),
+            ("gem push app-1.0.gem", Publish),
+            ("docker push registry/app:1", Publish),
+            ("eas submit --platform ios", Publish),
+            ("pnpm run deploy", Deploy),
+            ("yarn deploy:prod", Deploy),
+            ("pnpm --filter @app/server run deploy", Deploy),
+            ("wrangler deploy", Deploy),
+            ("npx wrangler deploy", Deploy),
+            ("wrangler versions upload", Deploy),
+            ("wrangler pages deploy dist", Deploy),
+            ("vercel", Deploy),
+            ("vercel --prod", Deploy),
+            ("netlify deploy --prod", Deploy),
+            ("firebase deploy", Deploy),
+            ("fly deploy", Deploy),
+            ("railway up", Deploy),
+            ("pnpm release", Release),
+            ("gh release create v1.0.0", Release),
+            ("gh release upload v1.0.0 app.zip", Release),
+            ("glab release create v1.0.0", Release),
+            ("gh pr merge 12 --squash", Merge),
+            ("gh pr merge 12 --squash --auto", Merge),
+            ("glab mr merge 12 --squash --yes", Merge),
+        ] {
+            delivery(bash(command), &[&[kind]], command);
+        }
+        // A workflow can cut a release or deploy, so either request covers it.
+        for command in ["gh workflow run release.yml", "glab ci run"] {
+            delivery(bash(command), &[&[Release, Deploy]], command);
+        }
+        delivery(
+            bash("pnpm release:publish"),
+            &[&[Release], &[Publish]],
+            "pnpm release:publish",
+        );
+    }
+
+    #[test]
+    fn destructive_forms_of_delivery_tools_are_plain_risks() {
+        for command in [
+            "wrangler delete",
+            "wrangler secret put TOKEN",
+            "wrangler rollback",
+            "wrangler pages deployment delete abc",
+            "wrangler r2 object put bucket/key --file x",
+            "wrangler d1 execute db --remote --command x",
+            "docker system prune -af",
+            "npm unpublish pkg",
+            "npm deprecate pkg old",
+            "npm owner add me pkg",
+            "cargo yank --version 1.0.0",
+            "gem yank app -v 1.0",
+            "gh pr merge 12 --admin",
+            "gh pr merge 12 --squash --delete-branch",
+            "gh pr merge 12 -sd",
+            "gh pr merge 12 -R other/repo",
+            "gh -R other/repo pr merge 12",
+            "gh release create v1 --repo other/repo",
+            "gh release delete v1.0.0",
+            "gh release upload v1.0.0 app.zip --clobber",
+            "gh repo delete owner/repo --yes",
+            "gh secret set TOKEN",
+            "gh workflow disable ci.yml",
+            "gh api -X DELETE repos/o/r/git/refs/heads/x",
+            "glab mr approve 3",
+            "glab mr merge 3 -d",
+            "glab ci cancel 9",
+            "vercel remove app",
+            "vercel env add TOKEN",
+            "fly destroy app",
+            "heroku pg:reset",
+            "firebase deploy --force",
+            "cdk deploy",
+            "sam deploy",
+            "serverless deploy",
+            "amplify publish",
+            "fastlane release",
+            "terraform apply -auto-approve",
+            "kubectl apply -f deploy.yaml",
+            "pulumi up --yes",
+        ] {
+            plain_risk(bash(command), command);
+        }
+    }
+
+    #[test]
+    fn a_compound_command_needs_every_delivery_and_a_risk_dominates() {
+        use Delivery::{Deploy, Publish};
+        delivery(
+            bash("git status && pnpm run deploy"),
+            &[&[Deploy]],
+            "routine then deploy",
+        );
+        delivery(
+            bash("pnpm run deploy && npm publish"),
+            &[&[Deploy], &[Publish]],
+            "deploy then publish",
+        );
+        delivery(bash("echo $(npm publish)"), &[&[Publish]], "substitution");
+        delivery(bash("bash -c 'wrangler deploy'"), &[&[Deploy]], "shell");
+        for command in [
+            "pnpm run deploy; rm -rf ~",
+            "npm publish && git push --force",
+            "wrangler deploy && wrangler secret put TOKEN",
+            "echo $(rm -rf ~) && npm publish",
+        ] {
+            plain_risk(bash(command), command);
+        }
+    }
+
+    #[test]
+    fn a_delivery_is_approved_only_when_every_kind_was_asked_for() {
+        use Delivery::{Deploy, Merge, Publish, Push, Release};
+        assert_eq!(
+            asked_for(&[Deploy], &[vec![Deploy]]).as_deref(),
+            Some("deploy")
+        );
+        assert_eq!(asked_for(&[Push], &[vec![Deploy]]), None);
+        assert_eq!(asked_for(&[], &[vec![Deploy]]), None);
+        assert_eq!(asked_for(&[Deploy], &[vec![Deploy], vec![Publish]]), None);
+        assert_eq!(
+            asked_for(&[Deploy], &[vec![Release, Deploy]]).as_deref(),
+            Some("deploy")
+        );
+        assert_eq!(
+            asked_for(&[Push, Deploy], &[vec![Push, Merge, Deploy], vec![Deploy]]).as_deref(),
+            Some("push and deploy")
+        );
+    }
+
+    #[test]
+    fn standing_rules_never_cover_a_plain_risk() {
+        for command in [
+            "git push --force origin main",
+            "git push origin :feature",
+            "rm -rf ~",
+            "rm -rf src",
+            "gh repo delete owner/repo",
+            "cat .env",
+        ] {
+            assert!(!standing_rules_apply(&bash(command)), "{command}");
+        }
+        for command in ["pnpm test", "npm publish", "gh pr merge 12"] {
+            assert!(standing_rules_apply(&bash(command)), "{command}");
+        }
+        let context = unix();
+        assert!(!standing_rules_apply(
+            &context.tool("Write", &json!({"file_path": "/etc/hosts"}))
+        ));
+        assert!(standing_rules_apply(
+            &context.tool("Write", &json!({"file_path": "/work/repo/src/a.ts"}))
+        ));
+    }
+
+    #[test]
+    fn text_a_person_reads_may_name_a_secret_file_without_touching_it() {
+        for command in [
+            "git commit -am \"Stop reading .env at startup\"",
+            "git commit --message=\"Document credentials.json\"",
+            "git commit -m\"Mention .npmrc\"",
+            "git -c user.name=me commit -m \"Drop secrets.json\"",
+            "git tag -a v1 -m \"Ships the server.pem fix\"",
+            "gh pr create --title \"Fix .env loading\" --body \"documents credentials.json\"",
+            "gh pr create -t \"Drop .env\" -b \"No more secrets.json\"",
+            "gh issue comment 4 --body=\"See .npmrc\"",
+            "glab mr create -t \"Fix\" -d \"mentions .env\"",
+        ] {
+            routine(bash(command), command);
+        }
+        delivery(
+            bash("gh release create v1 --notes \"Stops reading .env\""),
+            &[&[Delivery::Release]],
+            "release notes",
+        );
+        for command in [
+            "cat .env",
+            "git diff .env",
+            "git diff -b .env",
+            "git blame -t .env",
+            "git log -n 3 -- .env",
+            "git show HEAD:.env",
+            "git commit -F .env",
+            "git commit .env -m \"Fix\"",
+            "git commit -am \"Fix\" .env",
+            "git commit -- -m .env",
+            "git add .env && git commit -m \"Fix\"",
+            "sort -m .env",
+            "gh pr create --body-file .env",
+            "gh pr create -F .env",
+            "gh release create v1 --notes-file secrets.json",
+            "gh gist create -d \"x\" .env",
+        ] {
+            plain_risk(bash(command), command);
+        }
+    }
+
+    #[test]
+    fn connected_tools_named_for_a_delivery_are_that_delivery() {
+        use Delivery::{Deploy, Merge, Publish, Push, Release};
+        for (tool, kind) in [
+            ("mcp__github__merge_pull_request", Merge),
+            ("mcp__github__push_files", Push),
+            ("mcp__github__create_release", Release),
+            ("deploy_site", Deploy),
+            ("DeploySite", Deploy),
+            ("deploy-site", Deploy),
+            ("mcp__npm__publish_package", Publish),
+            ("push_notification_settings", Push),
+        ] {
+            delivery(external_action(tool), &[&[kind]], tool);
+        }
+        delivery(
+            external_action("merge_and_deploy"),
+            &[&[Deploy], &[Merge]],
+            "merge_and_deploy",
+        );
+        for tool in [
+            "DeleteBranch",
+            "mcp__github__delete_file",
+            "drop_table",
+            "bulk-delete",
+            "unpublish_article",
+            "rollback_deployment",
+            "mcp__host__cancel_deploy",
+            "RevertRelease",
+            "force_push",
+        ] {
+            plain_risk(external_action(tool), tool);
+        }
+        for tool in [
+            "mcp__github__get_release",
+            "list_merge_requests",
+            "search_deployments",
+            "lookup_docs",
+        ] {
+            routine(external_action(tool), tool);
         }
     }
 
@@ -3276,34 +4015,72 @@ mod tests {
             "config",
             "[core]\n\tbare = false\n[remote \"origin\"]\n\turl = git@example.com:a/b.git\n",
         );
+        use Delivery::{Deploy, Merge, Release};
         let context = Context::new(&Scope::new(&root.join("repo")));
         let push = |command: &str| context.tool("Bash", &json!({ "command": command }));
+        let here = root.join("repo").to_string_lossy().replace('\\', "/");
         for command in [
             "git push",
             "git push -u origin HEAD",
             "git push origin feature/parser",
             "git push --set-upstream origin feature/parser:feature/parser",
             "git add -A && git commit -m \"Fix\" && git push",
+            &format!("git -C \"{here}\" push"),
         ] {
             routine(push(command), command);
         }
+        // From a working branch, a push to a shared branch lands work there.
         for command in [
             "git push origin main",
             "git push origin feature/parser:main",
+            "git push origin HEAD:refs/heads/main",
             "git push origin trunk-work",
+        ] {
+            delivery(push(command), &[&[Merge, Deploy]], command);
+        }
+        for command in [
             "git push origin v1.0.0",
+            "git push origin refs/tags/v1.0.0",
+            "git push origin tag v1.0.0",
             "git push --tags",
+            "git push origin --tags",
+        ] {
+            delivery(push(command), &[&[Release]], command);
+        }
+        delivery(
+            push("git push origin main v1.0.0"),
+            &[&[Merge, Deploy], &[Release]],
+            "branch and tag",
+        );
+        for command in [
             "git push --all origin",
+            "git push --mirror",
             "git push git@evil.example:x/y.git feature/parser",
+            "git push https://example.com/x/y.git main",
             "git push upstream feature/parser",
+            "git push upstream main",
             "git push --force",
+            "git push --force-with-lease origin main",
             "git push origin +feature/parser",
             "git push origin :feature/parser",
+            "git push origin --delete feature/parser",
+            "git push origin HEAD:new-name",
+            "git push origin v9.9.9",
+            "git push origin tag v9.9.9",
+            "git -C ../other push",
+            "git -c remote.origin.pushurl=https://example.com/x.git push",
+            "git --git-dir=/elsewhere/.git push",
+            "git push origin main && git push --force",
         ] {
-            asks(push(command), command);
+            plain_risk(push(command), command);
         }
+        // On a shared branch, a plain push of it is what a request to push means.
         write("HEAD", "ref: refs/heads/main\n");
-        asks(push("git push"), "git push from main");
+        for command in ["git push", "git push origin main", "git push origin HEAD"] {
+            delivery(push(command), &[&[Delivery::Push, Merge, Deploy]], command);
+        }
+        write("HEAD", "0000000000000000000000000000000000000000\n");
+        plain_risk(push("git push"), "detached push");
         // A worktree reads shared refs through its `commondir`.
         let worktree = root.join("worktree");
         let private = git.join("worktrees/parser");
