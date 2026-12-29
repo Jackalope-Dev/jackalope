@@ -54,16 +54,50 @@ interface DeliveryStatus {
   checkedAt: string;
 }
 
-/** What the agent can be asked to prepare; `goal` completes the handoff sentence. */
-const prepareGoals = (noun: string, Noun: string) => [
-  { goal: `a ${noun}`, label: Noun, icon: GitPullRequest },
+/** A delivery step that choosing its menu item asks the agent to carry out. */
+type DeliveryStep = 'publish' | 'deploy';
+
+/**
+ * What the agent can be asked to prepare; `goal` completes the handoff sentence. Goals
+ * with a `step` are carried out by the agent; the others are prepared for the person.
+ */
+const prepareGoals = (
+  noun: string,
+  Noun: string,
+): { goal: string; label: string; icon: typeof Rocket; step?: DeliveryStep }[] => [
+  { goal: `a ${noun}`, label: Noun, icon: GitPullRequest, step: 'publish' },
   { goal: 'CI verification', label: 'CI verification', icon: ShieldCheck },
-  { goal: 'a deployment', label: 'Deployment', icon: Rocket },
+  { goal: 'a deployment', label: 'Deployment', icon: Rocket, step: 'deploy' },
   { goal: TESTFLIGHT_GOAL, label: 'TestFlight', icon: Smartphone },
 ];
 
-export function deliveryHandoff(run: TaskRun, integrated: boolean, goal: string, short = 'PR') {
-  return `Prepare ${goal} for this result. First inspect the current project and the preserved work; use the recorded details as context, not proof of current state.\n\nProject: ${run.projectPath}\nTask workspace: ${run.workspace}\nTask branch: ${run.branch}\nTarget: ${run.targetBranch || 'Inspect project default'}\nLocal integration receipt: ${integrated ? 'Recorded; recheck current ancestry' : 'Not recorded'}\n\nRequested outcome:\n${run.prompt.slice(0, 4000)}\n\nPrevious result:\n${run.result.slice(0, 4000)}\n\nChecks: ${run.verification ? `${run.verification.command}: ${run.verification.result.success ? 'passed for the recorded tree only' : 'failed'}` : 'Not recorded'}\n\nPreserve unrelated and uncommitted work. Check the current diff, requirements, configured checks, repository contribution rules, and delivery configuration. Prepare concrete changes and a reviewable handoff with exact branch, environment, commands and expected effects. Do not commit, push, open or merge a ${short}, deploy, send messages, or change remote state until the user explicitly approves that concrete action. Report local integration, remote publication, CI results and deployed behavior separately, with evidence and remaining uncertainties.${goal === TESTFLIGHT_GOAL ? `\n\n${TESTFLIGHT_PREPARATION}` : ''}`;
+/**
+ * The handoff for a finished result. Without `step` it asks for preparation only and
+ * leaves every delivery action to the person, which is what copying it or continuing in
+ * a new chat needs.
+ */
+export function deliveryHandoff(
+  run: TaskRun,
+  integrated: boolean,
+  goal: string,
+  short = 'PR',
+  step?: DeliveryStep,
+) {
+  const branch = run.branch || 'the task branch';
+  const opening =
+    step === 'publish'
+      ? `Open ${goal} for this result`
+      : step === 'deploy'
+        ? 'Deploy this result'
+        : `Prepare ${goal} for this result`;
+  const limits = `Do not force-push, rewrite published history, or use remotes, accounts or environments this project does not already use; ask before any delivery step beyond ${goal}.`;
+  const action =
+    step === 'publish'
+      ? `Commit only this task's work, push ${branch} to the project's existing remote and open the ${short} against the target; do not merge it. ${limits}`
+      : step === 'deploy'
+        ? `Commit only this task's work and deploy it the way the repository instructions and delivery configuration describe, to an environment this project already deploys to; if they do not make the environment and steps clear, ask before deploying. ${limits}`
+        : `Prepare concrete changes and a reviewable handoff with exact branch, environment, commands and expected effects. Do not commit, push, open or merge a ${short}, deploy, send messages, or change remote state until the user explicitly approves that concrete action.`;
+  return `${opening}. First inspect the current project and the preserved work; use the recorded details as context, not proof of current state.\n\nProject: ${run.projectPath}\nTask workspace: ${run.workspace}\nTask branch: ${run.branch}\nTarget: ${run.targetBranch || 'Inspect project default'}\nLocal integration receipt: ${integrated ? 'Recorded; recheck current ancestry' : 'Not recorded'}\n\nRequested outcome:\n${run.prompt.slice(0, 4000)}\n\nPrevious result:\n${run.result.slice(0, 4000)}\n\nChecks: ${run.verification ? `${run.verification.command}: ${run.verification.result.success ? 'passed for the recorded tree only' : 'failed'}` : 'Not recorded'}\n\nPreserve unrelated and uncommitted work. Check the current diff, requirements, configured checks, repository contribution rules, and delivery configuration. ${action} Report local integration, remote publication, CI results and deployed behavior separately, with evidence and remaining uncertainties.${goal === TESTFLIGHT_GOAL ? `\n\n${TESTFLIGHT_PREPARATION}` : ''}`;
 }
 
 export function TaskDelivery({
@@ -146,10 +180,10 @@ export function TaskDelivery({
       setBusy(false);
     }
   };
-  const prepare = async (goal: string) => {
+  const prepare = async (goal: string, step?: DeliveryStep) => {
     setError('');
     try {
-      await onHandoff(deliveryHandoff(run, integrated, goal, terms.short));
+      await onHandoff(deliveryHandoff(run, integrated, goal, terms.short, step));
     } catch (cause) {
       setError(describeError(cause));
     }
@@ -258,11 +292,11 @@ export function TaskDelivery({
                 </Menu.SubTrigger>
                 <Menu.Portal>
                   <Menu.SubContent className="workspace-menu">
-                    {goals.map(({ goal, label, icon: Icon }) => (
+                    {goals.map(({ goal, label, icon: Icon, step }) => (
                       <Menu.Item
                         key={goal}
                         className="workspace-menu-item"
-                        onSelect={() => void prepare(goal)}
+                        onSelect={() => void prepare(goal, step)}
                       >
                         <Icon size={16} aria-hidden="true" />
                         {label}

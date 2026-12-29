@@ -519,8 +519,10 @@ changes, conflict, checks running, draft, waiting for review, ready to merge, me
 closed. That state places finished work in the work list (Needs you, In review, Ready to
 merge or Finished) and never moves work that is running, blocked on a question or failed
 on its own. A failed read keeps the last state and says so. Fix requests are editable
-follow-ups in the task's own composer; pushing an update and merging on GitHub each need
-their own confirmation, and no state change sends, pushes or merges by itself.
+follow-ups in the task's own composer that ask the agent to commit its fix and push it to
+the pull request's branch, without force-pushing, merging or closing the pull request.
+Jackalope's own push of an update and merge on GitHub each need their own confirmation, and
+no state change sends, pushes or merges by itself.
 
 ### Edit from here
 

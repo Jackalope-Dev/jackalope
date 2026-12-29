@@ -34,5 +34,5 @@ export function effortPrompt(value?: string, scoped = true) {
     scoped && effort.id === 'balanced'
       ? "Use the task's stated inputs, tools and completion criteria. Inspect applicable project guidance and preserve existing work; broaden repository exploration only when the requested operation depends on it. For code changes, inspect related call sites and affected edge cases. Complete and verify the requested outcome."
       : effort.instruction;
-  return `[Task approach: ${effort.name}]\n${instruction}\nPreserve the user's intent and existing work. Report the outcome, checks actually performed, and remaining limitations. Leave changes ready for review; do not claim verification or merge readiness without evidence.`;
+  return `[Task approach: ${effort.name}]\n${instruction}\nPreserve the user's intent and existing work. Report the outcome, checks actually performed, and remaining limitations. Finish the delivery steps the request or repository instructions ask for; otherwise leave changes ready for review. Do not claim verification or merge readiness without evidence.`;
 }

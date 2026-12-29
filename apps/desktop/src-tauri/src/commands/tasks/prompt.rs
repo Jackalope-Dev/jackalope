@@ -47,7 +47,7 @@ fn lean_contract(workflow: bool) -> String {
 /// delegate and how to divide it are left to the agent, as working style is for ordinary
 /// tasks; `JACKALOPE_MANAGED_GUIDANCE=full` restores the earlier workflow and delegation
 /// guidance for comparison runs.
-const MANAGED: &str = "A client timeout does not stop a running check: let it finish before editing its workspace or starting another. Jackalope automatic task coordination: you lead and own the complete request. Delegate only when independent work is worth the extra time and usage; do not ask the user whether to split it, and follow any user or repository limit on delegation, including plan-only or read-only scope. Use only subagent tools already available and permitted in this session, without recursive teams; do not launch extra CLI processes, create Jackalope queue tasks, switch accounts or create worktrees to stand in for them. Workers keep this session's account, model, workspace, permissions and the no-commit, merge and push rules. You check and verify the combined result, and wait for or stop every worker before finishing. Report only results, checks and usage the provider reported.\n";
+const MANAGED: &str = "A client timeout does not stop a running check: let it finish before editing its workspace or starting another. Jackalope automatic task coordination: you lead and own the complete request. Delegate only when independent work is worth the extra time and usage; do not ask the user whether to split it, and follow any user or repository limit on delegation, including plan-only or read-only scope. Use only subagent tools already available and permitted in this session, without recursive teams; do not start other agent CLIs, create Jackalope queue tasks, switch accounts or create worktrees to stand in for missing subagent tools. Workers keep this session's account, model, workspace and permissions, and leave committing, pushing, merging and deploying to you. You check and verify the combined result, and wait for or stop every worker before finishing. Report only results, checks and usage the provider reported.\n";
 
 pub(super) fn managed_preamble() -> String {
     if crate::commands::experiments::is(
@@ -94,8 +94,8 @@ mod tests {
         for boundary in [
             CORE.trim(),
             "Do not weaken tests",
-            "do not launch extra CLI processes",
-            "no-commit, merge and push rules",
+            "do not start other agent CLIs",
+            "leave committing, pushing, merging and deploying to you",
             "wait for or stop every worker",
             "A client timeout does not stop a running check",
         ] {
@@ -123,6 +123,7 @@ mod tests {
                 !contract.contains("Do not commit, merge, push"),
                 "{contract}"
             );
+            assert!(!contract.contains("no-commit"), "{contract}");
         }
     }
 

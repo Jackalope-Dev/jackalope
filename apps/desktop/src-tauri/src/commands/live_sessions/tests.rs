@@ -91,6 +91,10 @@ fn messages_are_durable_idempotent_and_keep_order() {
     let prompt = batch_prompt(&saved.sessions[0], &messages);
     assert!(prompt.find("Move the button").unwrap() < prompt.find("Desktop only").unwrap());
     assert!(prompt.contains("Leave changes uncommitted unless a message"));
+    assert!(
+        prompt.contains("Do not reset, switch this workspace's branch or create another worktree")
+    );
+    assert!(prompt.contains("for a requested merge, push this branch to the target branch"));
 }
 
 #[test]

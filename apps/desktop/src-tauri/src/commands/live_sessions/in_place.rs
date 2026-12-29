@@ -38,7 +38,7 @@ fn asking() -> &'static Regex {
 fn changing() -> &'static Regex {
     static CHANGING: OnceLock<Regex> = OnceLock::new();
     CHANGING.get_or_init(|| {
-        Regex::new(r"(?i)\b(fix|add|implement|change|update|refactor|remove|delete|create|build|write|make|rename|migrate|bump|upgrade|install|replace|move|convert|generate|commit|merge|deploy|edit|modify|rewrite|set up|setup|clean up|cleanup|tidy|improve|optimi[sz]e|simplify|revert|undo|enable|disable|turn on|turn off|tweak|adjust|polish|restyle|redesign|scaffold|wire up|hook up)\b").unwrap()
+        Regex::new(r"(?i)\b(fix|add|implement|change|update|refactor|remove|delete|create|build|write|make|rename|migrate|bump|upgrade|install|replace|move|convert|generate|commit|merge|deploy|push|publish|ship|rebase|cherry[- ]pick|open (a|an|the) (pull|merge) request|open (a|an|the) (pr|mr)|edit|modify|rewrite|set up|setup|clean up|cleanup|tidy|improve|optimi[sz]e|simplify|revert|undo|enable|disable|turn on|turn off|tweak|adjust|polish|restyle|redesign|scaffold|wire up|hook up)\b").unwrap()
     })
 }
 
@@ -215,6 +215,13 @@ mod tests {
             "make the sidebar narrower",
             "Look into the flaky test",
             "should we add a cache here?",
+            "can you push this branch?",
+            "could you open a PR for the current changes?",
+            "will you open the merge request?",
+            "can you ship it?",
+            "could you publish the package?",
+            "can you rebase onto main?",
+            "would you cherry-pick that onto the release branch?",
         ] {
             assert!(!question_only(work), "{work}");
         }

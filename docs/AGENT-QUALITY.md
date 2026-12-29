@@ -35,10 +35,11 @@ tool-only measurements; these omit worker execution and cannot establish task sa
   and usage without asking the user to split it; which work and how to divide it is
   left to the agent, and ordinary tasks leave delegation to the native harness.
   Explicit user/repository restrictions still apply. Workers use only available,
-  permitted subagent tools and keep the session's account, model, workspace,
-  permissions and no-commit rules; the lead verifies the combined changes and waits for
-  workers. No extra CLI, account, worktree or queue task is launched to emulate
-  missing subagent tools. These are agent instructions, not native enforcement
+  permitted subagent tools, keep the session's account, model, workspace and
+  permissions, and leave committing, pushing, merging and deploying to the lead, which
+  follows the ordinary contract for them; the lead verifies the combined changes and
+  waits for workers. No other agent CLI, account, worktree or queue task is started to
+  emulate missing subagent tools. These are agent instructions, not native enforcement
   of a worker count or evidence that a provider actually delegated. Provider
   lifecycle, usage coverage and quality still require installed trials.
 - Ordinary tasks receive a concise contract: assigned workspace, changes left uncommitted
@@ -663,7 +664,7 @@ user setting or proof of a faster workflow.
 | --- | --- |
 | `JACKALOPE_OPENCODE_TRANSPORT=cli` | Reproduces the earlier headless JSON transport for evaluation. Ordinary OpenCode tasks use an authenticated task-owned server and explicit permission replies. External unattended comparisons reject requests in both arms; user-mediated recovery is a separate outcome. |
 | `JACKALOPE_SCOPE_GUARD=on` | Restores the shared workflow and scope guidance: batching reads, final-phase checks, delegation thresholds, distinguishing required outcomes from suggestions and selecting relevant plus mandatory checks. Off by default; the native harness owns working style. |
-| `JACKALOPE_MANAGED_GUIDANCE=full` | Restores the earlier managed-launch guidance: efficiency and verification-phase advice and the full delegation procedure. By default a managed lead gets the ordinary contract plus delegation boundaries (permitted subagent tools only, no extra processes, queue tasks, accounts or worktrees, inherited permissions and no-commit rules, the lead verifies and waits for workers) and the note that a client timeout does not stop a check. |
+| `JACKALOPE_MANAGED_GUIDANCE=full` | Restores the earlier managed-launch guidance: efficiency and verification-phase advice and the full delegation procedure. By default a managed lead gets the ordinary contract plus delegation boundaries (permitted subagent tools only, no other agent CLIs, queue tasks, accounts or worktrees, inherited permissions with commits and delivery left to the lead, the lead verifies and waits for workers) and the note that a client timeout does not stop a check. |
 | `JACKALOPE_INSTRUCTION_CHANNEL=prompt` | Sends the ordinary-task contract in the first user message instead of Claude Code's `--append-system-prompt` or Codex's `developer_instructions`. Other adapters always use the prompt. |
 | `JACKALOPE_PROVIDER_EFFORT=off` or `low` | Preserves OpenCode provider defaults or requests its advertised low variant independently of task-approach text. Neither is automatic quality-based effort selection. Compare against normal effort with the same model and prompt. |
 | `JACKALOPE_NATIVE_TOOLS=off` | Disables the default recoverable OpenCode test-output filter for matched comparisons. `output` enables that default. Native file reads retain their original arguments and permissions. |
