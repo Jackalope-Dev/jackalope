@@ -1556,9 +1556,13 @@ mod tests {
         let flow = Flow::default();
         let (receiver, thread) = run_forward(&grant, &flow);
         let quiet = |receiver: &std::sync::mpsc::Receiver<Answer>| {
+            // A busy machine can take a while to produce the first piece; once pieces
+            // flow, half a second without one means reading has stopped.
             let mut bytes = 0;
-            while let Ok(answer) = receiver.recv_timeout(Duration::from_millis(500)) {
+            let mut wait = Duration::from_secs(20);
+            while let Ok(answer) = receiver.recv_timeout(wait) {
                 bytes += answer.body.len();
+                wait = Duration::from_millis(500);
             }
             bytes
         };
