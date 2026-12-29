@@ -91,6 +91,9 @@ page. Agent replies keep prose to a reading measure
 while code and tables use the bubble's width, and headings inside a reply are sized as
 section labels. Conversations put the person's messages on the right as tinted bubbles and
 replies on the left beside the speaker's character, with agent Markdown rendered.
+Pointing at an agent's character, in the header or beside a reply, shows its model, account
+and how long that attempt ran. Lists that sit inside the conversation column, such as the
+decision log, lay out by their container's width, not the window's.
 
 The board lays the work stages out as lanes on a sunken surface with cards on the raised
 one; lanes never wrap under each other. A card's secondary action, such as archive, sits

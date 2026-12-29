@@ -105,6 +105,8 @@ export function WindowGlob({
   refresh = 0,
   compact,
   note,
+  info,
+  infoLabel,
   children,
 }: {
   /** The conversation id, or a `draft:` key before a conversation exists. */
@@ -123,6 +125,10 @@ export function WindowGlob({
   compact?: boolean;
   /** Shown in the attach dialog, such as which kinds of work receive the window. */
   note?: string;
+  /** Who the agent is and how its work is going, shown above the attach hint on hover. */
+  info?: ReactNode;
+  /** `info` as one line for screen readers. */
+  infoLabel?: string;
   children: ReactNode;
 }) {
   const [support, setSupport] = useState<AttachSupport>({ drag: false, pick: false, badge: false });
@@ -484,12 +490,15 @@ export function WindowGlob({
     <span className="window-glob" data-compact={compact || undefined}>
       <Tooltip
         side={compact ? 'top' : 'bottom'}
-        label={tooltipText}
+        label={infoLabel ? `${infoLabel}. ${tooltipText}` : tooltipText}
         className={phase === 'idle' ? undefined : 'window-glob-tip-hidden'}
         content={
           <span className="window-glob-tip">
-            <strong>{attached ? 'Window attached' : 'Attach a window'}</strong>
-            <span>{tooltipText}</span>
+            {info}
+            <span className="window-glob-tip">
+              <strong>{attached ? 'Window attached' : 'Attach a window'}</strong>
+              <span>{tooltipText}</span>
+            </span>
           </span>
         }
       >

@@ -5,6 +5,8 @@
   gap: 8px;
   margin-top: 20px;
   min-width: 0;
+  /* The log lays out by its own width: it also sits in a narrow conversation column. */
+  container-type: inline-size;
   color: var(--color-text-primary);
   font-size: var(--text-sm);
 }
@@ -130,16 +132,27 @@
 .decision-trail-entry[data-superseded] .decision-trail-result {
   color: var(--color-text-muted);
 }
-@media (max-width: 640px) {
+/* Below three comfortable columns the result moves under the decision; narrower still,
+   the time sits on its own line so the text keeps the full width. */
+@container (max-width: 560px) {
+  .decision-trail-entry {
+    grid-template-columns: 4.75rem minmax(0, 1fr);
+    gap: 4px 12px;
+  }
+  .decision-trail-result {
+    grid-column: 2;
+    text-align: left;
+  }
+}
+@container (max-width: 380px) {
   .decision-trail-meta {
     margin-left: 0;
   }
   .decision-trail-entry {
     grid-template-columns: minmax(0, 1fr);
-    gap: 4px;
   }
   .decision-trail-result {
-    text-align: left;
+    grid-column: 1;
   }
 }
 /* In a conversation the log sits under the reply it belongs to. */

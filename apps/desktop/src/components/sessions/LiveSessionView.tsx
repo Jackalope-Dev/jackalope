@@ -84,6 +84,7 @@ import { useWorkSeen, WorkContextDetails } from '../tasks/WorkContext';
 import { WorkFeedbackInbox } from '../tasks/WorkFeedbackInbox';
 import { WorkSourceLink } from '../tasks/WorkSourceLink';
 import { isPopOutPane, PopOutButton, useWorkspaceActions } from '../tasks/WorkTools';
+import { AgentRunInfo, agentRunLabel } from './AgentRunInfo';
 import { ChatOptions } from './ChatOptions';
 import { DevicePanel } from './DevicePanel';
 import { ReadAloudButton } from './ReadAloudButton';
@@ -691,6 +692,14 @@ export function LiveSessionView({
           disabled={session.closed}
           mascotRef={mascotRef}
           onAttached={append}
+          info={
+            <AgentRunInfo
+              agent={session.request.agent}
+              run={screenRun}
+              title={session.persona?.name}
+            />
+          }
+          infoLabel={agentRunLabel(session.request.agent, screenRun, session.persona?.name)}
         >
           <AgentCharacter
             provider={provider}
@@ -1000,12 +1009,24 @@ export function LiveSessionView({
                 <>
                   {active && (
                     <div className="live-working">
-                      <span className="live-mascot">
-                        <AgentCharacter
-                          provider={character(active.agent)}
-                          state={questions.length ? 'waiting' : 'working'}
-                        />
-                      </span>
+                      <Tooltip
+                        side="top"
+                        label={agentRunLabel(active.agent, active, session.persona?.name)}
+                        content={
+                          <AgentRunInfo
+                            agent={active.agent}
+                            run={active}
+                            title={session.persona?.name}
+                          />
+                        }
+                      >
+                        <span className="live-mascot">
+                          <AgentCharacter
+                            provider={character(active.agent)}
+                            state={questions.length ? 'waiting' : 'working'}
+                          />
+                        </span>
+                      </Tooltip>
                       <TaskLiveActivity run={active} />
                     </div>
                   )}
@@ -1319,12 +1340,18 @@ const SessionMessageRow = memo(function SessionMessageRow({
       </article>
       {lastInBatch && run && (run.result || replyOmitted(run)) && (
         <article className="live-message live-reply">
-          <span className="live-mascot">
-            <AgentCharacter
-              provider={look ?? run.agent}
-              state={isActive(run) ? 'working' : 'idle'}
-            />
-          </span>
+          <Tooltip
+            side="top"
+            label={agentRunLabel(run.agent, run, author)}
+            content={<AgentRunInfo agent={run.agent} run={run} title={author} />}
+          >
+            <span className="live-mascot">
+              <AgentCharacter
+                provider={look ?? run.agent}
+                state={isActive(run) ? 'working' : 'idle'}
+              />
+            </span>
+          </Tooltip>
           <div>
             <div className="live-bubble">
               <span className="live-author">
