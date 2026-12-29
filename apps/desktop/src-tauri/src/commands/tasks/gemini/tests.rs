@@ -331,6 +331,16 @@ fn gemini_surfaces_permission_denials_and_terminal_quota_errors() {
 }
 
 #[test]
+fn gemini_names_a_device_that_turned_yolo_mode_off() {
+    let mut run = sample("gemini");
+    gemini::diagnostic(
+        &mut run,
+        "YOLO mode is disabled by your administrator. To enable it, please request an update to the settings at: https://goo.gle/manage-gemini-cli",
+    );
+    assert!(run.error.unwrap().contains("YOLO mode turned off"));
+}
+
+#[test]
 fn the_bridge_joins_existing_system_settings_without_holding_the_token() {
     let settings = bridge_settings(None, "http://127.0.0.1:4100").unwrap();
     let bridge = &settings["mcpServers"]["jackalope"];

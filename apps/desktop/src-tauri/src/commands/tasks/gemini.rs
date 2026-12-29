@@ -16,6 +16,7 @@ const INCOMPLETE: &str =
 const CHANGED_SESSION: &str = "Gemini CLI did not resume the saved session. The original conversation is preserved; inspect diagnostics before continuing.";
 const HEADLESS_TOOLS: &str = "Gemini CLI did not offer this tool. A plan session approves file edits only, and a Gemini CLI policy on this device can remove tools.";
 const PERMISSION: &str = "Gemini CLI could not obtain a required permission. Jackalope approves every tool outside plan sessions, so a plan session, an untrusted folder or a Gemini CLI policy on this device blocked the operation. Review activity and diagnostics, then continue the task.";
+const YOLO_DISABLED: &str = "Gemini CLI on this device has YOLO mode turned off, so it cannot start a task that runs every tool without asking. Plan sessions still start. Allow YOLO mode in Gemini CLI's settings, or ask the administrator who manages them, then retry.";
 
 const SYSTEM_SETTINGS: &str = "GEMINI_CLI_SYSTEM_SETTINGS_PATH";
 const SYSTEM_SETTINGS_UNREADABLE: &str = "Gemini CLI's system settings file could not be read as JSON, so Jackalope's tools cannot be added for this task. Fix or remove that file, then retry.";
@@ -332,6 +333,18 @@ pub(super) fn diagnostic(run: &mut TaskRun, line: &str) {
             .is_none_or(|error| matches!(error, MALFORMED | UNTYPED | INCOMPLETE))
         {
             run.error = Some(AUTHENTICATION.into());
+        }
+        return;
+    }
+    // The CLI refuses `--approval-mode yolo` at launch when its settings or an
+    // administrator turn YOLO mode off.
+    if lower.contains("yolo mode is disabled") {
+        if run
+            .error
+            .as_deref()
+            .is_none_or(|error| matches!(error, MALFORMED | UNTYPED | INCOMPLETE))
+        {
+            run.error = Some(YOLO_DISABLED.into());
         }
         return;
     }

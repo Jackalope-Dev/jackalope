@@ -168,8 +168,10 @@ with the task on stdin, as described in the
 nothing to answer a confirmation. Plan sessions run with `--approval-mode auto_edit`,
 which approves file edits only; tools that need interactive confirmation, including
 shell commands unless the CLI's own policy allows them, are unavailable there.
-A device whose Gemini CLI settings turn off YOLO mode, or whose own policy files deny
-a tool, keeps that restriction. Jackalope passes no sandbox flag.
+A device whose Gemini CLI settings or administrator turn off YOLO mode refuses that
+launch, so only plan sessions start there and the task names the setting. A device
+whose own policy files deny a tool keeps that restriction. Jackalope passes no sandbox
+flag.
 Task processes suppress browser sign-in prompts; an expired or missing login must
 be renewed through account setup before retrying.
 Gemini CLI has no MCP flag, so a bridged task points `GEMINI_CLI_SYSTEM_SETTINGS_PATH`

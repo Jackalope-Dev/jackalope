@@ -426,7 +426,7 @@ export const marketingPages: MarketingPage[] = [
         paragraphs: [
           'Kimi Code uses the kimi CLI for tasks, automatic routing, and Ask Jackalope, with account profiles, model selection, continuation, and in-task permission choices. Authenticated installed-app acceptance remains open.',
           'Antigravity uses the agy CLI for worker tasks. Its named profiles use Gemini API keys with separate API billing; they do not create isolated subscription sign-ins. Use its existing subscription login only with that shared-login limitation in mind.',
-          'Gemini CLI runs worker tasks with saved-session continuation. File edits are automatically approved; shell and HTTP tools require its own CLI permission policy. Account quota is unknown, and it does not coordinate routing or Ask Jackalope. Hermes and other unlisted agents are not supported task runners. Use the roadmap to follow planned support rather than assuming a configured executable can run as another agent.',
+          'Gemini CLI runs worker tasks with saved-session continuation. Outside plan sessions every tool, shell commands included, runs without asking. Account quota is unknown, and it does not coordinate routing or Ask Jackalope. Hermes and other unlisted agents are not supported task runners. Use the roadmap to follow planned support rather than assuming a configured executable can run as another agent.',
         ],
         links: [
           {
@@ -513,7 +513,7 @@ export const marketingPages: MarketingPage[] = [
       {
         title: 'Which permissions does a Gemini task use?',
         paragraphs: [
-          "Gemini worker tasks run in headless mode with automatic file-edit approval. That does not grant unrestricted shell access. Shell commands and HTTP clients must already be permitted by Gemini CLI's own policy; a tool requiring interactive confirmation cannot be approved through this headless session.",
+          "Gemini worker tasks run in headless mode, where nothing can answer a confirmation. Outside plan sessions Jackalope starts Gemini CLI with every tool approved, so shell commands run without asking and without Jackalope's per-command check; it can commit, push and deploy when you ask. Plan sessions approve file edits only, and other tools there must already be permitted by Gemini CLI's own policy.",
           'Project tools use on-demand discovery through an HTTP bridge and need a permitted HTTP client. Direct project MCP injection is not connected for this adapter. If a task cannot run its check through a tool, saved automatic project checks can still run natively after a successful attempt.',
         ],
         links: [
