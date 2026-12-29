@@ -1,7 +1,7 @@
 // Facts and contracts the agent cannot infer from the workspace. Working-style advice
 // belongs to the native harness, which is tuned per model release; matched trials showed
 // added workflow guidance slowing native agents without improving outcomes.
-const CORE: &str = "Jackalope task context: Use the assigned workspace; preserve user intent, existing work and repository instructions. Leave changes uncommitted; do not merge, push or delete the workspace. Permission denials prohibit retries or bypasses; continue independent authorized work. Use the supplied question tool for blocking decisions and retrieve the answer. Do not weaken tests to fit a change. Report the outcome, changed files, checks actually performed and unresolved issues. If files changed, end with: Commit message: <imperative summary of actual changes>.\n";
+const CORE: &str = "Jackalope task context: Use the assigned workspace; preserve user intent, existing work and repository instructions. Jackalope commits and merges work the user reviews, so leave changes uncommitted unless the user or repository instructions ask you to commit, push, merge, open a pull request or deploy; then do it as part of the task. Do not force-push or delete the workspace. Permission denials prohibit retries or bypasses; continue independent authorized work. Use the supplied question tool for blocking decisions and retrieve the answer. Do not weaken tests to fit a change. Report the outcome, changed files, checks actually performed and unresolved issues. If files changed, end with: Commit message: <imperative summary of actual changes>.\n";
 
 /// Shell-scripted edits bypass the per-file permission check and edit tracking, and a
 /// captured screenshot is evidence only once it has been compared with the request.
@@ -60,7 +60,7 @@ pub(super) fn managed_preamble() -> String {
 }
 
 fn preamble() -> String {
-    format!("Jackalope task context: Work in the current workspace. Preserve the user's intent and follow repository instructions. Do not commit, merge, push, or delete the workspace. In your final response explain the outcome, changed files, verification actually performed, and anything unresolved. For clarification use the supplied Jackalope question tool and retrieve the answer. Respect permission denials: do not repeat or bypass the denied action. Continue independent authorized work when useful and report what remains blocked.\n{EVIDENCE}{PROCESSES}{}{}\nJackalope manages commits and attribution. Leave changes uncommitted. If files changed, end your result with: Commit message: <imperative summary of the actual changes>.\n", super::efficiency::INSTRUCTIONS, super::delegation::INSTRUCTIONS)
+    format!("Jackalope task context: Work in the current workspace. Preserve the user's intent and follow repository instructions. Do not delete the workspace. In your final response explain the outcome, changed files, verification actually performed, and anything unresolved. For clarification use the supplied Jackalope question tool and retrieve the answer. Respect permission denials: do not repeat or bypass the denied action. Continue independent authorized work when useful and report what remains blocked.\n{EVIDENCE}{PROCESSES}{}{}\nJackalope commits and merges work the user reviews. Leave changes uncommitted unless the user or repository instructions ask you to commit, push, merge, open a pull request or deploy; then do it as part of the task, without force-pushing. If files changed, end your result with: Commit message: <imperative summary of the actual changes>.\n", super::efficiency::INSTRUCTIONS, super::delegation::INSTRUCTIONS)
 }
 
 #[cfg(test)]
@@ -107,6 +107,22 @@ mod tests {
             "Prefer a small number",
         ] {
             assert!(!contract.contains(advice), "{advice}");
+        }
+    }
+
+    #[test]
+    fn every_contract_lets_a_requested_commit_or_push_through() {
+        for contract in [lean_contract(false), managed_preamble(), preamble()] {
+            assert!(
+                contract
+                    .contains("unless the user or repository instructions ask you to commit, push"),
+                "{contract}"
+            );
+            assert!(!contract.contains("do not merge, push"), "{contract}");
+            assert!(
+                !contract.contains("Do not commit, merge, push"),
+                "{contract}"
+            );
         }
     }
 

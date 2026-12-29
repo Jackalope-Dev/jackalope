@@ -501,7 +501,10 @@ Finished isolated work keeps review, merge and workspace cleanup on the Review t
 The primary action opens that path: inspect the change, merge into the task target
 branch, then remove the workspace. The explicit merge still retains source/target
 snapshots, check requirements, conflict handling and receipt recovery. Mark reviewed
-still only records a review. Merging does not push. Source cleanup follows the merge
+still only records a review. Merging does not push. An agent leaves its changes
+uncommitted for this path unless the person or the repository instructions ask it to
+commit, push, merge, open a pull request or deploy; then it does so within the task,
+under the same permission check as any other command. Source cleanup follows the merge
 choice and defaults on. Before a worktree is removed, the warm agent processes Jackalope
 keeps in it between turns are stopped, because Windows cannot delete a folder a process
 runs in; a conversation that had one resumes from its saved session. A folder another

@@ -1548,7 +1548,7 @@ fn next_batch(messages: &[SessionMessage]) -> Vec<&SessionMessage> {
 }
 
 fn batch_prompt_with(session: &LiveSession, messages: &[&SessionMessage], memory: &str) -> String {
-    let mut prompt = format!("Live session: {}\nHandle these messages in order as one batch; later ones override earlier ones. A question does not authorize unrelated edits. Keep earlier work from this conversation. Do not commit, reset, change branches or create another worktree.\n", session.title);
+    let mut prompt = format!("Live session: {}\nHandle these messages in order as one batch; later ones override earlier ones. A question does not authorize unrelated edits. Keep earlier work from this conversation. Leave changes uncommitted unless a message or repository instructions ask you to commit, push, merge or deploy; then do it. Do not reset, change branches or create another worktree.\n", session.title);
     if let Some(persona) = &session.persona {
         prompt.push_str(&format!(
             "You are {}, a saved Jackalope bot. Follow the user's standing instructions for this bot in every batch unless a message overrides them:

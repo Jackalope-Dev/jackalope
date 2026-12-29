@@ -90,7 +90,7 @@ fn messages_are_durable_idempotent_and_keep_order() {
     let messages = saved.sessions[0].messages.iter().collect::<Vec<_>>();
     let prompt = batch_prompt(&saved.sessions[0], &messages);
     assert!(prompt.find("Move the button").unwrap() < prompt.find("Desktop only").unwrap());
-    assert!(prompt.contains("Do not commit"));
+    assert!(prompt.contains("Leave changes uncommitted unless a message"));
 }
 
 #[test]

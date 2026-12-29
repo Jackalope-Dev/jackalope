@@ -41,8 +41,10 @@ tool-only measurements; these omit worker execution and cannot establish task sa
   missing subagent tools. These are agent instructions, not native enforcement
   of a worker count or evidence that a provider actually delegated. Provider
   lifecycle, usage coverage and quality still require installed trials.
-- Ordinary tasks receive a concise contract: assigned workspace, no commit, merge or
-  push, permission denials, the question tool, unweakened tests and the final report.
+- Ordinary tasks receive a concise contract: assigned workspace, changes left uncommitted
+  unless the user or repository instructions ask for a commit, push, merge, pull request
+  or deploy, no force-push, permission denials, the question tool, unweakened tests and
+  the final report.
   Working style is left to the native harness, which its provider tunes per model;
   matched pilots found added workflow guidance slower without better outcomes, while
   task facts such as the repository map reduced exploration. Claude Code receives
