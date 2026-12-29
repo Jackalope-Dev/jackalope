@@ -280,11 +280,14 @@ try {
   await page.waitForFunction(() => window.coreFixture.handoff.includes('- Build'));
   const repair = await page.evaluate(() => window.coreFixture.handoff);
   assert.match(repair, /pull\/1[\s\S]*- Build/);
-  assert.match(repair, /Do not commit, push/);
+  assert.match(repair, /to update the pull request; do not force-push/);
   await page.getByRole('button', { name: 'More', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Ask the agent to prepare…' }).click();
   await page.getByRole('menuitem', { name: 'Deployment', exact: true }).click();
-  assert.match(await page.evaluate(() => window.coreFixture.handoff), /Do not commit, push/);
+  const deployment = await page.evaluate(() => window.coreFixture.handoff);
+  assert.match(deployment, /Deploy this result\./);
+  assert.match(deployment, /an environment this project already deploys to/);
+  assert.match(deployment, /Do not force-push/);
   assert.equal(
     await page.evaluate(() =>
       window.coreFixture.calls.some((call) => /push|deploy|create|merge/.test(call.command)),

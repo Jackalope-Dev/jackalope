@@ -1,7 +1,7 @@
 const ASKING =
   /^(how|what|why|where|when|which|who|whose|does|do|did|is|are|was|were|can|could|should|would|will|explain|describe|summarize|summarise|tell me|show me|walk me through|list)\b/i;
 const CHANGING =
-  /\b(fix|add|implement|change|update|refactor|remove|delete|create|build|write|make|rename|migrate|bump|upgrade|install|replace|move|convert|generate|commit|merge|deploy|edit|modify|rewrite|set up|setup|clean up|cleanup|tidy|improve|optimi[sz]e|simplify|revert|undo|enable|disable|turn on|turn off|tweak|adjust|polish|restyle|redesign|scaffold|wire up|hook up)\b/i;
+  /\b(fix|add|implement|change|update|refactor|remove|delete|create|build|write|make|rename|migrate|bump|upgrade|install|replace|move|convert|generate|commit|merge|deploy|push|publish|ship|rebase|cherry[- ]pick|open (a|an|the) (pull|merge) request|open (a|an|the) (pr|mr)|edit|modify|rewrite|set up|setup|clean up|cleanup|tidy|improve|optimi[sz]e|simplify|revert|undo|enable|disable|turn on|turn off|tweak|adjust|polish|restyle|redesign|scaffold|wire up|hook up)\b/i;
 
 /** Short enough to judge from its words; longer requests are usually detailed code work. */
 const brief = (value: string) => value.length <= 400 && value.split('\n').length <= 4;
