@@ -578,10 +578,9 @@ pub fn task_runs(state: State<'_, TaskRuntime>, detail_id: Option<String>) -> Ve
 
 #[tauri::command]
 pub async fn task_start(
-    mut request: RunRequest,
+    request: RunRequest,
     coordinator: State<'_, super::coordination::Coordinator>,
 ) -> Result<String, String> {
-    request.delivery = super::delivery_request::requested(&request.prompt);
     let coordinator = coordinator.inner().clone();
     tauri::async_runtime::spawn_blocking(move || coordinator.start_manual(request))
         .await

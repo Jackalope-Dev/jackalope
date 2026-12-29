@@ -205,8 +205,8 @@ pub struct TaskRun {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub model_reported: bool,
     pub prompt: String,
-    /// The kinds of delivery the person's own message asked this attempt for, which
-    /// the permission check lets through without a question.
+    /// The kinds of delivery the person's own conversation messages asked this attempt
+    /// for, which the permission check lets through without a question.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub delivery: Vec<crate::commands::delivery_request::Delivery>,
     pub status: RunStatus,
@@ -398,8 +398,9 @@ pub struct RunRequest {
     #[serde(skip)]
     pub account_binding: Option<crate::commands::agent_profiles::AccountBinding>,
     pub prompt: String,
-    /// The kinds of delivery the person asked for in the message this attempt runs.
-    /// Set only where that message is at hand, never read from a saved or sent request.
+    /// The kinds of delivery the person asked for in the conversation messages this
+    /// attempt runs. Set only from those messages, never read from a saved or sent
+    /// request: a task prompt can be text Jackalope or an agent composed.
     #[serde(skip)]
     pub delivery: Vec<crate::commands::delivery_request::Delivery>,
     pub isolated: bool,

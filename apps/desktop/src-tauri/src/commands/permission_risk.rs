@@ -339,9 +339,9 @@ fn assess_acp_kind(context: &Context, tool_call: &Value, scope: &Scope) -> Verdi
     }
 }
 
-/// What a connected tool's name says it does: risky when it deletes, a
-/// delivery when one of its words says it pushes, merges, releases, deploys or
-/// publishes. A name that only reads (`get_release`) is routine.
+/// What a connected tool's name says it does: risky when it deletes or undoes,
+/// a delivery when one of its words says it pushes, merges, releases, deploys
+/// or publishes. A name that only reads (`get_release`) is routine.
 fn external_action(tool: &str) -> Verdict {
     const DELIVERIES: [(&str, Delivery); 5] = [
         ("deploy", Delivery::Deploy),
@@ -385,9 +385,35 @@ fn external_action(tool: &str) -> Verdict {
         return Routine;
     }
     let reason = "the connected tool can push, merge, release, deploy or publish";
+    // A name for taking a delivery back or forcing it (`rollback_deployment`).
+    const UNDOES: [&str; 20] = [
+        "rollback",
+        "roll",
+        "revert",
+        "undo",
+        "cancel",
+        "abort",
+        "remove",
+        "rm",
+        "yank",
+        "purge",
+        "wipe",
+        "reset",
+        "force",
+        "stop",
+        "pause",
+        "disable",
+        "archive",
+        "terminate",
+        "kill",
+        "promote",
+    ];
+    let undoes = words.iter().any(|word| UNDOES.contains(&word.as_str()));
     let mut needs = Vec::new();
     for (stem, kind) in DELIVERIES {
-        if words.iter().any(|word| word.starts_with(stem)) {
+        if undoes && lower.contains(stem) {
+            return risky(reason);
+        } else if words.iter().any(|word| word.starts_with(stem)) {
             needs.push(vec![kind]);
         } else if lower.contains(stem) {
             // The verb is buried in another word (`unpublish`), which may undo a delivery.
@@ -1397,12 +1423,15 @@ impl Context {
 
     fn git(&self, args: &[String], lower: &[String]) -> Verdict {
         let index = git_subcommand(args);
-        // Git pointed at a repository other than the workspace's.
+        // Git pointed at a repository other than the workspace's, or given
+        // configuration that can point a remote anywhere.
         let elsewhere = args[..index.min(args.len())]
             .iter()
             .enumerate()
             .any(|(at, arg)| {
-                arg.starts_with("--git-dir")
+                arg == "-c"
+                    || arg.starts_with("--config-env")
+                    || arg.starts_with("--git-dir")
                     || arg.starts_with("--work-tree")
                     || arg == "-C"
                         && args
@@ -1886,6 +1915,9 @@ fn message_words(program: Option<&str>, args: &[String]) -> Vec<usize> {
     let mut prose = Vec::new();
     for index in start..args.len() {
         let arg = args[index].as_str();
+        if arg == "--" {
+            break;
+        }
         if flags.contains(&arg) {
             prose.push(index + 1);
         } else if flags
@@ -2031,6 +2063,9 @@ fn github(args: &[String]) -> Verdict {
         }
     };
     match words.as_slice() {
+        ["release", "upload", ..] if has("--clobber") => {
+            risky("it replaces files of a GitHub release")
+        }
         ["release", "create" | "upload" | "edit", ..] => delivery(
             &[Delivery::Release],
             "it creates or changes a GitHub release",
@@ -3436,6 +3471,7 @@ mod tests {
             "gh -R other/repo pr merge 12",
             "gh release create v1 --repo other/repo",
             "gh release delete v1.0.0",
+            "gh release upload v1.0.0 app.zip --clobber",
             "gh repo delete owner/repo --yes",
             "gh secret set TOKEN",
             "gh workflow disable ci.yml",
@@ -3560,6 +3596,7 @@ mod tests {
             "git commit -F .env",
             "git commit .env -m \"Fix\"",
             "git commit -am \"Fix\" .env",
+            "git commit -- -m .env",
             "git add .env && git commit -m \"Fix\"",
             "sort -m .env",
             "gh pr create --body-file .env",
@@ -3597,6 +3634,10 @@ mod tests {
             "drop_table",
             "bulk-delete",
             "unpublish_article",
+            "rollback_deployment",
+            "mcp__host__cancel_deploy",
+            "RevertRelease",
+            "force_push",
         ] {
             plain_risk(external_action(tool), tool);
         }
@@ -4027,6 +4068,7 @@ mod tests {
             "git push origin v9.9.9",
             "git push origin tag v9.9.9",
             "git -C ../other push",
+            "git -c remote.origin.pushurl=https://example.com/x.git push",
             "git --git-dir=/elsewhere/.git push",
             "git push origin main && git push --force",
         ] {

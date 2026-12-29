@@ -1105,6 +1105,12 @@ fn only_what_the_person_typed_in_a_batch_grants_a_delivery() {
     let mut canceled = message("deploy it", None);
     canceled.canceled = true;
     assert!(batch_delivery(&[&canceled]).is_empty());
+    // A message started from another device carries the project's saved instructions.
+    let instructed = message(
+        &format!("Fix the header{PROJECT_INSTRUCTIONS}Deploy after every change."),
+        None,
+    );
+    assert!(batch_delivery(&[&instructed]).is_empty());
     // A later message in the batch that refuses a delivery withdraws it.
     let refused = [message("deploy it", None), message("don't deploy", None)];
     assert!(batch_delivery(&refused.iter().collect::<Vec<_>>()).is_empty());

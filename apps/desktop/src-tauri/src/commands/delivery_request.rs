@@ -7,7 +7,9 @@
 //! "can you merge the PR"); a mention ("the deploy script"), a question about
 //! one, a refusal ("don't push") or a request that waits on the person
 //! ("merge after I approve") grants nothing, and a kind refused anywhere in
-//! the text is never granted. The reading errs toward asking.
+//! the text is never granted. A file path, heading or label that holds one of
+//! the words (`scripts/deploy.sh`, "Deploy:") names a thing and asks for
+//! nothing. The reading errs toward asking.
 
 use serde::{Deserialize, Serialize};
 
@@ -34,9 +36,12 @@ impl Delivery {
     }
 }
 
-/// Text beyond this is pasted material, not a request.
+/// Text beyond this, or a line longer than `LINE_LIMIT`, is pasted material: it
+/// can refuse a delivery but never asks for one.
 const READ_LIMIT: usize = 20_000;
 const LINE_LIMIT: usize = 400;
+/// What a path, URL, version or dotted name is read as.
+const NAMED: &str = "path";
 
 const NEGATIONS: [&str; 21] = [
     "not",
@@ -73,7 +78,8 @@ const PERSON: [&str; 12] = [
     "i", "i've", "i'm", "i'll", "i'd", "me", "my", "we", "we've", "we'll", "we're", "our",
 ];
 /// Words after a request that hand the step back to the person.
-const DEFERRALS: [&str; 10] = [
+const DEFERRALS: [&str; 11] = [
+    "nothing",
     "ask",
     "asking",
     "approval",
@@ -328,8 +334,12 @@ pub fn requested_in<'a>(texts: impl IntoIterator<Item = &'a str>) -> Vec<Deliver
     let mut granted = Vec::new();
     let mut refused = Vec::new();
     for text in texts {
-        for (tokens, question) in clauses(&prose(text)) {
-            read_clause(&tokens, question, &mut granted, &mut refused);
+        let (typed, pasted) = prose(text);
+        for (tokens, aside) in clauses(&typed) {
+            read_clause(&tokens, aside, &mut granted, &mut refused);
+        }
+        for (tokens, aside) in clauses(&pasted) {
+            read_clause(&tokens, aside, &mut Vec::new(), &mut refused);
         }
     }
     granted.retain(|kind| !refused.contains(kind));
@@ -338,24 +348,29 @@ pub fn requested_in<'a>(texts: impl IntoIterator<Item = &'a str>) -> Vec<Deliver
     granted
 }
 
-/// The text without code, quotations and pasted output, in lower case.
-fn prose(text: &str) -> String {
-    let mut out = String::new();
+/// The text a request can be read from and the pasted rest, both without code
+/// and quotations and in lower case.
+fn prose(text: &str) -> (String, String) {
+    let mut typed = String::new();
+    let mut pasted = String::new();
     let mut fenced = false;
     let mut read = 0;
     for line in text.lines() {
         read += line.len() + 1;
-        if read > READ_LIMIT {
-            break;
-        }
         let trimmed = line.trim_start();
         if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
             fenced = !fenced;
             continue;
         }
-        if fenced || trimmed.starts_with('>') || line.len() > LINE_LIMIT {
+        // A quotation, heading or table row is material, not a request.
+        if fenced || trimmed.starts_with(['>', '#', '|']) {
             continue;
         }
+        let out = if read > READ_LIMIT || line.len() > LINE_LIMIT {
+            &mut pasted
+        } else {
+            &mut typed
+        };
         // Inline code names a thing; it is not the request itself.
         for (index, piece) in line.split('`').enumerate() {
             if index % 2 == 0 {
@@ -366,14 +381,42 @@ fn prose(text: &str) -> String {
         }
         out.push('\n');
     }
-    let mut out = out.to_lowercase().replace(['\u{2019}', '\u{2018}'], "'");
+    (plain(&typed), plain(&pasted))
+}
+
+fn plain(text: &str) -> String {
+    let mut out = text.to_lowercase().replace(['\u{2019}', '\u{2018}'], "'");
     for reminder in ["don't forget to", "do not forget to", "dont forget to"] {
         out = out.replace(reminder, "remember to");
     }
-    out
+    out.lines()
+        .map(|line| {
+            line.split_whitespace()
+                .map(named)
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
-/// Each clause as its words, with `,` kept as a word, and whether it is a question.
+/// A word with any path, URL, version or dotted name in it replaced, so the
+/// words inside one (`scripts/deploy.sh`) are never read as a request. Only a
+/// list of steps keeps its slash ("push/deploy").
+fn named(word: &str) -> String {
+    let core = word.trim_matches(|c: char| !c.is_alphanumeric());
+    let steps = core
+        .split('/')
+        .all(|part| part == "commit" || verb(part).is_some());
+    if core.contains(['\\', '.']) || core.contains('/') && !steps {
+        word.replace(core, NAMED)
+    } else {
+        word.to_string()
+    }
+}
+
+/// Each clause as its words, with `,` kept as a word, and whether it is a
+/// question or a label ("Deploy:") rather than a statement.
 fn clauses(text: &str) -> Vec<(Vec<String>, bool)> {
     let mut found = Vec::new();
     let mut tokens: Vec<String> = Vec::new();
@@ -402,7 +445,8 @@ fn clauses(text: &str) -> Vec<(Vec<String>, bool)> {
             ',' | '/' | '&' | '+' => tokens.push(",".into()),
             '?' => end(&mut tokens, true),
             '\n' | '!' | ';' | '(' | ')' => end(&mut tokens, false),
-            '.' | ':' if boundary => end(&mut tokens, false),
+            '.' if boundary => end(&mut tokens, false),
+            ':' if boundary => end(&mut tokens, true),
             _ => {}
         }
     }
@@ -461,8 +505,37 @@ fn read_clause(
         let Some((kind, last)) = delivery_at(tokens, index) else {
             continue;
         };
+        let mut kinds = vec![kind];
+        if kind == Delivery::Push {
+            // Pushing to a shared branch lands the work there, and pushing a tag
+            // can start a release. A refusal covers both; a request stops at a
+            // refusal after it ("push, but not to main").
+            let rest = &tokens[last + 1..];
+            let reach = if negated {
+                rest.len()
+            } else {
+                rest.iter()
+                    .take_while(|word| !has(&NEGATIONS, word))
+                    .count()
+            };
+            let rest = &rest[..reach];
+            if rest
+                .windows(4)
+                .chain(rest.windows(3))
+                .chain(rest.windows(2))
+                .any(|window| {
+                    matches!(window[0].as_str(), "to" | "into" | "onto")
+                        && has(&SHARED_BRANCHES, window.last().map_or("", String::as_str))
+                })
+            {
+                kinds.push(Delivery::Merge);
+            }
+            if tokens.iter().any(|word| word == "tag" || word == "tags") {
+                kinds.push(Delivery::Release);
+            }
+        }
         if negated {
-            refused.push(kind);
+            refused.extend(kinds);
             continue;
         }
         if aside
@@ -475,25 +548,7 @@ fn read_clause(
         {
             continue;
         }
-        granted.push(kind);
-        if kind == Delivery::Push {
-            let rest = &tokens[last + 1..];
-            // Pushing to a shared branch lands the work there.
-            if rest
-                .windows(4)
-                .chain(rest.windows(3))
-                .chain(rest.windows(2))
-                .any(|window| {
-                    matches!(window[0].as_str(), "to" | "into" | "onto")
-                        && has(&SHARED_BRANCHES, window.last().map_or("", String::as_str))
-                })
-            {
-                granted.push(Delivery::Merge);
-            }
-            if tokens.iter().any(|word| word == "tag" || word == "tags") {
-                granted.push(Delivery::Release);
-            }
-        }
+        granted.extend(kinds);
     }
 }
 
@@ -667,6 +722,7 @@ mod tests {
         asks_for("you can merge it", &[Merge]);
         asks_for("merge this into main", &[Merge]);
         asks_for("merge to master and deploy", &[Merge, Deploy]);
+        asks_for("Next: deploy apps/server.", &[Deploy]);
     }
 
     #[test]
@@ -701,6 +757,17 @@ mod tests {
             "Deploy to prod broke yesterday",
             "pushing is slow",
             "add a force-push guard",
+            "look at scripts/deploy.sh",
+            "fix src/publish.ts",
+            "deploy.sh needs a flag",
+            "check .github/workflows/release.yml",
+            "the test in tests/merge.test.ts fails",
+            "Files in the commit:\n- scripts/release.mjs\n- deploy/worker.ts",
+            "see https://example.com/deploy/push",
+            "# Deploy",
+            "## Release\nNot started.",
+            "Deploy: failing since Monday",
+            "| push | merge |",
         ] {
             asks_for(text, &[]);
         }
@@ -726,11 +793,20 @@ mod tests {
             "don't push, merge or deploy",
             "merge it later",
             "don't deploy yet",
+            "push nothing",
+            "merge the PR but don't push to main",
         ] {
             asks_for(text, &[]);
         }
         // A refusal anywhere wins over a request elsewhere.
         asks_for("Push it. Actually don't push.", &[]);
+        asks_for("push, but not to main", &[Push]);
+        asks_for("cut a release but don't push the tag", &[]);
+        // A refusal in a pasted line still counts.
+        asks_for(
+            &format!("push it\n{} and do not push", "y ".repeat(LINE_LIMIT)),
+            &[],
+        );
         assert_eq!(requested_in(["deploy it", "do not deploy"]), []);
         assert_eq!(requested_in(["commit this", "and push it"]), [Push]);
     }

@@ -877,10 +877,11 @@ separate acceptance; smaller responses do not establish general cost or speed ga
   process kills. A delivery is a push to a protected or default branch or of a tag, a
   pull or merge request merge, a release, a workflow run, a deploy or a package or
   image publish. It is approved, with an activity line naming the request, when the
-  person's own message for that task or conversation batch asked for that kind (push,
+  person's own messages in that conversation batch asked for that kind (push,
   merge, release, deploy or publish) and asks otherwise. Only a direct request typed by
   the person counts: prompts Jackalope or an agent composes, wake-ups, bot messages,
-  questions, mentions, quoted or pasted text and requests that wait on the person
+  saved project instructions, questions, mentions, file paths, headings, quoted or
+  pasted text and requests that wait on the person
   ("merge after I approve") grant nothing, a refusal ("don't deploy") withdraws the
   kind, and a grant does not carry to the next batch. A push of the shared branch the
   task works on needs a request to push, merge or deploy; a push to another shared
@@ -889,13 +890,15 @@ separate acceptance; smaller responses do not establish general cost or speed ga
   compound command needs every delivery in it, and any risky part still asks. A plain
   push of another existing local branch to a configured remote stays routine. These
   always ask: force pushes, deleting remote refs, `--mirror`, `--all`, pushes to a URL
-  or unconfigured remote or from another repository (`--git-dir`, `-C` elsewhere),
+  or unconfigured remote, from another repository (`--git-dir`, `-C` elsewhere) or with
+  configuration given on the command line (`git -c`),
   `gh pr merge --admin` or with `--delete-branch`, `gh`/`glab` commands naming another
   repository, deleting a release, changing secrets, service deletes and rollbacks,
   infrastructure tools (`terraform`, `kubectl`, `cdk`, `sam`, `serverless`), unpublishing
-  or changing a package's owners, and API writes. Tasks started from a plan, a
-  schedule or a coordinator's assignment carry no delivery request, and project
-  instructions grant none. On macOS and Linux, `kill` by ID of a process the attempt started, in its
+  or changing a package's owners, and API writes. Only conversation messages carry a
+  delivery request: a task started any other way (the task board, a follow-up on a
+  task, a comparison, a plan, a schedule or a coordinator's assignment) carries none
+  and asks, and a retry keeps the request of the attempt it retries. On macOS and Linux, `kill` by ID of a process the attempt started, in its
   agent's process tree or running inside the attempt's own worktree (never the project
   checkout), is routine; kills by name (`pkill`, `killall`) always ask. Here-document bodies read as data, such as commit messages, and command
   output assigned to a variable are not parsed as commands. A commit message, or a pull
@@ -907,8 +910,9 @@ separate acceptance; smaller responses do not establish general cost or speed ga
   input, so its earlier streamed arguments stand in. A command argument is checked
   whatever kind the request claims. A connected tool named for deleting asks, with or
   without an `mcp__` prefix; one whose name has a word for pushing, merging, releasing,
-  deploying or publishing is that delivery, and a name that starts with a read verb
-  (`get_release`) is routine. A shell request with no readable
+  deploying or publishing is that delivery, unless the name also undoes or forces
+  (`rollback_deployment`, `force_push`), which asks; and a name that starts with a
+  read verb (`get_release`) is routine. A shell request with no readable
   command, a file change with no readable path, and a request with neither a kind nor
   any input ask. Saved always-allow rules still apply to requests the check passes or
   classes as a delivery, with auto-approval on or off; a request it classes as a plain

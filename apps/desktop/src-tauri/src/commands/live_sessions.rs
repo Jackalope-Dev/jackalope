@@ -1543,15 +1543,23 @@ fn batch_prompt(session: &LiveSession, messages: &[&SessionMessage]) -> String {
     batch_prompt_with(session, messages, "")
 }
 
+/// Opens the project's saved instructions where a message carries them after what the
+/// person typed.
+pub(in crate::commands) const PROJECT_INSTRUCTIONS: &str = "\n\nProject instructions:\n";
+
 /// The kinds of delivery the person asked for in a batch, which its attempt may make
 /// without a question. Only what the person typed in these messages counts: a wake-up, a
-/// bot's message, a card answer or an earlier batch grants nothing.
+/// bot's message, a card answer, saved project instructions or an earlier batch grants
+/// nothing.
 fn batch_delivery(messages: &[&SessionMessage]) -> Vec<super::delivery_request::Delivery> {
     super::delivery_request::requested_in(
         messages
             .iter()
             .filter(|message| message.origin.is_none() && !message.canceled)
-            .map(|message| message.text.as_str()),
+            .map(|message| {
+                let typed = message.text.split(PROJECT_INSTRUCTIONS).next();
+                typed.unwrap_or(&message.text)
+            }),
     )
 }
 
