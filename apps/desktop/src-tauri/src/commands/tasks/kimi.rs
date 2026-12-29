@@ -1588,6 +1588,7 @@ setInterval(()=>{},1000);
             isolated: false,
             workspace_mode: None,
             previous_run_id: None,
+            delivery: Vec::new(),
             coordination: None,
             connection_ids: None,
         };

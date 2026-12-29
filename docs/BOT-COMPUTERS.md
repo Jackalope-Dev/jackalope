@@ -763,7 +763,8 @@ the same advice.
 Claude Code on a computer runs with `bypassPermissions` and without Jackalope's
 permission prompt tool, so for those attempts the bridge asks before `execute_tool`
 runs, over MCP or `POST /v1/tools/execute`, exactly as the local prompt would for
-`mcp__jackalope__execute_tool`: a project's "always allow" rule approves it, otherwise
+`mcp__jackalope__execute_tool`: a project's "always allow" rule approves it unless the
+risk check classes the request as a plain risk, otherwise
 auto-approval decides as locally and records `Auto-approved` in the activity, and
 anything else becomes the same Allow once / Always allow / Deny question. A denial is
 returned as a tool error. `read_tool` and `search_tools` are not asked about, as

@@ -89,6 +89,7 @@ fn request(id: &str, workspace: &Path) -> RunRequest {
         account_binding: None,
         model: None,
         prompt: "Fixture only".into(),
+        delivery: Vec::new(),
         isolated: false,
         workspace_mode: None,
         previous_run_id: None,
