@@ -75,9 +75,10 @@ Before sending a new chat, optional workflow starters prepare editable issue, PR
 CI-repair or dependency-update requests. Reads use the selected repository's code host
 (see Code hosts below); imported evidence is bounded and labeled when incomplete.
 Preparing a request performs no remote write. The PR-review and CI-repair requests ask the
-agent to commit its fix and push it to that change request's branch without force-pushing or
-merging; issue and dependency requests leave pushing to the request or repository
-instructions. An imported issue or pull request carries the same wording.
+agent to commit its fix and push it to that change request's branch only, without
+force-pushing or merging, and a CI repair whose run belongs to no change request stays
+committed on the task branch; issue and dependency requests leave pushing to the request or
+repository instructions. An imported issue or pull request carries the same wording.
 Optional session limits cap the number of batches or pause at a reported cost estimate.
 They only block the next batch; a running batch can exceed the threshold. Missing cost
 for any batch or routing work pauses further dispatch when a cost threshold is set.

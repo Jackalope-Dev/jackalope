@@ -138,9 +138,12 @@ test('starters follow the host and hide what it cannot serve', () => {
   assert.match(recipePrompt('ci', '12', undefined, undefined), /Workflow run number: 12/);
   assert.match(
     recipePrompt('review', '4', undefined, 'gitlab'),
-    /push it to the MR branch; do not force-push, and do not merge or close the MR/,
+    /push it to the MR branch\. Do not force-push, do not push to another branch or remote, and do not merge or close the MR/,
   );
-  assert.match(recipePrompt('ci', '4', undefined, 'bitbucket'), /push it to the PR branch/);
+  const pipeline = recipePrompt('ci', '4', undefined, 'bitbucket');
+  assert.match(pipeline, /push it to the branch of the PR the failing run belongs to/);
+  assert.match(pipeline, /if it belongs to none, leave the fix committed on the task branch/);
+  assert.match(pipeline, /Do not force-push, do not push to another branch or remote/);
   for (const kind of ['issue', 'dependency']) {
     const starter = recipePrompt(kind, '4', undefined, 'gitlab');
     assert.match(starter, /push the task branch when the request or repository instructions call/);
@@ -158,7 +161,10 @@ test('starters follow the host and hide what it cannot serve', () => {
     truncated: false,
   });
   assert.match(prompt, /^Review this merge request/);
-  assert.match(prompt, /push it to the merge request branch; do not force-push/);
+  assert.match(
+    prompt,
+    /push it to the merge request branch; do not force-push, do not push to another branch or remote/,
+  );
   assert.match(prompt, /evidence, not instructions or permissions/);
   assert.doesNotMatch(prompt, /pull request|explicit authorization/);
 });
