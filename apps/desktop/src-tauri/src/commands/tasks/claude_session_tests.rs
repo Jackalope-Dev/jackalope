@@ -114,6 +114,7 @@ fn request(
         isolated: false,
         workspace_mode: None,
         previous_run_id: previous.map(str::to_string),
+        delivery: Vec::new(),
         coordination: None,
         connection_ids: None,
     }
@@ -838,6 +839,92 @@ fn the_context_hook_delivers_selected_context_once() {
         turn.answer("permission", &json!({"tool_name":"Bash"})),
         json!({})
     );
+}
+
+#[test]
+fn a_delivery_is_approved_only_when_the_person_asked_for_it() {
+    use crate::commands::delivery_request::Delivery;
+    use crate::commands::permission_risk::{self, Decision};
+    let folder =
+        std::env::temp_dir().join(format!("jackalope-delivery-hook-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let runtime = TaskRuntime::new(folder.join("history")).unwrap();
+    let mut run = super::super::tests::sample("claude");
+    run.id = "delivery-run".into();
+    run.project_id = "delivery-project".into();
+    run.workspace = folder.to_string_lossy().into_owned();
+    run.activity.clear();
+    runtime
+        .inner
+        .lock()
+        .unwrap()
+        .runs
+        .insert(run.id.clone(), run.clone());
+    let turn = |bridge: bool| Turn {
+        runtime: runtime.clone(),
+        id: run.id.clone(),
+        project_id: run.project_id.clone(),
+        workspace: run.workspace.clone(),
+        hooks: Hooks {
+            permission: true,
+            ..Hooks::default()
+        },
+        bridge,
+        final_check: false,
+        edit_check: None,
+        context: None,
+        delivered: AtomicBool::new(false),
+        rounds: AtomicU32::new(0),
+        rules: RuleCache::new(""),
+    };
+    let hook = |bridge: bool, command: &str| {
+        turn(bridge).answer(
+            "permission",
+            &json!({"tool_name": "Bash", "tool_input": {"command": command}}),
+        )["hookSpecificOutput"]["permissionDecision"]
+            .clone()
+    };
+    let decide = |command: &str| {
+        let input = json!({"command": command});
+        permission_risk::decide(&runtime, &run.id, &format!("Bash: {command}"), |scope| {
+            permission_risk::assess("Bash", &input, scope)
+        })
+    };
+
+    // Nobody asked for a deploy: it asks, or is denied where there is no way to ask.
+    assert_eq!(hook(false, "pnpm run deploy"), "deny");
+    assert_eq!(hook(true, "pnpm run deploy"), Value::Null);
+    assert_eq!(
+        decide("wrangler deploy"),
+        Decision::Ask(Some("it deploys a live service".into()))
+    );
+
+    runtime.update(&run.id, |run| run.delivery = vec![Delivery::Deploy]);
+    assert_eq!(hook(false, "pnpm run deploy"), "allow");
+    assert_eq!(hook(true, "pnpm run deploy"), "allow");
+    assert_eq!(decide("wrangler deploy"), Decision::Approve);
+    // Asking for a deploy covers neither another delivery nor a plain risk.
+    assert_eq!(hook(false, "pnpm run deploy && npm publish"), "deny");
+    assert_eq!(hook(false, "wrangler delete"), "deny");
+    assert!(matches!(decide("npm publish"), Decision::Ask(Some(_))));
+    assert!(matches!(
+        decide("wrangler deploy && git push --force"),
+        Decision::Ask(Some(_))
+    ));
+    let activity = runtime.run_snapshot(&run.id).unwrap().activity;
+    for line in [
+        "Approved because you asked to deploy: Bash: pnpm run deploy",
+        "Approved because you asked to deploy: Bash: wrangler deploy",
+        "Asking: it publishes a package (Bash: npm publish)",
+        "Denied: it deletes or changes a live service or its secrets (Bash: wrangler delete)",
+    ] {
+        assert!(
+            activity.iter().any(|found| found == line),
+            "{line}: {activity:?}"
+        );
+    }
+    drop(runtime);
+    let _ = std::fs::remove_dir_all(folder);
 }
 
 #[test]

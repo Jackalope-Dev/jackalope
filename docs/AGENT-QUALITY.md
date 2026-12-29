@@ -681,7 +681,7 @@ user setting or proof of a faster workflow.
 | `JACKALOPE_CLAUDE_EDIT_CHECK=off` | Turns off the default edit check: with a persistent session, the project's **Check after each edit** command (`editCheck`) runs after Edit, Write, MultiEdit and NotebookEdit and a failure returns to Claude as context. |
 | `JACKALOPE_CLAUDE_STOP_CHECK=off` | Turns off the default stop check: with a persistent session and automatic checks on, the saved check runs when Claude stops and a failure asks it to keep fixing, for at most three rounds. |
 | `JACKALOPE_CLAUDE_CONTEXT_HOOK=off` | Turns off the default context hook, which with a persistent session delivers selected project context through `UserPromptSubmit` instead of the first message and records lesson delivery only when the hook fires. |
-| `JACKALOPE_CLAUDE_PERMISSION_HOOK=off` | Turns off the default permission hook, which with a persistent session answers `PreToolUse` for Bash, PowerShell, WebFetch and WebSearch with the auto-approval risk check. Routine requests are allowed directly; risky ones use the existing permission prompt, or are denied with the reason when the task has no bridge. Deny rules in Claude Code settings still apply. |
+| `JACKALOPE_CLAUDE_PERMISSION_HOOK=off` | Turns off the default permission hook, which with a persistent session answers `PreToolUse` for Bash, PowerShell, WebFetch and WebSearch with the auto-approval risk check. Routine requests, and deliveries the person's message asked for, are allowed directly; other requests use the existing permission prompt, or are denied with the reason when the task has no bridge. Deny rules in Claude Code settings still apply. |
 | `JACKALOPE_CLAUDE_TOOL_TIMING=off` | Turns off the default tool timing, which with a persistent session records each reported tool duration under `efficiency.timings["tool:<name>"]` (at most 40 tool names, then `tool:other`). |
 | `JACKALOPE_CLAUDE_CORE_TOOLS=loaded` | Marks `ask_user`, `computer_verify` and `restate_goal` so Claude Code loads them with the conversation instead of deferring them behind its tool search. It saves the model round trip that loads a deferred tool, adds their definitions to every call, and makes the first conversation with a given tool list rewrite the provider's cached prompt prefix. The default, `deferred`, relies on the launch text asking for one search alongside the first file reads. |
 
@@ -763,7 +763,8 @@ kind as `code`); agent message deltas stream like Claude's partial messages.
 Approval requests (`item/commandExecution/requestApproval`,
 `item/fileChange/requestApproval`, `item/permissions/requestApproval` and confirmation-only
 `mcpServer/elicitation/request`) go through the project's saved permission rules, its
-auto-approval setting and then a question on the attempt. A command is assessed as the
+auto-approval setting and then a question on the attempt. A saved rule never covers a
+command the risk check classes as a plain risk. A command is assessed as the
 script inside Codex's shell wrapper; a file change by the paths its item reported. Plan
 sessions deny every request, and forms Jackalope cannot fill are declined. A question
 Codex settles itself (`serverRequest/resolved`) closes without an answer, and a declined

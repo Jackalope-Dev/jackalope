@@ -74,6 +74,7 @@ pub mod release;
 pub mod verification;
 
 mod click_approval;
+pub mod delivery_request;
 pub mod evidence;
 pub mod knowledge;
 pub mod monitors;

@@ -1071,3 +1071,44 @@ process.stdin.on('end',()=>{
     service.coordinator.shutdown();
     let _ = std::fs::remove_dir_all(root);
 }
+
+#[test]
+fn only_what_the_person_typed_in_a_batch_grants_a_delivery() {
+    use crate::commands::delivery_request::Delivery;
+    let message = |text: &str, origin: Option<&str>| SessionMessage {
+        id: Uuid::new_v4().to_string(),
+        text: text.into(),
+        created_at: String::new(),
+        run_id: None,
+        canceled: false,
+        origin: origin.map(|kind| MessageOrigin {
+            kind: kind.into(),
+            label: "Test".into(),
+            bot_id: None,
+            bot_name: None,
+            session_id: None,
+        }),
+        reasoning_effort: None,
+    };
+    let typed = [
+        message("Fix the header", None),
+        message("then commit, push and deploy it", None),
+    ];
+    assert_eq!(
+        batch_delivery(&typed.iter().collect::<Vec<_>>()),
+        [Delivery::Push, Delivery::Deploy]
+    );
+    for kind in ["wake", "bot", "reply", "card", "resume"] {
+        let relayed = message("push and deploy it", Some(kind));
+        assert!(batch_delivery(&[&relayed]).is_empty(), "{kind}");
+    }
+    let mut canceled = message("deploy it", None);
+    canceled.canceled = true;
+    assert!(batch_delivery(&[&canceled]).is_empty());
+    // A later message in the batch that refuses a delivery withdraws it.
+    let refused = [message("deploy it", None), message("don't deploy", None)];
+    assert!(batch_delivery(&refused.iter().collect::<Vec<_>>()).is_empty());
+    // The prompt Jackalope composes for a batch names deliveries itself and grants none.
+    let composed = "Leave changes uncommitted unless a message or repository instructions ask you to commit, push, merge or deploy; then do it.";
+    assert!(crate::commands::delivery_request::requested(composed).is_empty());
+}

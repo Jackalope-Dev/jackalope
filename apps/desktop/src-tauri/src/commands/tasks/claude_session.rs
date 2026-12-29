@@ -494,9 +494,10 @@ impl Turn {
         self.runtime.update(&self.id, |run| activity(run, text));
     }
 
-    /// Routine requests are approved under the project's auto-approve setting, skipping the
-    /// permission-prompt round trip. Risky ones fall through to that existing ask flow, or
-    /// are denied with the reason when the task has no bridge to ask through.
+    /// Routine requests, and deliveries the person asked for, are approved under the
+    /// project's auto-approve setting, skipping the permission-prompt round trip. Other
+    /// requests fall through to that existing ask flow, or are denied with the reason when
+    /// the task has no bridge to ask through.
     fn permission(&self, input: &Value) -> Value {
         let tool = input["tool_name"].as_str().unwrap_or_default();
         if tool.is_empty()
@@ -523,14 +524,30 @@ impl Turn {
             &self.id,
             Path::new(&self.workspace),
         );
-        match crate::commands::permission_risk::assess(tool, tool_input, &scope) {
-            crate::commands::permission_risk::Verdict::Routine => {
+        use crate::commands::permission_risk::Verdict;
+        let verdict = crate::commands::permission_risk::assess(tool, tool_input, &scope);
+        // Read per call: a parked session serves later turns, each with its own request.
+        let asked = match &verdict {
+            Verdict::Delivery(needs, _) => self
+                .runtime
+                .run_snapshot(&self.id)
+                .and_then(|run| crate::commands::permission_risk::asked_for(&run.delivery, needs)),
+            _ => None,
+        };
+        match verdict {
+            Verdict::Routine => {
                 self.activity(&format!("Auto-approved {label}"));
                 json!({"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow",
                     "permissionDecisionReason":"Routine request approved by the project's auto-approve setting."}})
             }
-            crate::commands::permission_risk::Verdict::Risky(_) if self.bridge => json!({}),
-            crate::commands::permission_risk::Verdict::Risky(reason) => {
+            Verdict::Delivery(..) if asked.is_some() => {
+                let asked = asked.unwrap_or_default();
+                self.activity(&format!("Approved because you asked to {asked}: {label}"));
+                json!({"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow",
+                    "permissionDecisionReason":format!("The person asked to {asked}.")}})
+            }
+            _ if self.bridge => json!({}),
+            Verdict::Delivery(_, reason) | Verdict::Risky(reason) => {
                 self.activity(&format!("Denied: {reason} ({label})"));
                 json!({"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny",
                     "permissionDecisionReason":format!("Jackalope needs the person to approve this because {reason}, and this task has no way to ask. Continue without it or report what is blocked.")}})

@@ -4,7 +4,11 @@
 //! chained command (`&&`, `||`, `;`, `|`) is covered when every command in it
 //! is. Anything that substitutes or redirects into files could run more than
 //! its rules name, and chains through shells, interpreters or privilege tools
-//! could run anything, so those always ask.
+//! could run anything, so those always ask. A rule names a program, not what a
+//! command does with it, so callers honour and offer one only for a request
+//! the risk check does not class as plainly risky
+//! ([`standing_rules_apply`](super::permission_risk::standing_rules_apply)):
+//! `Bash:git push` never covers `git push --force`.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

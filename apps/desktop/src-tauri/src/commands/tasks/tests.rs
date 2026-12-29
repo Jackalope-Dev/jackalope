@@ -69,6 +69,7 @@ pub(super) fn sample(agent: &str) -> TaskRun {
         model_mismatch: None,
         model_reported: false,
         prompt: "Example".into(),
+        delivery: Vec::new(),
         status: RunStatus::Running,
         started_at: Utc::now().to_rfc3339(),
         ended_at: None,
@@ -458,6 +459,7 @@ pub(super) fn trial_request(
         workspace_mode: None,
         previous_run_id: None,
         connection_ids: Some(vec![]),
+        delivery: Vec::new(),
         coordination: None,
         prepare_command: None,
         setup_files: Vec::new(),
@@ -1202,6 +1204,7 @@ process.stdin.on('end', () => {
         isolated: false,
         workspace_mode: None,
         previous_run_id: None,
+        delivery: Vec::new(),
         coordination: None,
         connection_ids: None,
     };
@@ -1333,6 +1336,7 @@ process.stdin.on('end', () => {
             isolated: false,
             workspace_mode: None,
             previous_run_id: None,
+            delivery: Vec::new(),
             coordination: None,
             connection_ids: None,
         })

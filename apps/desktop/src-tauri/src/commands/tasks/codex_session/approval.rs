@@ -4,10 +4,11 @@
 //! `on-request` approval policy it asks only to go beyond it (a command outside the
 //! sandbox or with network access, a write outside the workspace, extra permissions or an
 //! input a connection asks for). Each request goes through the project's standing rules,
-//! then its auto-approval setting ([`permission_risk::decide`]), then a question to the
-//! person on the attempt. A read-only plan session never escalates: it is denied.
+//! then its auto-approval setting ([`permission_risk::settle`]), then a question to the
+//! person on the attempt. A command the risk check classes as plainly risky is never
+//! covered by a standing rule. A read-only plan session never escalates: it is denied.
 //!
-//! [`permission_risk::decide`]: crate::commands::permission_risk::decide
+//! [`permission_risk::settle`]: crate::commands::permission_risk::settle
 
 use super::super::*;
 use crate::commands::{permission_risk, permission_rules};
@@ -238,10 +239,19 @@ pub(super) fn answer(
         return Some(reply(method, params, false));
     };
     let rules = permission_rules::path(&runtime.preferences_directory());
+    let verdict = subject.assessable.then(|| {
+        permission_risk::classify(runtime, &run, |scope| {
+            permission_risk::assess_each(&subject.tool, &subject.inputs, scope)
+        })
+    });
     let command = (subject.tool == "Bash")
         .then(|| subject.inputs.first())
         .flatten()
-        .filter(|_| subject.assessable);
+        .filter(|_| {
+            verdict
+                .as_ref()
+                .is_some_and(permission_risk::standing_rules_apply)
+        });
     let standing = command
         .filter(|input| script(input["command"].as_str().unwrap_or_default()).is_some())
         .and_then(|input| permission_rules::rule_for("Bash", input));
@@ -252,20 +262,12 @@ pub(super) fn answer(
         });
         return Some(reply(method, params, true));
     }
-    let escalation = if subject.assessable {
-        match permission_risk::decide(runtime, run_id, &subject.label, |scope| {
-            subject
-                .inputs
-                .iter()
-                .map(|input| permission_risk::assess(&subject.tool, input, scope))
-                .find(|verdict| *verdict != permission_risk::Verdict::Routine)
-                .unwrap_or(permission_risk::Verdict::Routine)
-        }) {
+    let escalation = match verdict {
+        Some(verdict) => match permission_risk::settle(runtime, run_id, &subject.label, verdict) {
             permission_risk::Decision::Approve => return Some(reply(method, params, true)),
             permission_risk::Decision::Ask(reason) => reason,
-        }
-    } else {
-        None
+        },
+        None => None,
     };
     if !crate::commands::harness::can_ask(&run) {
         runtime.update(run_id, |run| {

@@ -733,7 +733,8 @@ impl LiveSessions {
         // The agent has the message, so it joins the batch it went to even if that batch
         // settled meanwhile.
         let _gate = self.gate.lock().map_err(|e| e.to_string())?;
-        self.update(|ledger| {
+        let mut delivery = Vec::new();
+        let draft = self.update(|ledger| {
             let session = Self::session(ledger, id)?;
             let now = Utc::now().to_rfc3339();
             session.messages.push(SessionMessage {
@@ -748,6 +749,13 @@ impl LiveSessions {
             if let Some(batch) = session.batches.iter_mut().find(|b| b.run_id == run_id) {
                 batch.message_ids.push(message_id.clone());
             }
+            // The added message can ask for a delivery, or withdraw one, for the running turn.
+            let batch: Vec<&SessionMessage> = session
+                .messages
+                .iter()
+                .filter(|message| message.run_id.as_deref() == Some(run_id.as_str()))
+                .collect();
+            delivery = batch_delivery(&batch);
             session.updated_at = now;
             if draft_revision == Some(session.draft.revision) {
                 session.draft = SessionDraft {
@@ -756,7 +764,9 @@ impl LiveSessions {
                 };
             }
             Ok(Some(session.draft.clone()))
-        })
+        })?;
+        self.runtime.update(&run_id, |run| run.delivery = delivery);
+        Ok(draft)
     }
 
     /// Queues a message the person did not type, such as a bot reply, without touching the draft.
@@ -1386,6 +1396,7 @@ impl LiveSessions {
                 .iter()
                 .filter(|message| batch.message_ids.contains(&message.id))
                 .collect();
+            request.delivery = batch_delivery(&asked);
             let answered_in_place = in_place::turn_in_place(&latest, &asked, previous);
             if answered_in_place {
                 // A question is answered in the project folder: no worktree, setup or checks.
@@ -1530,6 +1541,18 @@ pub(in crate::commands) fn batch_prompt_for_test(session: &LiveSession) -> Strin
 #[cfg(test)]
 fn batch_prompt(session: &LiveSession, messages: &[&SessionMessage]) -> String {
     batch_prompt_with(session, messages, "")
+}
+
+/// The kinds of delivery the person asked for in a batch, which its attempt may make
+/// without a question. Only what the person typed in these messages counts: a wake-up, a
+/// bot's message, a card answer or an earlier batch grants nothing.
+fn batch_delivery(messages: &[&SessionMessage]) -> Vec<super::delivery_request::Delivery> {
+    super::delivery_request::requested_in(
+        messages
+            .iter()
+            .filter(|message| message.origin.is_none() && !message.canceled)
+            .map(|message| message.text.as_str()),
+    )
 }
 
 /// `memory` is the bot's saved notes and recent conversations, placed after its guidance.
