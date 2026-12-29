@@ -333,9 +333,18 @@ fn antigravity_permissions_and_interactive_questions_cannot_be_successful() {
 }
 
 #[test]
-fn antigravity_uses_literal_stdin_and_explicit_workspace_without_bypassing_permissions() {
+fn grok_approves_every_tool_outside_plan_sessions() {
+    assert_eq!(
+        super::runtime::grok_permission_mode(false),
+        "bypassPermissions"
+    );
+    assert_eq!(super::runtime::grok_permission_mode(true), "acceptEdits");
+}
+
+#[test]
+fn antigravity_uses_literal_stdin_and_explicit_workspace() {
     let mut cmd = Command::new("agy");
-    antigravity::configure(&mut cmd, "C:/a workspace", Some("conversation-1"));
+    antigravity::configure(&mut cmd, "C:/a workspace", Some("conversation-1"), false);
     let args: Vec<_> = cmd
         .get_args()
         .map(|arg| arg.to_string_lossy().into_owned())
@@ -349,8 +358,29 @@ fn antigravity_uses_literal_stdin_and_explicit_workspace_without_bypassing_permi
     assert!(!args
         .iter()
         .any(|arg| arg == "--dangerously-skip-permissions"
+            || arg == "--mode"
             || arg == "--continue"
             || arg == "--print"));
+    let mut cmd = Command::new("agy");
+    antigravity::configure(&mut cmd, "C:/a workspace", Some("conversation-1"), true);
+    let unattended: Vec<_> = cmd
+        .get_args()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(
+        unattended
+            .iter()
+            .filter(|arg| *arg == "--dangerously-skip-permissions")
+            .count(),
+        1
+    );
+    assert_eq!(
+        unattended
+            .iter()
+            .filter(|arg| *arg != "--dangerously-skip-permissions")
+            .collect::<Vec<_>>(),
+        args.iter().collect::<Vec<_>>()
+    );
     let input = antigravity::input("/logout\n\"quoted\" $HOME", "C:/a workspace");
     assert_eq!(input.lines().count(), 1);
     let value: Value = serde_json::from_str(&input).unwrap();

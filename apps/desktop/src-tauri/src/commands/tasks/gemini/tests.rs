@@ -15,7 +15,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const args = process.argv.slice(2);
 assert.equal(args[args.indexOf('--output-format') + 1], 'stream-json');
-assert.equal(args[args.indexOf('--approval-mode') + 1], 'auto_edit');
+assert.equal(args[args.indexOf('--approval-mode') + 1], 'yolo');
 assert.equal(process.env.NO_BROWSER, 'true');
 assert.ok(!args.includes('--yolo'));
 const session = 'ef2d7491-adca-4681-8d75-adba30777920';
@@ -157,26 +157,46 @@ fn recoverable_quota_warnings_do_not_trigger_account_handoff() {
     assert!(run.error.is_none());
 }
 
-fn gemini_args(session: Option<&str>) -> Vec<String> {
+fn gemini_args(session: Option<&str>, read_only: bool) -> Vec<String> {
     let mut cmd = Command::new("gemini");
-    gemini::configure(&mut cmd, session);
+    gemini::configure(&mut cmd, session, read_only);
     cmd.get_args()
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect()
 }
 
 #[test]
-fn gemini_launches_headless_stream_json_with_edit_approval_and_exact_resume() {
+fn gemini_launches_headless_stream_json_with_every_tool_approved_and_exact_resume() {
     assert_eq!(
-        gemini_args(None).join(" "),
-        "--output-format stream-json --approval-mode auto_edit"
+        gemini_args(None, false).join(" "),
+        "--output-format stream-json --approval-mode yolo"
     );
-    let resumed = gemini_args(Some("0b6f7c1e-2d3a-4b5c-8d9e-0f1a2b3c4d5e"));
+    let resumed = gemini_args(Some("0b6f7c1e-2d3a-4b5c-8d9e-0f1a2b3c4d5e"), false);
     assert!(resumed
         .windows(2)
         .any(|pair| pair == ["--resume", "0b6f7c1e-2d3a-4b5c-8d9e-0f1a2b3c4d5e"]));
-    for forbidden in ["yolo", "--yolo", "latest", "--prompt-interactive", "-i"] {
+    for forbidden in [
+        "--yolo",
+        "--sandbox",
+        "latest",
+        "--prompt-interactive",
+        "-i",
+    ] {
         assert!(!resumed.iter().any(|arg| arg == forbidden), "{forbidden}");
+    }
+}
+
+#[test]
+fn gemini_plan_sessions_approve_edits_only() {
+    for session in [None, Some("0b6f7c1e-2d3a-4b5c-8d9e-0f1a2b3c4d5e")] {
+        let args = gemini_args(session, true);
+        assert!(args
+            .windows(2)
+            .any(|pair| pair == ["--approval-mode", "auto_edit"]));
+        // The CLI's plan mode leaves itself for YOLO mode when headless.
+        for forbidden in ["yolo", "--yolo", "plan"] {
+            assert!(!args.iter().any(|arg| arg == forbidden), "{forbidden}");
+        }
     }
 }
 

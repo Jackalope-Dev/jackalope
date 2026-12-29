@@ -1,7 +1,7 @@
 # Antigravity
 
-Jackalope runs the installed Antigravity CLI (`agy`), using its existing sign-in,
-model selection and permission settings. The adapter targets the streaming CLI
+Jackalope runs the installed Antigravity CLI (`agy`), using its existing sign-in
+and model selection. The adapter targets the streaming CLI
 contract verified with 1.1.26. The GUI application alone is not sufficient.
 
 ## Setup and use
@@ -47,12 +47,17 @@ updater's child opens a console window on Windows. The CLI still updates itself
 when run in a terminal, or with `agy update`. Quota is not read for an agent
 turned off in Agents, and a supported CLI version is checked once per executable.
 
-The adapter preserves the CLI's permission settings and never adds
-`--dangerously-skip-permissions`. A tool permission denial can coexist with a
-successful CLI exit; Jackalope records it as a failed attempt needing attention.
-Grant only the intended operation through the CLI's permission configuration and
-continue. Native terminal questions cannot be answered through Jackalope; agents
-should use the supplied Jackalope question bridge instead.
+Headless `agy` accepts no permission replies, so outside plan sessions the adapter
+adds `--dangerously-skip-permissions`: every tool, shell commands included, runs
+without asking, and the agent can commit, push, merge and deploy when asked. Those
+commands do not pass through Jackalope's per-command check or the project's tool
+rules; the limits on force-pushing, rewriting published history and deleting
+branches, workspaces or data rest on the task instructions. Plan sessions and
+direct quality trials add no permission flag and follow the CLI's own permission
+settings. A tool permission denial can coexist with a successful CLI exit;
+Jackalope records it as a failed attempt needing attention. Native terminal
+questions cannot be answered through Jackalope; agents should use the supplied
+Jackalope question bridge instead.
 
 Only a valid final `SUCCESS` event, nonempty result, consistent conversation ID,
 successful exit and no recorded adapter error can become ready for review.
@@ -80,7 +85,7 @@ MCP injection fails with an actionable explanation. Antigravity's own configured
 MCP servers remain managed by its CLI; Jackalope does not rewrite global or
 workspace MCP configuration or place task credentials into source files.
 
-HTTP calls remain subject to the CLI's shell/network policy. Discovery never
+In a plan session HTTP calls remain subject to the CLI's shell/network policy. Discovery never
 authorizes side effects. An unavailable transport is reported, not bypassed.
 See [orchestration capabilities](ORCHESTRATION-CAPABILITIES.md) for shared coverage.
 

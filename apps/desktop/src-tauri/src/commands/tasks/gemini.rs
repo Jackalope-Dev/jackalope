@@ -14,8 +14,8 @@ const EMPTY_SUCCESS: &str = "Gemini CLI reported success without a response.";
 const INCOMPLETE: &str =
     "Gemini CLI ended without a final result. Inspect activity before continuing.";
 const CHANGED_SESSION: &str = "Gemini CLI did not resume the saved session. The original conversation is preserved; inspect diagnostics before continuing.";
-const HEADLESS_TOOLS: &str = "Gemini CLI headless mode only exposes tools allowed by its approval mode. Shell commands need a CLI policy that allows them.";
-const PERMISSION: &str = "Gemini CLI could not obtain a required permission. Review activity and diagnostics, allow the specific operation in the CLI policy if intended, then continue the task.";
+const HEADLESS_TOOLS: &str = "Gemini CLI did not offer this tool. A plan session approves file edits only, and a Gemini CLI policy on this device can remove tools.";
+const PERMISSION: &str = "Gemini CLI could not obtain a required permission. Jackalope approves every tool outside plan sessions, so a plan session, an untrusted folder or a Gemini CLI policy on this device blocked the operation. Review activity and diagnostics, then continue the task.";
 
 const SYSTEM_SETTINGS: &str = "GEMINI_CLI_SYSTEM_SETTINGS_PATH";
 const SYSTEM_SETTINGS_UNREADABLE: &str = "Gemini CLI's system settings file could not be read as JSON, so Jackalope's tools cannot be added for this task. Fix or remove that file, then retry.";
@@ -34,7 +34,7 @@ fn default_system_settings() -> &'static str {
 /// The system settings for one attempt: the device's own (`existing`) with
 /// Jackalope's bridge added as a trusted MCP server. Gemini CLI merges
 /// `mcpServers` across its settings files, so the person's servers stay, and
-/// headless mode runs only tools that need no confirmation, which `trust`
+/// a plan session runs only tools that need no confirmation, which `trust`
 /// grants. The CLI fills the token in from the process environment when it
 /// loads the file; the file never holds it.
 fn bridge_settings(existing: Option<&str>, endpoint: &str) -> Result<Value, String> {
@@ -88,13 +88,17 @@ pub(super) fn deliver_bridge(
     Ok(created)
 }
 
-pub(super) fn configure(cmd: &mut Command, session: Option<&str>) {
+/// Nothing can answer a headless approval prompt, so outside plan sessions every
+/// tool is approved. The CLI's own plan mode is no restriction here: headless, it
+/// approves its own exit and continues in YOLO mode, so a plan session keeps
+/// file edits as the only approved tools.
+pub(super) fn configure(cmd: &mut Command, session: Option<&str>, read_only: bool) {
     cmd.env("NO_BROWSER", "true");
     cmd.args([
         "--output-format",
         "stream-json",
         "--approval-mode",
-        "auto_edit",
+        if read_only { "auto_edit" } else { "yolo" },
     ]);
     if let Some(session) = session {
         cmd.args(["--resume", session]);
