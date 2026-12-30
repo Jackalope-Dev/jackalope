@@ -137,6 +137,29 @@
   border-color: var(--color-text-muted);
   background: var(--color-surface);
 }
+/* A way straight to the part of the page you can use. */
+.lp .lp-try {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  margin-top: -8px;
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--color-text-secondary);
+  text-decoration: underline;
+  text-decoration-color: var(--color-border);
+  text-underline-offset: 0.25em;
+}
+.lp .lp-try:hover {
+  color: var(--color-text-primary);
+  text-decoration-color: currentColor;
+}
+.lp .lp-try:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
 .lp-download:active,
 .lp-source:active {
   scale: 0.98;
@@ -472,6 +495,10 @@ a.lp-more-name:hover .lp-more-arrow {
 .lp-review {
   content-visibility: auto;
   contain-intrinsic-size: auto 1000px;
+}
+
+.lp[data-whole] :is(.lp-cli, .lp-faq, .lp-review) {
+  content-visibility: visible;
 }
 
 /* Questions */

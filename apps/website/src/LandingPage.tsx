@@ -1,6 +1,6 @@
 import { PROVIDER_MARKS } from '@jackalope/brand/provider-marks';
 import { Disclosure, DisclosureSummary, GitHubIcon } from '@jackalope/ui';
-import { ArrowDownToLine, ArrowRight, Check, CircleCheck } from 'lucide-react';
+import { ArrowDown, ArrowDownToLine, ArrowRight, Check, CircleCheck } from 'lucide-react';
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react';
 import { GITHUB_URL } from './community';
 import {
@@ -92,7 +92,7 @@ function startChoreography(main: HTMLElement, animate: boolean): () => void {
     return element;
   };
   const all = (selector: string) => [...main.querySelectorAll<HTMLElement>(selector)];
-  const actions = find('[data-hero-actions]');
+  const heroEnd = find('[data-hero-end]');
   const beadRow = find('[data-beads]');
   const beads = all('[data-bead]');
   const gutter = find('[data-gutter]');
@@ -214,7 +214,7 @@ function startChoreography(main: HTMLElement, animate: boolean): () => void {
       center: look.center * aspect,
       spread: look.spread * aspect,
       // The line starts under the header, or under the buttons where the hero stacks.
-      rootY: narrow ? pageY(actions.getBoundingClientRect().bottom + 28) : 116 / viewportHeight,
+      rootY: narrow ? pageY(heroEnd.getBoundingClientRect().bottom + 24) : 116 / viewportHeight,
       forkEnd: pageY(beadBox.top + beadBox.height / 2),
     };
     const gutterBox = gutter.getBoundingClientRect();
@@ -536,11 +536,10 @@ export function LandingPage({
             Run your agents <span>side by side.</span>
           </h1>
           <p className="lp-lede">
-            Jackalope is a desktop workspace for Codex, Claude Code, Gemini CLI and more. Every task
-            runs in its own Git worktree, questions wait for you in one Inbox, and you review each
-            change before it merges.
+            A desktop workspace for Codex, Claude Code, Gemini CLI and more. Each task gets its own
+            Git worktree, and you review every change before it merges.
           </p>
-          <div className="lp-actions" data-hero-actions="">
+          <div className="lp-actions">
             <a className="lp-download" href="/download/">
               <ArrowDownToLine size={20} aria-hidden="true" />
               Download Jackalope
@@ -550,6 +549,19 @@ export function LandingPage({
               View source
             </a>
           </div>
+          <a
+            className="lp-try"
+            data-hero-end=""
+            href="#review"
+            onClick={(event) => {
+              // Sections on the way are sized by estimate until seen; lay them out first so
+              // the jump lands on the queue rather than where the estimates put it.
+              event.currentTarget.closest('.lp')?.setAttribute('data-whole', '');
+            }}
+          >
+            Or try the review queue
+            <ArrowDown size={16} aria-hidden="true" />
+          </a>
         </div>
         <ul className="lp-beads" data-beads="" aria-label="Agents it runs">
           {roster.map((agent) => (
