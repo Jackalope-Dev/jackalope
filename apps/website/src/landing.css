@@ -1,18 +1,20 @@
 /*
- * Landing page: one line forks into a lane per agent, the lanes run down the page behind
- * the content and merge again at the sign-up. Page colors come from brand tokens so both
- * appearances carry through. The script sets [data-js] when it runs, [data-motion] only
- * when motion is allowed and [data-pinned] while the panes scroll sideways, so the page
- * reads without any of them.
+ * Landing page: one line forks into a lane per agent, the lanes gather into a commit graph
+ * the rest of the page hangs from, and each ends at its task in the review queue, where
+ * merging bends it into main. Page colors come from brand tokens so both appearances carry
+ * through. The script sets [data-js] when it runs and [data-motion] only when motion is
+ * allowed, so the page reads without either.
  */
 .lp {
   --lp-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --lp-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
   --lp-line: var(--color-border-subtle);
-  --lp-ink-terminal: color-mix(in srgb, black 92%, var(--color-accent));
   --lp-gutter: var(--site-gutter);
-  --lp-radius: var(--radius-3xl, 24px);
-  --lp-glass: color-mix(in srgb, var(--color-surface-elevated) 90%, transparent);
+  /* The same violet the canvas draws main in. */
+  --lp-trunk: #8b5cf6;
+  --lp-h2: 64px;
+  --lp-graph-w: 160px;
+  --lp-graph-gap: 48px;
   overflow-x: clip;
 }
 .lp-width {
@@ -28,7 +30,7 @@
   white-space: nowrap;
 }
 .lp h2 {
-  font-size: 60px;
+  font-size: var(--lp-h2);
   font-weight: 700;
   line-height: 1;
   letter-spacing: -0.04em;
@@ -38,18 +40,6 @@
   font-family: var(--lp-mono);
   font-size: 0.9em;
   color: var(--color-text-primary);
-}
-.lp-center {
-  max-width: 680px;
-  margin-inline: auto;
-  text-align: center;
-}
-.lp .lp-detail {
-  margin-top: 24px;
-  font-size: 20px;
-  line-height: 28px;
-  color: var(--color-text-secondary);
-  text-wrap: pretty;
 }
 
 /* The lanes. The canvas paints the page background itself and fades in once it can draw. */
@@ -86,6 +76,7 @@
 }
 .lp-hero h1 {
   max-width: 52vw;
+  margin-left: -0.03em;
   font-size: clamp(48px, 6.2vw, 112px);
   font-weight: 700;
   line-height: 0.95;
@@ -186,390 +177,493 @@
   will-change: transform;
 }
 
-/* Statement: three sentences, each lit as it comes up the screen. */
-.lp-statement {
+/*
+ * The commit graph. From the log down, sections share one grid: the gutter, where the
+ * script draws the lanes and main, and the content that hangs from it. Lanes span 30% to
+ * 92% of the gutter and main runs at 8%, as GUTTER_LANES and GUTTER_MAIN say.
+ */
+.lp-graph {
+  position: relative;
   display: grid;
-  align-content: center;
-  gap: 32px;
-  min-height: 100svh;
-  padding: 96px var(--lp-gutter);
-}
-.lp-statement > * {
-  width: min(1400px, 100%);
+  grid-template-columns: var(--lp-graph-w) minmax(0, 1fr);
+  column-gap: var(--lp-graph-gap);
+  width: min(1320px, calc(100% - var(--lp-gutter) * 2));
   margin-inline: auto;
 }
-.lp .lp-sentences {
-  font-size: clamp(34px, 4.6vw, 80px);
-  line-height: 1.08;
-  letter-spacing: -0.045em;
-  text-wrap: initial;
+.lp-graph > * {
+  grid-column: 2;
 }
-.lp-line {
-  display: block;
-  max-width: 62vw;
+.lp-gutter {
+  grid-column: 1;
+  grid-row: 1 / -1;
 }
-.lp-line + .lp-line {
-  margin-top: 0.3em;
+/* A point on a lane. Without the script it sits where its lane would be. */
+.lp-node {
+  position: absolute;
+  top: var(--node-y, 50%);
+  left: calc(-1 * (var(--lp-graph-w) + var(--lp-graph-gap)));
+  width: var(--lp-graph-w);
+  height: 0;
 }
-.lp-proof {
-  font-size: clamp(16px, 1.4vw, 22px);
-  line-height: 1.4;
+.lp-dot {
+  position: absolute;
+  top: 0;
+  left: calc(30% + var(--i) * 62% / 6);
+  translate: -50% -50%;
+  width: 14px;
+  height: 14px;
+  border: 3px solid var(--lane);
+  border-radius: var(--radius-full, 999px);
+  background: var(--color-bg);
+  transition:
+    background-color 400ms var(--lp-ease),
+    border-color 400ms var(--lp-ease),
+    scale 400ms var(--lp-ease);
+}
+.lp[data-js] .lp-dot {
+  will-change: transform;
+}
+.lp .lp-detail {
+  max-width: 640px;
+  margin-top: 24px;
+  font-size: 20px;
+  line-height: 30px;
   color: var(--color-text-secondary);
+  text-wrap: pretty;
 }
-.lp-proof a,
-.lp-faq-grid a {
+.lp .lp-detail a {
   color: var(--color-text-primary);
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }
-/* Unlit sentences are dimmed with a color that keeps large-text contrast, not with opacity. */
-.lp[data-motion] .lp-line {
-  color: var(--color-text-muted);
-  transition: color 500ms linear;
-}
-.lp[data-motion] .lp-line.is-lit {
-  color: var(--color-text-primary);
-}
 
-/* Panes: a wrapping grid by default, and one row that scrolls sideways when pinned. */
-.lp-panes {
-  padding-block: 32px;
+/* The log: what happens to a task, one commit at a time. */
+.lp-log {
+  padding-block: 64px 32px;
 }
-.lp-track {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
-  gap: 16px;
-  margin: 0;
-  padding: 0 var(--lp-gutter);
-  list-style: none;
-}
-.lp-pane {
-  --lane: var(--color-accent);
-  position: relative;
-  display: grid;
-  grid-template-rows: auto 1fr auto auto;
-  gap: 24px;
-  min-height: 440px;
-  padding: 32px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--lp-radius);
-  background: var(--lp-glass);
-  backdrop-filter: blur(20px) saturate(1.4);
-  box-shadow: var(--shadow-surface);
-  container-type: inline-size;
-  transition: border-color 300ms var(--lp-ease);
-}
-.lp-pane:hover {
-  border-color: var(--lane);
-}
-.lp-pane-top {
-  display: grid;
-  gap: 16px;
-}
-/* The pane's lane color marks it, as a node on the line the pane belongs to. */
-.lp-pane-kind {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  font-size: 16px;
+.lp .lp-log-title {
+  margin-bottom: 32px;
+  font-size: 20px;
   font-weight: 600;
-  line-height: 24px;
+  line-height: 28px;
+  letter-spacing: 0;
   color: var(--color-text-secondary);
 }
-.lp-pane-kind::before {
-  content: "";
-  flex: none;
-  width: 12px;
-  height: 12px;
-  border: 3px solid var(--lane);
-  border-radius: var(--radius-full, 999px);
-}
-.lp-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+.lp-commits {
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 20px;
+}
+.lp-commit {
+  --name-size: clamp(48px, 6.2vw, 112px);
+  /* The dot sits level with the middle of the name. */
+  --node-y: calc(64px + 28px + 8px + var(--name-size) / 2);
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
+  grid-template-areas:
+    "kind ."
+    "name body";
+  column-gap: 48px;
+  row-gap: 8px;
+  align-items: end;
+  padding-block: 64px;
+}
+.lp-commit-kind {
+  grid-area: kind;
+  font-size: 20px;
+  line-height: 28px;
   color: var(--color-text-secondary);
 }
-.lp-tags li {
-  padding: 2px 10px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-full, 999px);
-}
-.lp .lp-pane-title {
-  align-self: end;
-  /* Sized from the pane, so the longest name fits the narrowest pane. */
-  font-size: clamp(36px, 15cqi, 72px);
+.lp .lp-commit-name {
+  grid-area: name;
+  margin-left: -0.06em;
+  font-size: var(--name-size);
   font-weight: 700;
   line-height: 1;
-  letter-spacing: -0.05em;
+  letter-spacing: -0.055em;
 }
-/* The whole pane is the link target, while the link text stays the name. */
-.lp-pane-title a::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: var(--lp-radius);
+.lp-commit-name a {
+  transition: color 500ms linear;
 }
-.lp-pane-title a:focus-visible {
-  outline: none;
+.lp-commit-name a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 0.06em;
+  text-underline-offset: 0.12em;
 }
-.lp-pane-title a:focus-visible::after {
+.lp-commit-name a:focus-visible {
   outline: 2px solid var(--color-border-focus);
-  outline-offset: -6px;
+  outline-offset: 6px;
+  border-radius: 4px;
 }
-.lp-pane-summary {
-  /* Three lines, so every pane's title sits at the same height. */
-  min-height: 84px;
+.lp-commit-body {
+  grid-area: body;
+  display: grid;
+  gap: 16px;
   font-size: 18px;
   line-height: 28px;
   color: var(--color-text-secondary);
   text-wrap: pretty;
 }
-.lp-facts {
-  display: flex;
-  gap: 32px;
-  margin: 0;
-  padding: 24px 0 0;
-  border-top: 1px solid var(--color-border);
-  list-style: none;
-}
-.lp-facts li {
-  /* A number and two lines of label, so one-line labels keep the same height. */
-  min-height: 84px;
-  display: grid;
-  align-content: start;
-  gap: 4px;
-  font-size: 14px;
-  line-height: 20px;
-  color: var(--color-text-secondary);
-}
-.lp-facts strong {
-  font-size: 40px;
-  font-weight: 700;
-  line-height: 1;
-  letter-spacing: -0.04em;
+.lp-commit-fact {
   color: var(--color-text-primary);
 }
-.lp[data-pinned] .lp-panes {
-  padding-block: 0;
+.lp-commit-fact strong {
+  font-weight: 700;
 }
-.lp[data-pinned] .lp-panes-sticky {
-  position: sticky;
-  top: 0;
-  display: grid;
-  align-items: center;
-  height: 100svh;
-  padding-top: var(--header-height);
-  overflow: clip;
+/* With motion, a commit waits muted and hollow until it lands at the reading line. */
+.lp[data-motion] .lp-commit:not(.is-lit) .lp-commit-name a {
+  color: var(--color-text-muted);
 }
-.lp[data-pinned] .lp-track {
-  display: flex;
-  width: max-content;
-  padding-inline: max(var(--lp-gutter), calc((100vw - 1400px) / 2));
-  will-change: transform;
+.lp-commit.is-lit .lp-dot,
+.lp:not([data-motion]) .lp-commit .lp-dot {
+  background: var(--lane);
 }
-.lp[data-pinned] .lp-pane {
-  width: clamp(380px, 34vw, 520px);
-  height: min(600px, calc(100svh - var(--header-height) - 64px));
-  min-height: 0;
+.lp[data-motion] .lp-commit.is-lit .lp-dot {
+  animation: lp-land 600ms var(--lp-ease);
+}
+@keyframes lp-land {
+  40% {
+    scale: 1.6;
+  }
 }
 
-/* The rest of the product, as a joined grid. */
+/* The rest of the product: smaller commits. */
 .lp-more-section {
-  padding: 32px var(--lp-gutter) 0;
+  padding-block: 32px 160px;
+}
+.lp .lp-more-title {
+  margin-bottom: 16px;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 28px;
+  letter-spacing: 0;
+  color: var(--color-text-secondary);
 }
 .lp-more {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr));
-  gap: 1px;
-  width: min(1400px, 100%);
-  margin: 0 auto;
+  margin: 0;
   padding: 0;
-  overflow: clip;
-  border: 1px solid var(--color-border);
-  border-radius: var(--lp-radius);
-  background: var(--color-border);
   list-style: none;
 }
 .lp-more li {
+  --node-y: 34px;
   position: relative;
   display: grid;
-  align-content: start;
-  gap: 4px;
-  padding: 24px;
-  background: var(--color-surface-elevated);
-  font-size: 14px;
-  line-height: 20px;
+  grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
+  column-gap: 48px;
+  padding-block: 20px;
+  border-top: 1px solid var(--lp-line);
+  font-size: 16px;
+  line-height: 28px;
   color: var(--color-text-secondary);
-  transition: background-color 300ms var(--lp-ease);
 }
-.lp-more li:hover {
-  background: var(--color-surface-hover);
+.lp-more .lp-dot {
+  width: 10px;
+  height: 10px;
+  border-width: 2px;
+  background: var(--lane);
 }
 .lp-more a {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 8px;
+  justify-self: start;
   font-size: 20px;
   font-weight: 600;
   line-height: 28px;
   color: var(--color-text-primary);
 }
-.lp-more a::after {
-  content: "";
-  position: absolute;
-  inset: 0;
+.lp-more a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 .lp-more a:focus-visible {
-  outline: none;
-}
-.lp-more a:focus-visible::after {
   outline: 2px solid var(--color-border-focus);
-  outline-offset: -4px;
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+.lp-more span {
+  max-width: 62ch;
 }
 .lp-more-arrow {
   transition: translate 300ms var(--lp-ease);
 }
-.lp-more li:hover .lp-more-arrow {
+.lp-more a:hover .lp-more-arrow {
   translate: 4px 0;
 }
 
-/* Terminal */
+/* The terminal: a dark band the lanes run under. */
 .lp-cli {
-  padding-block: 128px 96px;
+  --band: color-mix(in srgb, black 90%, var(--color-accent));
+  position: relative;
+  padding-block: 144px 128px;
+  background: var(--band);
+  color: color-mix(in srgb, white 92%, var(--color-accent));
+  text-align: center;
+}
+.lp-cli h2 {
+  color: inherit;
+}
+.lp-cli .lp-detail {
+  margin-inline: auto;
+  margin-bottom: 64px;
+  color: color-mix(in srgb, white 68%, var(--band));
+}
+.lp-cli code {
+  color: inherit;
+}
+.lp-cli .td {
+  text-align: left;
+}
+.lp-cli .td-try {
+  color: color-mix(in srgb, white 68%, var(--band));
+}
+.lp-cli .td-try button {
+  border-color: color-mix(in srgb, white 22%, var(--band));
+  background: transparent;
+  color: inherit;
+}
+.lp-cli .td-try button:hover {
+  border-color: color-mix(in srgb, white 55%, var(--band));
+  color: color-mix(in srgb, white 92%, var(--color-accent));
+}
+:root[style*="color-scheme: dark"] .lp-cli {
+  --band: color-mix(in srgb, black 55%, var(--color-bg));
+  border-block: 1px solid var(--lp-line);
 }
 
-/* Agents */
-.lp-agents {
-  padding-block: 96px 128px;
-}
-.lp-roster,
-.lp-providers ul {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.lp-roster {
-  gap: 16px 40px;
-  margin-top: 64px;
-}
-.lp-roster li,
-.lp-providers li {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.lp-roster li {
-  font-size: clamp(20px, 2.4vw, 32px);
-  line-height: 1.25;
-  letter-spacing: -0.02em;
-  color: var(--color-text-primary);
-}
-.lp-roster svg {
-  flex: none;
-  width: 1em;
-  height: 1em;
-}
-.lp-providers {
-  display: grid;
-  justify-items: center;
-  gap: 16px;
-  margin-top: 64px;
-  font-size: 14px;
-  line-height: 20px;
-  color: var(--color-text-secondary);
-}
-.lp-providers ul {
-  gap: 16px 32px;
-}
-.lp-providers li {
-  gap: 8px;
-  font-size: 16px;
-  line-height: 24px;
-}
-.lp-providers svg {
-  flex: none;
-  width: 20px;
-  height: 20px;
-}
-
-/* FAQ */
+/* Questions */
 .lp-faq {
-  padding-block: 96px;
+  padding-block: 160px 96px;
 }
-.lp-faq-grid {
+.lp-faq-head {
   display: grid;
-  grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
-  gap: 64px;
-  align-items: start;
-}
-.lp-faq-grid > div:first-child {
-  display: grid;
-  gap: 16px;
+  gap: 12px;
+  margin-bottom: 32px;
+  font-size: 18px;
+  line-height: 28px;
   color: var(--color-text-secondary);
-  line-height: 1.6;
 }
-.lp-faq-grid h2 {
+.lp-faq-head h2 {
   color: var(--color-text-primary);
+}
+.lp-faq-head a {
+  color: var(--color-text-primary);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 .lp-faq-list {
-  padding: 8px 32px;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--lp-radius);
-  background: var(--color-surface-elevated);
+  max-width: 880px;
 }
-.lp-faq-list details + details {
-  border-top: 1px solid var(--color-border);
+.lp-faq-list details {
+  border-top: 1px solid var(--lp-line);
+}
+.lp-faq-list details:last-child {
+  border-bottom: 1px solid var(--lp-line);
 }
 .lp-faq-list summary {
   min-height: 64px;
-  padding-block: 16px;
-  font-size: 16px;
+  padding-block: 18px;
+  font-size: 18px;
   font-weight: 600;
 }
 .lp-faq-list details p {
   max-width: 680px;
   padding-bottom: 24px;
-  font-size: 16px;
-  line-height: 24px;
+  font-size: 18px;
+  line-height: 28px;
   color: var(--color-text-secondary);
   text-wrap: pretty;
 }
 
-/* Final call. The lanes close into one line that ends at the marker above the heading. */
-.lp-final {
+/* The review queue: each lane ends at its task, and bends into main once merged. */
+.lp-review {
+  padding-block: 128px 0;
+}
+/* Main's name sits over the ring where it starts, clear of the lanes beside it. */
+.lp .lp-main-label {
+  grid-column: 1;
+  grid-row: 1;
+  align-self: start;
   display: grid;
-  justify-items: center;
-  padding-block: 60svh 128px;
+  gap: 20px;
+  justify-items: start;
+  margin-top: 4px;
+  font-family: var(--lp-mono);
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--color-text-secondary);
+}
+.lp-main-top {
+  width: 1px;
+  height: 0;
+}
+.lp-review-head {
+  grid-row: 1;
+  margin-bottom: 48px;
+}
+.lp-review-head h2 {
+  max-width: 900px;
+}
+.lp-provider {
+  white-space: nowrap;
+}
+.lp-provider svg {
+  width: 0.9em;
+  height: 0.9em;
+  margin-right: 0.3em;
+  vertical-align: -0.08em;
+}
+.lp-queue {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-bottom: 1px solid var(--lp-line);
+}
+.lp-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr) 104px 152px 120px;
+  align-items: center;
+  column-gap: 24px;
+  min-height: 80px;
+  padding-block: 12px;
+  border-top: 1px solid var(--lp-line);
+  font-size: 16px;
+  line-height: 24px;
+  transition: background-color 400ms var(--lp-ease);
+}
+.lp-row-agent {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.lp-row-agent svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+.lp-row-task {
+  display: grid;
+  min-width: 0;
+}
+.lp-row-task strong {
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+.lp-row-task code {
+  overflow: hidden;
+  font-family: var(--lp-mono);
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--color-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Diff and checks take their own columns on wide screens and share a line on narrow ones. */
+.lp-row-meta {
+  display: contents;
+}
+.lp-row-diff {
+  font-family: var(--lp-mono);
+  font-size: 14px;
+  white-space: nowrap;
+}
+.lp-added {
+  color: var(--color-success);
+}
+.lp-removed {
+  color: var(--color-danger);
+}
+.lp-row-checks {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+.lp-row-checks svg {
+  flex: none;
+  color: var(--color-success);
 }
 .lp-merge {
-  height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  justify-self: end;
+  min-width: 112px;
+  min-height: 44px;
+  padding: 0 20px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full, 999px);
+  background: var(--color-bg);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 300ms var(--lp-ease),
+    border-color 300ms var(--lp-ease),
+    scale 300ms var(--lp-ease);
+}
+.lp-merge:hover {
+  border-color: var(--color-text-muted);
+}
+.lp-merge:active {
+  scale: 0.97;
+}
+.lp-merge:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 3px;
+}
+.lp-merge[aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--color-accent-subtle);
+}
+/* Waiting, a row's dot is its branch's hollow tip; merged, it is a commit on main. */
+.lp-row[data-merged] .lp-dot {
+  border-color: var(--lp-trunk);
+  background: var(--lp-trunk);
+}
+.lp-row[data-merged] .lp-row-task strong {
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--color-text-primary) 35%, transparent);
+  text-decoration-thickness: 1px;
+}
+.lp .lp-queue-status {
+  margin-top: 20px;
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--color-text-secondary);
+}
+
+/* Last call. Main ends in a ring level with the heading. */
+.lp-final {
+  padding-block: 200px 160px;
 }
 .lp-final-body {
-  display: grid;
-  justify-items: center;
+  position: relative;
+}
+.lp-main-end {
+  position: absolute;
+  top: calc(var(--lp-h2) / 2);
+  left: 0;
+  width: 1px;
+  height: 0;
+}
+.lp-final h2 {
+  max-width: 900px;
 }
 .lp-final-form {
   display: grid;
   gap: 16px;
   width: min(560px, 100%);
-  margin-top: 40px;
-  padding: 32px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-2xl, 16px);
-  background: var(--color-surface);
-  text-align: left;
+  margin-top: 48px;
 }
 .lp-final-form .signup label:first-of-type {
   font-size: 14px;
@@ -577,7 +671,9 @@
 }
 .lp-final-form .signup-consent,
 .lp-final-form .signup-newsletter {
+  max-width: 64ch;
   margin-top: 0;
+  font-size: 14px;
   color: var(--color-text-secondary);
 }
 .lp-final-download {
@@ -601,10 +697,25 @@
 .lp-final-download:hover {
   border-color: var(--color-accent);
 }
+.lp-final-download:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-dot,
+  .lp-commit-name a,
+  .lp-merge,
+  .lp-row {
+    transition: none;
+  }
+}
 
 @media (max-width: 1000px) {
-  .lp h2 {
-    font-size: 44px;
+  .lp {
+    --lp-h2: 44px;
+    --lp-graph-w: 112px;
+    --lp-graph-gap: 24px;
   }
   /* The hero stacks: copy at the top, and the fork opens beneath the buttons. */
   .lp-hero {
@@ -617,6 +728,7 @@
   }
   .lp-hero h1 {
     max-width: none;
+    margin-left: 0;
   }
   .lp-actions {
     justify-content: center;
@@ -624,17 +736,51 @@
   .lp-beads {
     bottom: 48px;
   }
-  .lp-line {
-    max-width: none;
+  .lp-commit {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "kind"
+      "name"
+      "body";
+    padding-block: 48px;
+    --node-y: calc(48px + 28px + 8px + var(--name-size) / 2);
   }
-  .lp-faq-grid {
-    grid-template-columns: 1fr;
-    gap: 32px;
+  .lp-commit-body {
+    margin-top: 16px;
+  }
+  .lp-more li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lp-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "agent merge"
+      "task merge"
+      "meta merge";
+    row-gap: 4px;
+    padding-block: 16px;
+  }
+  .lp-row-agent {
+    grid-area: agent;
+  }
+  .lp-row-task {
+    grid-area: task;
+  }
+  .lp-row-meta {
+    grid-area: meta;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 20px;
+  }
+  .lp-merge {
+    grid-area: merge;
   }
 }
 @media (max-width: 720px) {
-  .lp h2 {
-    font-size: 36px;
+  .lp {
+    --lp-h2: 36px;
+    --lp-graph-w: 72px;
+    --lp-graph-gap: 12px;
   }
   .lp-hero h1 {
     font-size: clamp(40px, 12vw, 64px);
@@ -663,21 +809,45 @@
   }
   .lp .lp-detail {
     font-size: 18px;
+    line-height: 28px;
   }
-  .lp-pane {
-    min-height: 0;
-    padding: 24px;
+  .lp-dot {
+    width: 12px;
+    height: 12px;
+    border-width: 2px;
+  }
+  .lp-commit {
+    --name-size: clamp(30px, 9.6vw, 56px);
+  }
+  .lp-commit-body {
+    font-size: 17px;
+    line-height: 26px;
+  }
+  /* Main has ended at the heading, so the form can use the gutter's width as well. */
+  .lp-final-form {
+    width: calc(100% + var(--lp-graph-w) + var(--lp-graph-gap));
+    margin-left: calc(-1 * (var(--lp-graph-w) + var(--lp-graph-gap)));
+  }
+  .lp-final-form .signup-fields {
+    flex-direction: column;
+  }
+  .lp-merge {
+    min-width: 0;
+    padding: 0 16px;
   }
   .lp-cli {
     padding-block: 96px 64px;
   }
-  .lp-agents {
-    padding-block: 64px 96px;
+  .lp-faq {
+    padding-block: 112px 64px;
   }
-  .lp-faq-list {
-    padding: 4px 20px;
+  .lp-final {
+    padding-block: 144px 96px;
   }
-  .lp-final-form {
-    padding: 20px;
+}
+@media (max-width: 400px) {
+  .lp {
+    --lp-graph-w: 60px;
+    --lp-graph-gap: 10px;
   }
 }

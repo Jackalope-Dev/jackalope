@@ -1,18 +1,29 @@
 import { PROVIDER_MARKS } from '@jackalope/brand/provider-marks';
 import { Disclosure, DisclosureSummary, GitHubIcon } from '@jackalope/ui';
-import { ArrowDownToLine, ArrowRight } from 'lucide-react';
-import { type CSSProperties, type ReactNode, useEffect, useRef } from 'react';
+import { ArrowDownToLine, ArrowRight, Check, CircleCheck } from 'lucide-react';
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react';
 import { GITHUB_URL } from './community';
-import { landingPanes, moreFeatures, providers, roster } from './landing-content';
+import { landingCommits, moreFeatures, providers, reviewTasks, roster } from './landing-content';
 import { createLanes, type Lanes } from './landing-lanes';
-import { clamp, hexToRgb, type LaneField, laneX, type Rgb, scrollEnergy } from './landing-motion';
+import {
+  clamp,
+  easeToward,
+  hexToRgb,
+  type LaneField,
+  type LaneMerge,
+  laneX,
+  type MainLine,
+  mergedLaneX,
+  type Rgb,
+  scrollEnergy,
+} from './landing-motion';
 import { TerminalDemo } from './TerminalDemo';
 import './landing.css';
 
 const REDUCED = '(prefers-reduced-motion: reduce)';
-/** At this width and below the hero stacks and the panes stop scrolling sideways; matches the CSS. */
+/** At this width and below the hero stacks; matches the CSS. */
 const NARROW = 1000;
-/** The merged line, in the brand violet. */
+/** Main, and the line before the fork, in the brand violet. */
 const TRUNK = '#8b5cf6';
 /** One lane per agent, in that agent's color. */
 const laneColors = roster.map((agent) => PROVIDER_MARKS[agent.id]?.color ?? TRUNK);
@@ -28,24 +39,38 @@ interface Look {
 /** Sections that set no look: lanes across the page, faint enough to read over. */
 const REST: Look = { center: 0, spread: 0.92, intensity: 0.22 };
 
-function parseLook(value: string | undefined): Look | undefined {
-  const [center, spread, intensity] = (value ?? '').split(' ').map(Number);
+/**
+ * A section's look: "center spread intensity", or "graph intensity" for the sections that
+ * hang from the commit graph, whose lanes are placed from the gutter's box on every frame.
+ */
+type SceneLook = Look | { graph: true; intensity: number };
+
+function parseLook(value: string | undefined): SceneLook | undefined {
+  const parts = (value ?? '').split(' ');
+  if (parts[0] === 'graph') return { graph: true, intensity: Number(parts[1] ?? 1) };
+  const [center, spread, intensity] = parts.map(Number);
   if (center === undefined || spread === undefined || intensity === undefined) return undefined;
   return { center, spread, intensity };
 }
+
+/** The gutter's lanes span this share of its width; main runs at `GUTTER_MAIN`. CSS matches. */
+const GUTTER_LANES = [0.3, 0.92] as const;
+const GUTTER_MAIN = 0.08;
 
 /** Seconds the lanes take to grow down the first screen once they can be drawn. */
 const REVEAL_SECONDS = 1.6;
 /** How many times faster work moves along the lanes at full scroll energy. */
 const SCROLL_SPEED_UP = 6;
-/** Page height (viewport heights) the merged line runs on before its end ring; the shader's 0.12. */
-const TAIL = 0.12;
+/** How quickly the lanes settle into a section's look, and a lane into main, per second. */
+const LOOK_RATE = 4;
+const MERGE_RATE = 5;
 
 /**
  * Wires the lanes to the page: one animation frame loop reads the scroll position, places
- * the agent marks on their lanes, moves the panes sideways and draws the canvas, with the
- * math in ./landing-motion. Nothing here is needed to read the page. Without scripts the
- * marks sit in a row and the panes wrap; with reduced motion the lanes hold still.
+ * the agent marks and the commit dots on their lanes, bends merged lanes into main and
+ * draws the canvas, with the math in ./landing-motion. Nothing here is needed to read the
+ * page or to use the review queue. Without scripts the dots sit where the lanes would be;
+ * with reduced motion the lanes hold still and merges land at once.
  *
  * @returns a function that stops the loop and restores the static page
  */
@@ -56,26 +81,30 @@ function startChoreography(main: HTMLElement, animate: boolean): () => void {
     if (!element) throw new Error(`Missing landing element: ${selector}`);
     return element;
   };
+  const all = (selector: string) => [...main.querySelectorAll<HTMLElement>(selector)];
   const actions = find('[data-hero-actions]');
   const beadRow = find('[data-beads]');
-  const beads = [...beadRow.querySelectorAll<HTMLElement>('[data-bead]')];
-  const lines = [...main.querySelectorAll<HTMLElement>('[data-line]')];
-  const panes = find('[data-panes]');
-  const track = find('[data-track]');
-  const merge = find('[data-merge]');
+  const beads = all('[data-bead]');
+  const gutter = find('[data-gutter]');
+  const commits = all('[data-commit]');
+  const dots = all('[data-dot]');
+  const rows = all('[data-row]');
+  const mainTop = find('[data-main-top]');
+  const mainEnd = find('[data-main-end]');
   const canvas = find<HTMLCanvasElement>('[data-lanes-canvas]');
-  const scenes = [...main.querySelectorAll<HTMLElement>('[data-lanes]')].map((element) => {
+  const scenes = all('[data-lanes]').map((element) => {
     const wide = parseLook(element.dataset.lanes) ?? REST;
     return { element, wide, narrow: parseLook(element.dataset.lanesNarrow) ?? wide };
   });
   const colors = laneColors.map(hexToRgb);
   const trunk = hexToRgb(TRUNK);
+  const count = laneColors.length;
+  const merges: LaneMerge[] = laneColors.map(() => ({ rowY: 1e6, merged: 0 }));
 
   let lanes: Lanes | null = null;
   let scheme = '';
   let background: Rgb = [1, 1, 1];
   let look: Look | undefined;
-  let pinned = false;
   let revealStart = 0;
   let lastFrame = 0;
   let lastScrollY = window.scrollY;
@@ -98,43 +127,34 @@ function startChoreography(main: HTMLElement, animate: boolean): () => void {
   }
 
   /** The look of the last section with one whose body is in the middle of the screen. */
-  function targetLook(viewportHeight: number, narrow: boolean): Look {
-    let active = REST;
+  function targetLook(viewportWidth: number, viewportHeight: number, narrow: boolean): Look {
+    let active: SceneLook = REST;
     for (const scene of scenes) {
       const rect = scene.element.getBoundingClientRect();
       if (rect.top < viewportHeight * 0.55 && rect.bottom > viewportHeight * 0.2) {
         active = narrow ? scene.narrow : scene.wide;
       }
     }
-    return active;
+    if (!('graph' in active)) return active;
+    const box = gutter.getBoundingClientRect();
+    const [from, to] = GUTTER_LANES;
+    return {
+      center: (box.left + box.width * ((from + to) / 2) - viewportWidth / 2) / viewportWidth,
+      spread: (box.width * (to - from)) / viewportWidth,
+      intensity: active.intensity,
+    };
   }
 
-  /** On wide screens the panes pin and scroll sideways; the section's height is that travel. */
-  function updatePanes(viewportWidth: number, viewportHeight: number) {
-    const shouldPin = animate && viewportWidth > NARROW;
-    if (shouldPin !== pinned) {
-      pinned = shouldPin;
-      if (pinned) main.dataset.pinned = '';
-      else {
-        delete main.dataset.pinned;
-        panes.style.height = '';
-        track.style.transform = '';
-      }
-    }
-    if (!pinned) return;
-    const travel = Math.max(0, track.offsetWidth - viewportWidth);
-    const height = `${Math.round(viewportHeight + travel)}px`;
-    if (panes.style.height !== height) panes.style.height = height;
-    const rect = panes.getBoundingClientRect();
-    const progress = clamp(-rect.top / Math.max(1, rect.height - viewportHeight));
-    track.style.transform = `translate3d(${(-progress * travel).toFixed(1)}px, 0, 0)`;
-  }
-
-  /** Each sentence of the statement lights up as it comes up the screen, and stays lit. */
-  function updateLines(viewportHeight: number) {
-    for (const line of lines) {
-      line.classList.toggle('is-lit', line.getBoundingClientRect().top < viewportHeight * 0.62);
-    }
+  /**
+   * Moves an element sideways from where the CSS put it so its center sits at `x`, scaled
+   * around its center. Scaling keeps the center, so the measured box still finds it.
+   */
+  function placeAt(element: HTMLElement, x: number, scale = 1) {
+    const box = element.getBoundingClientRect();
+    const current = Number(element.dataset.shift ?? 0);
+    const shift = current + x - (box.left + box.width / 2);
+    element.dataset.shift = shift.toFixed(1);
+    element.style.transform = `translate3d(${shift.toFixed(1)}px, 0, 0) scale(${scale.toFixed(3)})`;
   }
 
   function frame(now: number) {
@@ -144,57 +164,108 @@ function startChoreography(main: HTMLElement, animate: boolean): () => void {
     const narrow = viewportWidth <= NARROW;
     const scrollY = window.scrollY;
     const pageY = (clientY: number) => (clientY + scrollY) / viewportHeight;
+    const screenX = (x: number) => viewportWidth / 2 + x * viewportHeight;
+    const middleY = (element: HTMLElement) => {
+      const box = element.getBoundingClientRect();
+      return pageY(box.top + box.height / 2);
+    };
     readScheme();
-    updatePanes(viewportWidth, viewportHeight);
+    const elapsed = lastFrame ? Math.min(now - lastFrame, 100) / 1000 : 0;
     if (animate) {
-      updateLines(viewportHeight);
-      const elapsed = lastFrame ? Math.min(now - lastFrame, 100) / 1000 : 0;
       energy = scrollEnergy(energy, (scrollY - lastScrollY) / viewportHeight);
       time += elapsed * (1 + energy * SCROLL_SPEED_UP);
+      // A commit lands as it comes up past the reading line, and stays landed.
+      for (const commit of commits) {
+        commit.classList.toggle(
+          'is-lit',
+          commit.getBoundingClientRect().top < viewportHeight * 0.62,
+        );
+      }
     }
     lastFrame = now;
     lastScrollY = scrollY;
 
-    // A still page jumps straight to the section's look; a moving one eases toward it.
-    const target = targetLook(viewportHeight, narrow);
+    // A still page jumps straight to the section's look; a moving one eases toward it at
+    // the same pace whatever the frame rate.
+    const target = targetLook(viewportWidth, viewportHeight, narrow);
     const from = animate && look ? look : target;
+    const lookShare = 1 - Math.exp(-elapsed * LOOK_RATE);
     look = {
-      center: from.center + (target.center - from.center) * 0.07,
-      spread: from.spread + (target.spread - from.spread) * 0.07,
-      intensity: from.intensity + (target.intensity - from.intensity) * 0.07,
+      center: easeToward(from.center, target.center, lookShare),
+      spread: easeToward(from.spread, target.spread, lookShare),
+      intensity: easeToward(from.intensity, target.intensity, lookShare),
     };
+    const mergeShare = 1 - Math.exp(-elapsed * MERGE_RATE);
 
     const aspect = viewportWidth / viewportHeight;
     const beadBox = beadRow.getBoundingClientRect();
-    const mergeEnd = pageY(merge.getBoundingClientRect().top) - TAIL;
     const field: LaneField = {
       center: look.center * aspect,
       spread: look.spread * aspect,
       // The line starts under the header, or under the buttons where the hero stacks.
       rootY: narrow ? pageY(actions.getBoundingClientRect().bottom + 28) : 116 / viewportHeight,
       forkEnd: pageY(beadBox.top + beadBox.height / 2),
-      mergeStart: mergeEnd - 0.55,
-      mergeEnd,
+    };
+    const gutterBox = gutter.getBoundingClientRect();
+    const mainLine: MainLine = {
+      x: (gutterBox.left + gutterBox.width * GUTTER_MAIN - viewportWidth / 2) / viewportHeight,
+      bend: 0.1,
     };
 
-    // Each agent's mark rides its own lane where the fork finishes.
+    // Each lane ends at its row in the review queue, and bends into main once merged.
+    for (const row of rows) {
+      const lane = Number(row.dataset.lane);
+      const merge = merges[lane];
+      if (!merge) continue;
+      merge.rowY = middleY(row);
+      const wanted = 'merged' in row.dataset ? 1 : 0;
+      merge.merged = animate ? easeToward(merge.merged, wanted, mergeShare) : wanted;
+    }
+    const [first, second] = merges;
+    if (first && second) mainLine.bend = Math.max(0.02, (second.rowY - first.rowY) * 0.9);
+
+    // Each agent's mark rides its own lane where the fork finishes, and shrinks to fit
+    // between its neighbors as the lanes gather into the gutter.
     if (beadBox.bottom > 0 && beadBox.top < viewportHeight) {
+      const gap = (field.spread * viewportHeight) / Math.max(1, count - 1);
       for (const [index, bead] of beads.entries()) {
-        const x = laneX(index, beads.length, field.forkEnd, time, field);
-        const center = beadBox.left + bead.offsetLeft + bead.offsetWidth / 2;
-        const left = viewportWidth / 2 + x * viewportHeight - center;
-        bead.style.transform = `translate3d(${left.toFixed(1)}px, 0, 0)`;
+        const fit = clamp(gap / (bead.offsetWidth + 8), 0.3, 1);
+        placeAt(bead, screenX(laneX(index, count, field.forkEnd, time, field)), fit);
       }
+    }
+    // Commit dots sit on their lanes; a queue row's dot follows its lane into main.
+    for (const dot of dots) {
+      const box = dot.getBoundingClientRect();
+      if (box.bottom < -40 || box.top > viewportHeight + 40) continue;
+      const lane = Number(dot.dataset.lane);
+      const merge = merges[lane];
+      const y = pageY(box.top + box.height / 2);
+      const x =
+        'row' in dot.dataset && merge
+          ? mergedLaneX(lane, count, y, time, field, merge, mainLine)
+          : laneX(lane, count, y, time, field);
+      placeAt(dot, screenX(x));
     }
 
     if (lanes) {
       const flowing = animate && lanes.canAnimate;
       const grown = animate ? clamp((now - revealStart) / (REVEAL_SECONDS * 1000)) : 1;
       const reveal = grown < 1 ? field.rootY + (1 - (1 - grown) ** 3) * 1.4 : 1e6;
+      const main = { ...mainLine, top: middleY(mainTop), end: middleY(mainEnd) };
       // A device that cannot animate redraws only when what is on screen has changed.
       const drawn = flowing
         ? ''
-        : JSON.stringify([scrollY, viewportWidth, viewportHeight, scheme, field, look, reveal]);
+        : JSON.stringify([
+            scrollY,
+            viewportWidth,
+            viewportHeight,
+            scheme,
+            field,
+            look,
+            reveal,
+            main,
+            merges,
+          ]);
       if (flowing || drawn !== lastDrawn) {
         lastDrawn = drawn;
         lanes.draw({
@@ -202,10 +273,12 @@ function startChoreography(main: HTMLElement, animate: boolean): () => void {
           scroll: scrollY / viewportHeight,
           time,
           reveal,
-          intensity: look.intensity,
+          intensity: look.intensity * (1 - 0.65 * clamp(Math.abs(target.center - look.center) * 5)),
           glow: scheme === 'dark' ? 1 : 0,
           background,
           trunk,
+          main,
+          merges,
         });
       }
     }
@@ -249,9 +322,12 @@ function startChoreography(main: HTMLElement, animate: boolean): () => void {
     window.removeEventListener('resize', onResize);
     window.removeEventListener('load', createWhenIdle);
     document.removeEventListener('visibilitychange', onVisibility);
-    for (const name of ['js', 'motion', 'pinned']) delete main.dataset[name];
-    for (const element of [panes, track, ...beads]) element.removeAttribute('style');
-    for (const line of lines) line.classList.remove('is-lit');
+    for (const name of ['js', 'motion']) delete main.dataset[name];
+    for (const element of [...beads, ...dots]) {
+      element.removeAttribute('style');
+      delete element.dataset.shift;
+    }
+    for (const commit of commits) commit.classList.remove('is-lit');
   };
 }
 
@@ -273,11 +349,80 @@ function ProviderMark({ id }: { id: string }) {
   );
 }
 
-const statement = [
-  'Jackalope runs coding agents side by side.',
-  'Each task gets its own Git worktree.',
-  'Nothing merges until you approve it.',
-];
+/** A point on the graph: a dot on lane `lane`, which the script keeps on its moving lane. */
+function Node({ lane, row = false }: { lane: number; row?: boolean }) {
+  return (
+    <span
+      className="lp-node"
+      aria-hidden="true"
+      style={{ '--i': lane, '--lane': laneColors[lane] } as CSSProperties}
+    >
+      <span className="lp-dot" data-dot="" data-lane={lane} data-row={row ? '' : undefined} />
+    </span>
+  );
+}
+
+function ReviewQueue() {
+  const [merged, setMerged] = useState<boolean[]>(() => reviewTasks.map(() => false));
+  const total = merged.filter(Boolean).length;
+  return (
+    <>
+      <ol className="lp-queue" aria-labelledby="review-title">
+        {reviewTasks.map((task, lane) => {
+          const agent = roster[lane];
+          if (!agent) return null;
+          const isMerged = merged[lane] ?? false;
+          return (
+            <li
+              className="lp-row"
+              key={task.branch}
+              data-row=""
+              data-lane={lane}
+              data-merged={isMerged ? '' : undefined}
+            >
+              <Node lane={lane} row />
+              <span className="lp-row-agent">
+                <ProviderMark id={agent.id} />
+                {agent.name}
+              </span>
+              <span className="lp-row-task">
+                <strong>{task.task}</strong>
+                <code>{task.branch}</code>
+              </span>
+              <span className="lp-row-meta">
+                <span className="lp-row-diff">
+                  <span className="lp-added">+{task.added}</span>{' '}
+                  <span className="lp-removed">−{task.removed}</span>
+                </span>
+                <span className="lp-row-checks">
+                  <CircleCheck size={16} aria-hidden="true" />
+                  Checks passed
+                </span>
+              </span>
+              <button
+                type="button"
+                className="lp-merge"
+                aria-pressed={isMerged}
+                aria-label={`Merge ${task.task}`}
+                onClick={() =>
+                  setMerged((current) => current.map((value, i) => (i === lane ? !value : value)))
+                }
+              >
+                {isMerged ? <Check size={16} aria-hidden="true" /> : null}
+                {isMerged ? 'Merged' : 'Merge'}
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+      <p className="lp-queue-status" aria-live="polite">
+        {total === 0
+          ? 'Sample tasks. Merge one and watch it land on main.'
+          : `${total} of ${reviewTasks.length} merged into main.`}
+      </p>
+    </>
+  );
+}
 
 export function LandingPage({
   signup,
@@ -306,6 +451,7 @@ export function LandingPage({
     };
   }, []);
 
+  const commits = landingCommits(platforms);
   return (
     <main id="main" className="lp" ref={landing}>
       {/* The lanes: one fixed canvas behind the whole page, drawn in page coordinates. */}
@@ -348,77 +494,51 @@ export function LandingPage({
         </ul>
       </section>
 
+      {/* From here down the page hangs from the commit graph in the left gutter. */}
       <section
-        className="lp-statement"
+        className="lp-graph lp-log"
         id="how-it-works"
-        data-lanes="0.36 0.2 0.9"
-        data-lanes-narrow="0 0.8 0.2"
+        data-lanes="graph 1"
+        aria-labelledby="log-title"
       >
-        <h2 className="lp-sentences">
-          {statement.map((sentence) => (
-            <span className="lp-line" data-line="" key={sentence}>
-              {sentence}{' '}
-            </span>
-          ))}
+        <div className="lp-gutter" data-gutter="" aria-hidden="true" />
+        <h2 id="log-title" className="lp-log-title">
+          <span id="inside">One task, start to finish.</span>
         </h2>
-        <p className="lp-proof">
-          Open source under Apache 2.0. <a href={GITHUB_URL}>Read the code on GitHub</a>.
-        </p>
+        <ol className="lp-commits">
+          {commits.map((commit, lane) => (
+            <li className="lp-commit" key={commit.name} data-commit="">
+              <Node lane={lane} />
+              <p className="lp-commit-kind">{commit.kind}</p>
+              <h3 className="lp-commit-name">
+                <a href={commit.href}>{commit.name}</a>
+              </h3>
+              <div className="lp-commit-body">
+                <p>{commit.summary}</p>
+                <p className="lp-commit-fact">
+                  <strong>{commit.fact.value}</strong> {commit.fact.label}
+                </p>
+              </div>
+            </li>
+          ))}
+        </ol>
       </section>
 
       <section
-        className="lp-panes"
-        id="inside"
-        data-panes=""
-        data-lanes="0 0.92 0.6"
-        aria-labelledby="panes-title"
+        className="lp-graph lp-more-section"
+        id="features"
+        data-lanes="graph 1"
+        aria-labelledby="more-title"
       >
-        <div className="lp-panes-sticky">
-          <h2 id="panes-title" className="lp-sr">
-            What Jackalope does
-          </h2>
-          <ol className="lp-track" data-track="">
-            {landingPanes(platforms).map((pane, index) => (
-              <li
-                className="lp-pane"
-                key={pane.name}
-                style={{ '--lane': laneColors[index % laneColors.length] } as CSSProperties}
-              >
-                <div className="lp-pane-top">
-                  <p className="lp-pane-kind">{pane.kind}</p>
-                  <ul className="lp-tags">
-                    {pane.tags.map((tag) => (
-                      <li key={tag}>{tag}</li>
-                    ))}
-                  </ul>
-                </div>
-                <h3 className="lp-pane-title">
-                  <a href={pane.href}>{pane.name}</a>
-                </h3>
-                <p className="lp-pane-summary">{pane.summary}</p>
-                <ul className="lp-facts">
-                  {pane.facts.map((fact) => (
-                    <li key={fact.label}>
-                      <strong>{fact.value}</strong>
-                      <span>{fact.label}</span>
-                    </li>
-                  ))}
-                </ul>
-              </li>
-            ))}
-          </ol>
-        </div>
-      </section>
-
-      <section className="lp-more-section" id="features" aria-labelledby="more-title">
-        <h2 id="more-title" className="lp-sr">
-          More in the app
+        <h2 id="more-title" className="lp-more-title">
+          Also in the app
         </h2>
         <ul className="lp-more">
-          {moreFeatures.map((feature) => (
+          {moreFeatures.map((feature, index) => (
             <li key={feature.title}>
+              <Node lane={(index + 5) % roster.length} />
               <a href={feature.href}>
-                {feature.title}{' '}
+                {feature.title}
                 <ArrowRight className="lp-more-arrow" size={16} aria-hidden="true" />
               </a>
               <span>{feature.detail}</span>
@@ -427,12 +547,11 @@ export function LandingPage({
         </ul>
       </section>
 
-      <section className="lp-cli" aria-labelledby="cli-title">
+      {/* A dark band the lanes pass under. */}
+      <section className="lp-cli" data-lanes="graph 1" aria-labelledby="cli-title">
         <div className="lp-width">
-          <h2 id="cli-title" className="lp-center">
-            Or never leave the terminal.
-          </h2>
-          <p className="lp-center lp-detail">
+          <h2 id="cli-title">Or never leave the terminal.</h2>
+          <p className="lp-detail">
             Type <code>jackalope</code> in any repository. It picks an agent, shows what it is doing
             and asks when it needs you.
           </p>
@@ -440,69 +559,73 @@ export function LandingPage({
         </div>
       </section>
 
-      <section className="lp-agents" aria-labelledby="agents-title">
-        <div className="lp-width">
-          <h2 id="agents-title" className="lp-center">
-            Bring the agents you already pay for.
-          </h2>
-          <ul className="lp-roster">
-            {roster.map((agent) => (
-              <li key={agent.id}>
-                <ProviderMark id={agent.id} />
-                {agent.name}
-              </li>
-            ))}
-          </ul>
-          <div className="lp-providers">
-            <p>Or connect models directly, including local ones</p>
-            <ul>
-              {providers.map((provider) => (
-                <li key={provider.id}>
-                  <ProviderMark id={provider.id} />
-                  {provider.name}
-                </li>
-              ))}
-            </ul>
-          </div>
+      <section
+        className="lp-graph lp-faq"
+        id="questions"
+        data-lanes="graph 0.6"
+        aria-labelledby="questions-title"
+      >
+        <div className="lp-faq-head">
+          <h2 id="questions-title">Questions</h2>
+          <p>
+            More in the <a href="/knowledge/">knowledgebase</a>, or{' '}
+            <a href="/compare/">compare workflows</a>.
+          </p>
         </div>
-      </section>
-
-      <section className="lp-faq" id="questions" aria-labelledby="questions-title">
-        <div className="lp-width lp-faq-grid">
-          <div>
-            <h2 id="questions-title">Questions</h2>
-            <p>
-              More in the <a href="/knowledge/">knowledgebase</a>, or{' '}
-              <a href="/compare/">compare workflows</a>.
-            </p>
-          </div>
-          <div className="lp-faq-list">
-            {faqs.map(([question, answer, id]) => (
-              <Disclosure key={question} id={id}>
-                <DisclosureSummary>{question}</DisclosureSummary>
-                <p>{answer}</p>
-              </Disclosure>
-            ))}
-          </div>
+        <div className="lp-faq-list">
+          {faqs.map(([question, answer, id]) => (
+            <Disclosure key={question} id={id}>
+              <DisclosureSummary>{question}</DisclosureSummary>
+              <p>{answer}</p>
+            </Disclosure>
+          ))}
         </div>
       </section>
 
       <section
-        className="lp-final"
+        className="lp-graph lp-review"
+        id="review"
+        data-lanes="graph 1"
+        aria-labelledby="review-title"
+      >
+        <span className="lp-main-label" aria-hidden="true">
+          main
+          <span className="lp-main-top" data-main-top="" />
+        </span>
+        <div className="lp-review-head">
+          <h2 id="review-title">Seven agents finished. Nothing lands until you merge it.</h2>
+          <p className="lp-detail">
+            Bring the agents you already pay for, or connect models directly, including local ones:{' '}
+            {providers.map((provider, index) => (
+              <span className="lp-provider" key={provider.id}>
+                <ProviderMark id={provider.id} />
+                {provider.name}
+                {index < providers.length - 2
+                  ? ', '
+                  : index === providers.length - 2
+                    ? ' and '
+                    : ''}
+              </span>
+            ))}
+            .
+          </p>
+        </div>
+        <ReviewQueue />
+      </section>
+
+      <section
+        className="lp-graph lp-final"
         id="download"
-        data-lanes="0 0.5 0.9"
-        data-lanes-narrow="0 0.78 0.9"
+        data-lanes="graph 1"
         aria-labelledby="final-title"
       >
-        {/* The lanes merge into one line that ends here, above the heading. */}
-        <div className="lp-merge" data-merge="" aria-hidden="true" />
-        <div className="lp-width lp-final-body">
-          <h2 id="final-title" className="lp-center">
-            Start your first parallel task.
-          </h2>
-          <p className="lp-center lp-detail">
-            Bring your own agents. No account needed to start; a free one adds sync across
-            computers.
+        <div className="lp-final-body">
+          {/* Main ends in a ring beside the heading. */}
+          <span className="lp-main-end" data-main-end="" aria-hidden="true" />
+          <h2 id="final-title">Start your first parallel task.</h2>
+          <p className="lp-detail">
+            No account needed to start; a free one adds sync across computers. Open source under
+            Apache 2.0, <a href={GITHUB_URL}>read the code on GitHub</a>.
           </p>
           <div className="lp-final-form" id="newsletter">
             {signup}

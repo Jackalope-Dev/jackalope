@@ -56,23 +56,18 @@ async function _verifyPage(page) {
         .evaluate((element) => element.getAttribute('aria-hidden') === 'true'),
       `Decorative lanes are hidden from assistive technology at ${width}`,
     );
-    assert(
-      await page.evaluate(() => {
-        const data = document.querySelector('.lp').dataset;
-        return !('motion' in data) && !('pinned' in data);
-      }),
-      `Reduced motion leaves the panes in the page flow at ${width}`,
-    );
-    for (const pane of await page.locator('.lp-pane').all()) {
-      await pane.evaluate((el) => el.scrollIntoView({ behavior: 'instant', block: 'center' }));
-      const box = await pane.boundingBox();
-      assert(box.x >= 0 && box.x + box.width <= width, `Complete pane at ${width}`);
+    // The page restarts its choreography when the motion preference changes.
+    await page.waitForFunction(() => !('motion' in document.querySelector('.lp').dataset));
+    for (const item of await page.locator('.lp-commit, .lp-row').all()) {
+      await item.evaluate((el) => el.scrollIntoView({ behavior: 'instant', block: 'center' }));
+      const box = await item.boundingBox();
+      assert(box.x >= 0 && box.x + box.width <= width, `Complete commit or row at ${width}`);
       assert(
-        await pane.evaluate((el) => el.scrollWidth <= el.clientWidth),
-        `Pane text fits at ${width}`,
+        await item.evaluate((el) => el.scrollWidth <= el.clientWidth),
+        `Commit or row text fits at ${width}`,
       );
     }
-    for (const id of ['how-it-works', 'inside', 'features', 'questions', 'download']) {
+    for (const id of ['how-it-works', 'features', 'questions', 'review', 'download']) {
       await page.locator(`#${id}`).evaluate((el) => el.scrollIntoView({ behavior: 'instant' }));
       assert(
         await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
@@ -130,42 +125,32 @@ async function _verifyPage(page) {
   await page.waitForFunction(
     () => document.querySelectorAll('.td-tab')[1]?.getAttribute('aria-current') === 'true',
   );
+  const merge = page.getByRole('button', { name: 'Merge Fix the flaky cart test' });
+  await merge.focus();
+  await page.keyboard.press('Enter');
+  assert((await merge.getAttribute('aria-pressed')) === 'true', 'Keyboard merge');
   assert(
-    await page
-      .locator('.lp-line')
-      .first()
-      .evaluate((el) => getComputedStyle(el).transitionDuration === '0s'),
-    'Reduced statement motion',
+    (await page.locator('.lp-queue-status').textContent()).startsWith('1 of 7 merged'),
+    'Merge status is announced',
   );
+  // With reduced motion a merged row's dot lands on main at once, beside main's label.
+  await page.waitForFunction(() => {
+    const label = document.querySelector('.lp-main-label').getBoundingClientRect();
+    const dot = document.querySelector('.lp-row[data-merged] .lp-dot').getBoundingClientRect();
+    return Math.abs(dot.left + dot.width / 2 - label.left) < 40;
+  });
+  await page.keyboard.press('Enter');
+  assert((await merge.getAttribute('aria-pressed')) === 'false', 'A merge can be undone');
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.reload();
   await page.setViewportSize({ width: 1280, height: 840 });
-  await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
-  await page.waitForFunction(() => 'pinned' in document.querySelector('.lp').dataset);
-  const scrubPanes = (share) =>
-    page.locator('#inside').evaluate((el, at) => {
-      const top = el.getBoundingClientRect().top + scrollY;
-      scrollTo({ top: top + (el.offsetHeight - innerHeight) * at, behavior: 'instant' });
-    }, share);
-  await scrubPanes(0);
-  await page.waitForFunction(
-    () => document.querySelector('.lp-pane').getBoundingClientRect().left > 0,
-  );
-  await scrubPanes(1);
-  await page.waitForFunction(
-    () =>
-      [...document.querySelectorAll('.lp-pane')].at(-1).getBoundingClientRect().right <= innerWidth,
-  );
-  assert(
-    await page
-      .locator('.lp-pane')
-      .first()
-      .evaluate((el) => el.getBoundingClientRect().left < 0),
-    'Scrolling moves the panes sideways to the last one',
-  );
-  await page.locator('#features').evaluate((el) => el.scrollIntoView({ behavior: 'instant' }));
+  await page.locator('#how-it-works').evaluate((el) => el.scrollIntoView({ behavior: 'instant' }));
+  await page.waitForFunction(() => document.querySelector('.lp-commit.is-lit'));
+  await page.locator('#download').evaluate((el) => el.scrollIntoView({ behavior: 'instant' }));
   await page.waitForFunction(() =>
-    [...document.querySelectorAll('.lp-line')].every((line) => line.classList.contains('is-lit')),
+    [...document.querySelectorAll('.lp-commit')].every((commit) =>
+      commit.classList.contains('is-lit'),
+    ),
   );
   assert(errors.length === 0, errors.join('\n'));
   return {
