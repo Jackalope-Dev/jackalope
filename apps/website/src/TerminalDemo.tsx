@@ -6,7 +6,6 @@ import {
   useRef,
   useState,
 } from 'react';
-import './terminal-demo.css';
 
 /*
  * A browser imitation of the `jackalope` terminal UI with scripted data. Layout, glyphs,

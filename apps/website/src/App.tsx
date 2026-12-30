@@ -2,28 +2,16 @@ import { applyThemeTokens, type ThemePalette } from '@jackalope/brand/theme';
 import { GitHubIcon, IconButton, DropdownMenu as Menu } from '@jackalope/ui';
 import { ArrowDownToLine, ArrowRight, Menu as MenuIcon, Moon, Sun } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { AccessPage } from './Access';
-import { BenchmarksPage } from './Benchmarks';
 import { BrandMark } from './BrandMark';
 import { GITHUB_URL } from './community';
-import { DownloadPage } from './Download';
 import { desktopDownloads, downloadsAvailable } from './download-config';
-import { FeedbackPage } from './Feedback';
 import { Footer } from './Footer';
-import { JournalPage } from './Journal';
-import { KnowledgebasePage } from './Knowledgebase';
 import { LandingPage } from './LandingPage';
-import { LegalPage } from './Legal';
-import { MarketingPage } from './MarketingPage';
-import { marketingPages } from './marketing-content';
-import { RoadmapPage } from './Roadmap';
 import { waitlistReferral } from './referral';
 import { Newsletter, Signup, WaitlistButton } from './Signup';
-import { TourPage } from './TourPage';
+import { PagesSlot } from './slots';
 import { DEFAULT_WEBSITE_THEME, readWebsiteTheme, saveWebsiteTheme } from './theme';
-import { WaitlistPage } from './Waitlist';
 import { signupCampaign } from './WaitlistPreferences';
-import './knowledge.css';
 
 function DownloadButton({ compact = false }: { compact?: boolean }) {
   if (!downloadsAvailable) return <WaitlistButton compact={compact} />;
@@ -98,7 +86,6 @@ export function App({ path = '/' }: { path?: string }) {
     signupCampaign();
   }, []);
   const home = path === '/';
-  const marketingPage = marketingPages.find((page) => page.path === path);
   const [theme, setTheme] = useState<ThemePalette>(DEFAULT_WEBSITE_THEME);
   const dark = theme.isDark;
   const updateTheme = (next: ThemePalette) => {
@@ -216,28 +203,8 @@ export function App({ path = '/' }: { path?: string }) {
 
       {home ? (
         <LandingPage signup={<Signup />} platforms={platforms} faqs={faqs} />
-      ) : path === '/tour/' ? (
-        <TourPage dark={dark} />
-      ) : path === '/download/' ? (
-        <DownloadPage />
-      ) : path === '/feedback/' ? (
-        <FeedbackPage />
-      ) : path === '/waitlist/' ? (
-        <WaitlistPage />
-      ) : path === '/access/' ? (
-        <AccessPage />
-      ) : path.startsWith('/knowledge/') ? (
-        <KnowledgebasePage path={path} dark={dark} />
-      ) : path === '/privacy/' || path === '/terms/' ? (
-        <LegalPage kind={path === '/privacy/' ? 'privacy' : 'terms'} />
-      ) : path === '/roadmap/' ? (
-        <RoadmapPage />
-      ) : path === '/benchmarks/' ? (
-        <BenchmarksPage />
-      ) : marketingPage ? (
-        <MarketingPage page={marketingPage} dark={dark} />
       ) : (
-        <JournalPage path={path} />
+        <PagesSlot path={path} dark={dark} />
       )}
 
       {![

@@ -55,25 +55,40 @@ export function TurnstileWidget({
 }) {
   const container = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!turnstileSiteKey || !container.current) return;
+    const element = container.current;
+    if (!turnstileSiteKey || !element) return;
     let widget = '';
     let alive = true;
-    void loadTurnstile()
-      .then(() => {
-        if (!alive || !container.current || !window.turnstile) return;
-        widget = window.turnstile.render(container.current, {
-          sitekey: turnstileSiteKey,
-          action,
-          appearance: 'interaction-only',
-        });
-        handle.current = {
-          token: () => window.turnstile?.getResponse(widget) ?? '',
-          reset: () => window.turnstile?.reset(widget),
-        };
-      })
-      .catch(() => {});
+    const start = () => {
+      void loadTurnstile()
+        .then(() => {
+          if (!alive || !container.current || !window.turnstile) return;
+          widget = window.turnstile.render(container.current, {
+            sitekey: turnstileSiteKey,
+            action,
+            appearance: 'interaction-only',
+          });
+          handle.current = {
+            token: () => window.turnstile?.getResponse(widget) ?? '',
+            reset: () => window.turnstile?.reset(widget),
+          };
+        })
+        .catch(() => {});
+    };
+    // The challenge is large, so it loads once its form is about a screen away, which
+    // leaves time to solve it before anyone can submit.
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        observer.disconnect();
+        start();
+      },
+      { rootMargin: '100% 0px' },
+    );
+    observer.observe(element);
     return () => {
       alive = false;
+      observer.disconnect();
       handle.current = null;
       if (widget) window.turnstile?.remove(widget);
     };

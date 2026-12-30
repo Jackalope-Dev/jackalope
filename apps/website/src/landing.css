@@ -396,6 +396,9 @@
 .lp-cli {
   --band: color-mix(in srgb, black 90%, var(--color-accent));
   position: relative;
+  /* Skipped until near, like the sections below. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 1200px;
   padding-block: 144px 128px;
   background: var(--band);
   color: color-mix(in srgb, white 92%, var(--color-accent));
@@ -430,6 +433,21 @@
 :root[style*="color-scheme: dark"] .lp-cli {
   --band: color-mix(in srgb, black 55%, var(--color-bg));
   border-block: 1px solid var(--lp-line);
+}
+
+/*
+ * Far below the first screen, these skip layout and paint until they come near, which
+ * keeps the first paint light and leaves the mono font unrequested until it is needed.
+ * Each size is a close estimate; `auto` keeps the real one once it has been seen. The
+ * terminal band sets its own in its rule above.
+ */
+.lp-faq {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 1100px;
+}
+.lp-review {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 1000px;
 }
 
 /* Questions */

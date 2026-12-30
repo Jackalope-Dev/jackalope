@@ -17,8 +17,11 @@ import {
   type Rgb,
   scrollEnergy,
 } from './landing-motion';
-import { TerminalDemo } from './TerminalDemo';
+import { TerminalDemoSlot } from './slots';
 import './landing.css';
+// The terminal demo loads lazily; its styles ship with the page so its prerendered HTML is
+// styled before its code arrives.
+import './terminal-demo.css';
 
 const REDUCED = '(prefers-reduced-motion: reduce)';
 /** At this width and below the hero stacks; matches the CSS. */
@@ -89,6 +92,7 @@ function startChoreography(main: HTMLElement, animate: boolean): () => void {
   const commits = all('[data-commit]');
   const dots = all('[data-dot]');
   const rows = all('[data-row]');
+  const review = find('[data-review]');
   const mainTop = find('[data-main-top]');
   const mainEnd = find('[data-main-end]');
   const canvas = find<HTMLCanvasElement>('[data-lanes-canvas]');
@@ -212,12 +216,17 @@ function startChoreography(main: HTMLElement, animate: boolean): () => void {
       bend: 0.1,
     };
 
-    // Each lane ends at its row in the review queue, and bends into main once merged.
+    // Each lane ends at its row in the review queue, and bends into main once merged. The
+    // queue skips its layout while far off screen (content-visibility), so its rows are
+    // only measured once it is near; until then the lanes run to its top edge.
+    const reviewBox = review.getBoundingClientRect();
+    const reviewNear =
+      reviewBox.top < viewportHeight * 2.5 && reviewBox.bottom > -viewportHeight * 1.5;
     for (const row of rows) {
       const lane = Number(row.dataset.lane);
       const merge = merges[lane];
       if (!merge) continue;
-      merge.rowY = middleY(row);
+      merge.rowY = reviewNear ? middleY(row) : pageY(reviewBox.top);
       const wanted = 'merged' in row.dataset ? 1 : 0;
       merge.merged = animate ? easeToward(merge.merged, wanted, mergeShare) : wanted;
     }
@@ -235,6 +244,7 @@ function startChoreography(main: HTMLElement, animate: boolean): () => void {
     }
     // Commit dots sit on their lanes; a queue row's dot follows its lane into main.
     for (const dot of dots) {
+      if (!reviewNear && 'row' in dot.dataset) continue;
       const box = dot.getBoundingClientRect();
       if (box.bottom < -40 || box.top > viewportHeight + 40) continue;
       const lane = Number(dot.dataset.lane);
@@ -251,7 +261,11 @@ function startChoreography(main: HTMLElement, animate: boolean): () => void {
       const flowing = animate && lanes.canAnimate;
       const grown = animate ? clamp((now - revealStart) / (REVEAL_SECONDS * 1000)) : 1;
       const reveal = grown < 1 ? field.rootY + (1 - (1 - grown) ** 3) * 1.4 : 1e6;
-      const main = { ...mainLine, top: middleY(mainTop), end: middleY(mainEnd) };
+      const main = {
+        ...mainLine,
+        top: reviewNear ? middleY(mainTop) : pageY(reviewBox.top),
+        end: middleY(mainEnd),
+      };
       // A device that cannot animate redraws only when what is on screen has changed.
       const drawn = flowing
         ? ''
@@ -444,13 +458,21 @@ export function LandingPage({
     if (!main) return;
     // Motion preferences can change while the page is open; restart in the new mode.
     const reduced = window.matchMedia(REDUCED);
-    let stop = startChoreography(main, !reduced.matches);
+    let stop = () => {};
     const restart = () => {
       stop();
       stop = startChoreography(main, !reduced.matches);
     };
+    // The page reads complete without the lanes, so they start once the browser is idle
+    // rather than competing with the first paint and hydration.
+    const idle = 'requestIdleCallback' in window;
+    const startId = idle
+      ? requestIdleCallback(restart, { timeout: 1500 })
+      : (setTimeout(restart, 300) as unknown as number);
     reduced.addEventListener('change', restart);
     return () => {
+      if (idle) cancelIdleCallback(startId);
+      else clearTimeout(startId);
       reduced.removeEventListener('change', restart);
       stop();
     };
@@ -562,7 +584,7 @@ export function LandingPage({
             Type <code>jackalope</code> in any repository. It picks an agent, shows what it is doing
             and asks when it needs you.
           </p>
-          <TerminalDemo />
+          <TerminalDemoSlot />
         </div>
       </section>
 
@@ -592,6 +614,7 @@ export function LandingPage({
       <section
         className="lp-graph lp-review"
         id="review"
+        data-review=""
         data-lanes="graph 1"
         aria-labelledby="review-title"
       >
