@@ -350,14 +350,19 @@ function ProviderMark({ id }: { id: string }) {
 }
 
 /** A point on the graph: a dot on lane `lane`, which the script keeps on its moving lane. */
-function Node({ lane, row = false }: { lane: number; row?: boolean }) {
+function Node({ lane, kind }: { lane: number; kind: 'commit' | 'more' | 'row' }) {
   return (
     <span
       className="lp-node"
       aria-hidden="true"
       style={{ '--i': lane, '--lane': laneColors[lane] } as CSSProperties}
     >
-      <span className="lp-dot" data-dot="" data-lane={lane} data-row={row ? '' : undefined} />
+      <span
+        className={`lp-dot lp-dot-${kind}`}
+        data-dot=""
+        data-lane={lane}
+        data-row={kind === 'row' ? '' : undefined}
+      />
     </span>
   );
 }
@@ -380,13 +385,13 @@ function ReviewQueue() {
               data-lane={lane}
               data-merged={isMerged ? '' : undefined}
             >
-              <Node lane={lane} row />
+              <Node lane={lane} kind="row" />
               <span className="lp-row-agent">
                 <ProviderMark id={agent.id} />
                 {agent.name}
               </span>
               <span className="lp-row-task">
-                <strong>{task.task}</strong>
+                <strong className="lp-row-title">{task.task}</strong>
                 <code>{task.branch}</code>
               </span>
               <span className="lp-row-meta">
@@ -508,10 +513,12 @@ export function LandingPage({
         <ol className="lp-commits">
           {commits.map((commit, lane) => (
             <li className="lp-commit" key={commit.name} data-commit="">
-              <Node lane={lane} />
+              <Node lane={lane} kind="commit" />
               <p className="lp-commit-kind">{commit.kind}</p>
               <h3 className="lp-commit-name">
-                <a href={commit.href}>{commit.name}</a>
+                <a className="lp-commit-link" href={commit.href}>
+                  {commit.name}
+                </a>
               </h3>
               <div className="lp-commit-body">
                 <p>{commit.summary}</p>
@@ -536,7 +543,7 @@ export function LandingPage({
         <ul className="lp-more">
           {moreFeatures.map((feature, index) => (
             <li key={feature.title}>
-              <Node lane={(index + 5) % roster.length} />
+              <Node lane={(index + 5) % roster.length} kind="more" />
               <a href={feature.href}>
                 {feature.title}
                 <ArrowRight className="lp-more-arrow" size={16} aria-hidden="true" />

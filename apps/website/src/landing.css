@@ -283,15 +283,15 @@
   line-height: 1;
   letter-spacing: -0.055em;
 }
-.lp-commit-name a {
+.lp-commit-link {
   transition: color 500ms linear;
 }
-.lp-commit-name a:hover {
+.lp-commit-link:hover {
   text-decoration: underline;
   text-decoration-thickness: 0.06em;
   text-underline-offset: 0.12em;
 }
-.lp-commit-name a:focus-visible {
+.lp-commit-link:focus-visible {
   outline: 2px solid var(--color-border-focus);
   outline-offset: 6px;
   border-radius: 4px;
@@ -312,14 +312,14 @@
   font-weight: 700;
 }
 /* With motion, a commit waits muted and hollow until it lands at the reading line. */
-.lp[data-motion] .lp-commit:not(.is-lit) .lp-commit-name a {
+.lp[data-motion] .lp-commit:not(.is-lit) .lp-commit-link {
   color: var(--color-text-muted);
 }
-.lp-commit.is-lit .lp-dot,
-.lp:not([data-motion]) .lp-commit .lp-dot {
+.lp-commit.is-lit .lp-dot-commit,
+.lp:not([data-motion]) .lp-dot-commit {
   background: var(--lane);
 }
-.lp[data-motion] .lp-commit.is-lit .lp-dot {
+.lp[data-motion] .lp-commit.is-lit .lp-dot-commit {
   animation: lp-land 600ms var(--lp-ease);
 }
 @keyframes lp-land {
@@ -357,13 +357,13 @@
   line-height: 28px;
   color: var(--color-text-secondary);
 }
-.lp-more .lp-dot {
+.lp-dot-more {
   width: 10px;
   height: 10px;
   border-width: 2px;
   background: var(--lane);
 }
-.lp-more a {
+.lp .lp-more a {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -382,7 +382,7 @@
   outline-offset: 4px;
   border-radius: 4px;
 }
-.lp-more span {
+.lp .lp-more span {
   max-width: 62ch;
 }
 .lp-more-arrow {
@@ -447,7 +447,7 @@
 .lp-faq-head h2 {
   color: var(--color-text-primary);
 }
-.lp-faq-head a {
+.lp .lp-faq-head a {
   color: var(--color-text-primary);
   text-decoration: underline;
   text-underline-offset: 0.2em;
@@ -549,7 +549,7 @@
   display: grid;
   min-width: 0;
 }
-.lp-row-task strong {
+.lp-row-title {
   font-weight: 600;
   color: var(--color-text-primary);
 }
@@ -626,11 +626,11 @@
   background: var(--color-accent-subtle);
 }
 /* Waiting, a row's dot is its branch's hollow tip; merged, it is a commit on main. */
-.lp-row[data-merged] .lp-dot {
+.lp-row[data-merged] .lp-dot-row {
   border-color: var(--lp-trunk);
   background: var(--lp-trunk);
 }
-.lp-row[data-merged] .lp-row-task strong {
+.lp-row[data-merged] .lp-row-title {
   text-decoration: line-through;
   text-decoration-color: color-mix(in srgb, var(--color-text-primary) 35%, transparent);
   text-decoration-thickness: 1px;
@@ -704,7 +704,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .lp-dot,
-  .lp-commit-name a,
+  .lp-commit-link,
   .lp-merge,
   .lp-row {
     transition: none;
