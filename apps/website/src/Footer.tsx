@@ -1,5 +1,6 @@
 import { DiscordIcon, GitHubIcon } from '@jackalope/ui';
 import type { ReactNode } from 'react';
+import { studioProducts } from './authors';
 import { BrandMark } from './BrandMark';
 import { DISCORD_URL, GITHUB_URL } from './community';
 import './footer.css';
@@ -92,7 +93,15 @@ export function Footer({ home, path }: { home: boolean; path: string }) {
       </nav>
       <div className="footer-bottom">
         <p>
-          A product of <a href="https://jackalope.digital">Jackalope Digital LLC</a>.
+          A product of <a href="https://jackalope.digital">Jackalope Digital LLC</a>. Also by the
+          studio:{' '}
+          {studioProducts.map((product, index) => (
+            <span key={product.url}>
+              {index > 0 && ', '}
+              <a href={product.url}>{product.name}</a>
+            </span>
+          ))}
+          .
         </p>
         <nav className="footer-legal" aria-label="Legal and site information">
           <a href="/privacy/" aria-current={path === '/privacy/' ? 'page' : undefined}>

@@ -3,7 +3,7 @@ import { ArrowRight } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import Markdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { type Author, authorPath, authors, findAuthor } from './authors';
+import { type Author, authorPath, authors, findAuthor, studioProducts } from './authors';
 import { type BlogPost, type BlogSection, blogImageSize, postPageImage } from './blog-types';
 import { youtubeId } from './blog-video';
 import { posts, updates } from './content';
@@ -504,6 +504,34 @@ function AuthorPage({ author }: { author: Author }) {
           </ul>
         </div>
       </header>
+      <section className="article-body blog-body" aria-labelledby="studio-products-title">
+        <h2 id="studio-products-title">More products from Jackalope Digital</h2>
+        <ul className="blog-checklist">
+          {studioProducts.map((product) => (
+            <li key={product.url}>
+              <a href={product.url} rel="noopener" target="_blank">
+                {product.name}
+              </a>
+              : {product.description}
+              {product.extraLinks && (
+                <>
+                  {' '}
+                  Explore{' '}
+                  {product.extraLinks.map((extra, index) => (
+                    <span key={extra.url}>
+                      {index > 0 && ' and '}
+                      <a href={extra.url} rel="noopener" target="_blank">
+                        {extra.label}
+                      </a>
+                    </span>
+                  ))}
+                  .
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      </section>
       {written.length > 0 && (
         <JournalIndex items={written} heading={`Articles by ${author.name}`} />
       )}

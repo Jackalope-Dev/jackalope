@@ -1,5 +1,5 @@
 import { guideMarkdown, guidePath, knowledgeFiles, knowledgeGuides } from '@jackalope/knowledge';
-import { type Author, authorPath, authors, findAuthor } from './authors.ts';
+import { type Author, authorPath, authors, findAuthor, studioProducts } from './authors.ts';
 import benchmarks from './benchmark-summary.json' with { type: 'json' };
 import { blogImageSize, serializeBlogPost } from './blog-types.ts';
 import { GITHUB_URL } from './community.ts';
@@ -39,7 +39,26 @@ export const movedPages: Record<string, string> = {
   '/blog/claude-code-and-codex-together/': '/guides/run-codex-and-claude-code-in-parallel/',
   '/guides/review-ai-generated-code/': '/blog/review-ai-generated-code-checklist/',
   '/compare/superset/': '/compare/paradev/',
+  '/docs/': '/knowledge/',
+  '/guides/': '/blog/',
+  '/features/': '/parallel-coding-agents/',
 };
+
+function studioOwnedProducts(origin: string) {
+  return [
+    {
+      '@type': 'SoftwareApplication',
+      name: 'Jackalope',
+      url: `${origin}/`,
+    },
+    ...studioProducts.map((product) => ({
+      '@type': 'SoftwareApplication',
+      name: product.name,
+      url: product.url,
+      description: product.description,
+    })),
+  ];
+}
 
 function personSchema(author: Author, origin: string) {
   return {
@@ -52,6 +71,7 @@ function personSchema(author: Author, origin: string) {
     description: author.bio,
     sameAs: author.profiles.map((profile) => profile.url),
     worksFor: { '@type': 'Organization', name: company.name, url: company.url },
+    ...(author.slug === 'caden-sumner' ? { owns: studioOwnedProducts(origin) } : {}),
   };
 }
 const indexablePages = pages.filter((page) => !page.noindex);
@@ -132,7 +152,17 @@ export function pageHtml(
         'https://x.com/JackalopeDotDev',
         'https://www.reddit.com/r/JackalopeDev/',
       ],
-      parentOrganization: { '@type': 'Organization', name: company.name, url: company.url },
+      parentOrganization: {
+        '@type': 'Organization',
+        name: company.name,
+        url: company.url,
+        founder: {
+          '@type': 'Person',
+          name: 'Caden Sumner',
+          url: 'https://cadensumner.com/',
+        },
+        owns: studioOwnedProducts(origin),
+      },
     },
     {
       '@type': 'WebSite',

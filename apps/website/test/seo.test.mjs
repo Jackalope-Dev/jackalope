@@ -161,3 +161,34 @@ test('download page exposes SoftwareApplication and Q&A pages expose FAQPage', (
     assert.ok(faq && faq.mainEntity.length >= 2, `${path}: should include FAQPage schema`);
   }
 });
+
+test('Organization and founder Person schemas link to Jackalope Digital flagship products', () => {
+  const html = pageHtml(
+    '<html><head></head><body></body></html>',
+    '/authors/caden-sumner/',
+    origin,
+  );
+  const graph = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)[1])[
+    '@graph'
+  ];
+  const org = graph.find((item) => item['@type'] === 'Organization');
+  const profilePage = graph.find((item) => item['@type'] === 'ProfilePage');
+  const expectedUrls = [
+    'https://hauntsapp.com/',
+    'https://moxiedocs.com/',
+    'https://lopebase.com/',
+    'https://stormdue.com/',
+    'https://chaosword.com/',
+  ];
+  for (const url of expectedUrls) {
+    assert.ok(
+      org.parentOrganization.owns.some((product) => product.url === url),
+      `Organization parentOrganization.owns should include ${url}`,
+    );
+    assert.ok(
+      profilePage.mainEntity.owns.some((product) => product.url === url),
+      `Founder Person owns should include ${url}`,
+    );
+  }
+  assert.ok(profilePage.mainEntity.sameAs.includes('https://cadensumner.com/'));
+});

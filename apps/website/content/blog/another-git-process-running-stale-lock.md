@@ -146,7 +146,7 @@ git --no-optional-locks status --short
 
 The [Git command reference](https://git-scm.com/docs/git) documents `--no-optional-locks`. It suppresses optional lock-taking work. It doesn't allow concurrent writes or bypass a lock required by another command.
 
-If independent agents repeatedly share one index, separate their checkouts. Follow the [Git worktree setup guide](https://jackalope.dev/blog/git-worktrees-for-ai-coding-agents/) for that change. Jackalope gives each task its own Git worktree, which separates task indexes. Shared repository metadata still needs coordination, and worktrees don't repair an existing stale lock.
+If independent agents repeatedly share one index, separate their checkouts. Follow the [Git worktree setup guide](https://jackalope.dev/git-worktrees-for-ai-agents/) for that change. Jackalope gives each task its own Git worktree, which separates task indexes. Shared repository metadata still needs coordination, and worktrees don't repair an existing stale lock.
 
 ## FAQ
 

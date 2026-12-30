@@ -161,19 +161,19 @@ export const marketingPages: MarketingPage[] = [
   {
     path: '/git-worktrees-for-ai-agents/',
     kind: 'Workflow guide',
-    title: 'Git worktree tutorial for AI coding agents, with commands',
+    title: 'Git Worktrees for AI Coding Agents: 2026 Setup & Commands',
     description:
-      'A Git worktree tutorial for AI coding agents: what a working tree is, the commands to add one per task, review the combined patch, and remove it safely.',
-    headline: 'Git worktrees for AI coding agents: a tutorial with commands.',
-    lede: 'To run several coding agents on one repository, give each agent its own Git worktree: run git worktree add -b task/name ../task-name main once per agent, start each agent inside its own folder, review each branch with git diff main...HEAD, and remove the folder with git worktree remove when the work is merged. A worktree is a second working folder attached to the same repository, with its own branch, so agents do not overwrite each other. The commands below go from setup to cleanup. If you would rather not manage the folders yourself, Jackalope is a free desktop app that creates a worktree for each task and keeps it with the task, its history and its review.',
+      'Run Claude Code, Codex, and Gemini CLI in parallel using Git worktrees. Late-2026 setup commands, isolation checklist, diff review, and safe cleanup.',
+    headline: 'Git worktrees for AI coding agents: 2026 setup and commands.',
+    lede: 'To run Claude Code, Codex, Gemini CLI, or other coding agents in parallel on one repository, give each task its own Git worktree: run git worktree add -b task/name ../task-name main once per agent, install dependencies and isolate ports inside that checkout, review each branch with git diff main...HEAD, and clean up with git worktree remove after the work merges. A linked worktree shares one Git object database while giving each agent its own folder, branch, and staging area so parallel edits never collide. Below are the exact setup, isolation, recovery, and cleanup commands for late-2026 multi-agent workflows. If you would rather not track folders and branches by hand, Jackalope is a free desktop app that creates a worktree per task and ties it to its brief, history, and review.',
     image: 'review',
     published: '2026-09-10',
-    updated: '2026-12-02',
+    updated: '2026-12-30',
     signals: [
-      'One task per checkout',
-      'Copyable Git commands',
-      'Combined patch review',
-      'Recoverable cleanup',
+      'One worktree per agent',
+      'Copyable 2026 Git commands',
+      'Port, DB & cache isolation',
+      'Safe cleanup & lock recovery',
     ],
     faqs: [
       {
@@ -182,9 +182,20 @@ export const marketingPages: MarketingPage[] = [
           'An agent that edits files on your computer needs a working tree: a folder of checked-out files it can read, change and test. It does not need its own clone. A linked worktree gives each agent a separate folder and branch while sharing one local repository. Cloud agents work the same way inside a checkout on a remote machine.',
       },
       {
+        question:
+          'Should I use Claude Code --worktree, manual git worktree add, or a workspace app?',
+        answer:
+          'Use manual git worktree add when you want full control over branch naming, paths, and setup scripts across mixed CLIs like Codex, Claude Code, and Gemini CLI. Use Claude Code --worktree for quick single-agent sessions when you only need Claude isolated. Use a workspace app like Jackalope when you run several agents at once and want each worktree tied to its task brief, checks, and combined patch review.',
+      },
+      {
         question: 'What is the difference between a Git worktree and a branch?',
         answer:
           'A branch is a line of commits. A worktree is a folder where one branch is checked out. Without worktrees you have one folder and switch branches inside it; with worktrees you have several folders, each on its own branch, at the same time.',
+      },
+      {
+        question: 'How do I share dependencies or build caches across Git worktrees?',
+        answer:
+          'Worktrees share one Git object database, not ignored files like node_modules or .env. Do not symlink node_modules in workspace monorepos, or one worktree can execute code from the main checkout. Instead, rely on package manager content stores (pnpm install --frozen-lockfile --prefer-offline or bun install --frozen-lockfile) and compiler caches like sccache so each worktree installs in seconds while staying isolated.',
       },
       {
         question: 'Does a Git worktree copy the whole repository?',
@@ -206,10 +217,10 @@ export const marketingPages: MarketingPage[] = [
         ],
       },
       {
-        title: 'Why worktrees matter for coding agents.',
+        title: 'Why worktrees matter for parallel coding agents in 2026.',
         paragraphs: [
-          "[Two agents in one checkout](/parallel-coding-agents/) can overwrite files, change the active branch, or make a clean review difficult. A Git worktree gives each task a separate working directory and branch while sharing the repository's object database.",
-          'That is useful for a bug fix beside a feature, [two independent improvements](/blog/run-ai-coding-agents-in-parallel/), or a review that should leave your working copy alone. It is less useful when two tasks are both redesigning the same interface. Separate folders cannot settle a disagreement about what that interface should mean, and two locally correct patches can still disagree about an API or shared assumption.',
+          "[Two agents in one checkout](/parallel-coding-agents/) can overwrite files, change the active branch, or corrupt the index while another session runs tests. A Git worktree gives each task a separate working directory and branch while sharing the repository's object database.",
+          'That pattern is now standard when running Claude Code, Codex, Gemini CLI, or OpenCode side by side: a bug fix beside a feature, [two independent improvements](/blog/run-ai-coding-agents-in-parallel/), or an audit that leaves your main working copy untouched. It is less useful when two tasks redesign the same interface at once. Separate folders cannot settle a disagreement about an API contract, so keep concurrent tasks on disjoint scopes or serialize dependent work.',
           'The commands below use an illustrative search feature. One task adds keyboard navigation; another improves an unrelated help page. They assume the integration branch is main and the sibling directory names are unused, so substitute your own branch and paths.',
         ],
       },
@@ -217,13 +228,13 @@ export const marketingPages: MarketingPage[] = [
         title: 'Create one checkout per task from a known baseline.',
         paragraphs: [
           'From the original repository, inspect the working copy and existing worktrees before creating anything. Check that the commit printed by rev-parse is the baseline you intend. Uncommitted files in the original checkout are not part of that commit.',
-          'Each add command creates a separate branch from main. The -C option lets you inspect a checkout without changing your terminal directory. Git normally refuses to check out the same branch in two places, so use one task branch per worktree rather than overriding that safeguard.',
+          'Each add command creates a separate branch from main. Keep worktrees in a consistent location such as ../.worktrees/<task> or a gitignored .worktrees/<task> folder inside the repo so cleanup scripts can find them. The -C option lets you inspect a checkout without changing your terminal directory.',
         ],
         code: {
           label: 'Run from your original repository; replace main if needed',
           language: 'sh',
           value:
-            'git status --short\ngit worktree list\ngit rev-parse main\ngit worktree add -b task/search-keyboard ../search-keyboard main\ngit worktree add -b task/help-copy ../help-copy main\ngit -C ../search-keyboard status --short\ngit -C ../help-copy status --short',
+            'git status --short\ngit worktree list --porcelain\ngit rev-parse main\ngit worktree add -b task/search-keyboard ../search-keyboard main\ngit worktree add -b task/help-copy ../help-copy main\ngit -C ../search-keyboard status --short\ngit -C ../help-copy status --short',
         },
         links: [
           {
@@ -235,25 +246,30 @@ export const marketingPages: MarketingPage[] = [
       {
         title: 'Prepare the environment, not just the files.',
         paragraphs: [
-          'A worktree contains checked-in files, but not installed packages, ignored environment files, or a running database. Before asking an agent to change code, make the unmodified checkout build with the commands the project documents, for example pnpm install --frozen-lockfile. If the baseline already fails, record the first meaningful error so it is not mistaken for a regression later. Keep setup commands in [project instructions agents follow](/blog/agents-md-claude-md-project-instructions/).',
-          'Give local servers distinct ports and check where each checkout connects. A different source directory does not mean a different database, storage bucket, browser profile, or output folder. Avoid linking generated folders between worktrees, since one build can replace files another build is using.',
+          'A worktree contains checked-in files, not installed packages, ignored .env files, generated type stubs, or a running database. Before asking an agent to change code, bootstrap the unmodified checkout using offline store flags such as pnpm install --frozen-lockfile --prefer-offline or bun install --frozen-lockfile, and copy any small gitignored env files it needs. Avoid symlinking node_modules across worktrees in workspace monorepos, since workspace links can point back to the main checkout instead of the worktree edits. Keep setup commands in [project instructions agents follow](/blog/agents-md-claude-md-project-instructions/).',
+          'Give local dev servers distinct ports and separate databases or test schemas. A different source directory does not isolate a shared Postgres database, Docker container, browser profile, or build cache. For Rust or C++ repos, set a shared compiler cache such as RUSTC_WRAPPER=sccache while keeping target output directories separate.',
         ],
         table: {
           columns: ['Resource', 'Keyboard task', 'Help task'],
           rows: [
             ['Source checkout', '../search-keyboard', '../help-copy'],
-            ['Development port', 'A reserved unused port', 'A different unused port'],
-            ['Test data', 'Disposable search fixtures', 'Disposable documentation fixtures'],
+            ['Dependencies', 'pnpm install --prefer-offline', 'pnpm install --prefer-offline'],
+            [
+              'Development port',
+              'A reserved unused port (e.g. 4101)',
+              'A different unused port (e.g. 4102)',
+            ],
+            ['Test data / DB', 'Isolated lane DB or fixtures', 'Disposable documentation fixtures'],
             ['Build output', 'Inside this checkout', 'Inside this checkout'],
             ['Credentials', 'Only the access this task needs', 'No service access if unnecessary'],
           ],
         },
       },
       {
-        title: 'Give each agent a bounded brief.',
+        title: 'Give each agent a bounded brief and clear ownership.',
         paragraphs: [
-          'Open the agent in the exact checkout assigned to it and confirm the current folder in that session. Include the outcome, the files it owns, and the checks you expect. If another task is active, say what it owns and how to report a dependency. File ownership is a coordination agreement, not a filesystem permission boundary.',
-          'Claude Code can also create a worktree through its own --worktree option. Choose whether Git, the agent, or a workspace app manages the checkout, and keep that ownership consistent so you never review the wrong folder.',
+          'Open the agent in the exact checkout assigned to it and confirm the current folder in that session. Include the outcome, the files it owns, and the verification commands you expect. If another task is active, say what it owns and how to report a dependency. File ownership is a coordination agreement, not a filesystem permission boundary.',
+          'Several CLIs now ship built-in worktree helpers, including Claude Code --worktree and workspace-level agent launchers. Pick one owner for worktree creation per session (Git commands, the agent CLI, or a workspace app) so you never lose track of which directory holds the latest edits.',
         ],
         code: {
           label: 'Reusable task brief',
@@ -282,18 +298,22 @@ export const marketingPages: MarketingPage[] = [
         },
       },
       {
-        title: 'Clean up only after the work has a home.',
+        title: 'Clean up, prune, and recover from stale Git locks.',
         paragraphs: [
-          'A quiet checkout is not necessarily disposable. Confirm that no agent, editor, or development server is still using it, and that its changes were integrated or kept elsewhere. Check ignored files too: a local database or scratch export can matter even though it never appears in the diff.',
-          'Once you have preserved what you need, git worktree remove is the ordinary removal command. If Git refuses, or a worktree is locked, identify the process using it before retrying; do not add force just to make the error disappear. Removing a worktree and deleting its branch are separate operations. For the next task, create a fresh checkout from the current baseline.',
+          'A quiet checkout is not necessarily disposable. Confirm that no agent, editor, or development server is still using it, and that its changes were integrated or kept elsewhere. Check ignored files too: a local database, test artifact, or scratch export can matter even though it never appears in the diff.',
+          'Once you have preserved what you need, git worktree remove is the ordinary removal command. If a worktree folder was moved or deleted by hand, run git worktree repair or git worktree prune to clean up Git metadata. If Git reports "Another git process seems to be running" or an index.lock error across parallel worktrees, verify no Git process is still active before removing the lock file instead of reaching for --force.',
         ],
         code: {
-          label: 'Check before you remove',
+          label: 'Verify, remove, and prune stale worktree metadata',
           language: 'sh',
           value:
-            'git worktree list\ngit -C ../search-keyboard status --short --ignored\ngit worktree remove ../search-keyboard',
+            'git worktree list\ngit -C ../search-keyboard status --short --ignored\ngit worktree remove ../search-keyboard\ngit worktree prune --dry-run',
         },
         links: [
+          {
+            href: '/blog/another-git-process-running-stale-lock/',
+            label: 'Fix "Another git process seems to be running" stale locks',
+          },
           {
             href: '/knowledge/resolving-git-worktree-locks/',
             label: 'Fix "index.lock: File exists" and worktree locks',
@@ -325,6 +345,10 @@ export const marketingPages: MarketingPage[] = [
       {
         href: '/guides/run-codex-and-claude-code-in-parallel/',
         label: 'Run Codex and Claude Code in parallel',
+      },
+      {
+        href: '/blog/another-git-process-running-stale-lock/',
+        label: 'Fix stale Git lock errors across parallel agents',
       },
       {
         href: '/blog/review-ai-generated-code-checklist/',
