@@ -517,6 +517,17 @@ export function LandingPage({
     };
   }, []);
 
+  // Sections on the way to the queue are sized by estimate until seen. Lay them out before
+  // the jump so it lands on the queue rather than where the estimates put it.
+  useEffect(() => {
+    const main = landing.current;
+    const link = main?.querySelector('[data-hero-end]');
+    if (!main || !link) return;
+    const layOut = () => main.setAttribute('data-whole', '');
+    link.addEventListener('click', layOut);
+    return () => link.removeEventListener('click', layOut);
+  }, []);
+
   const commits = landingCommits(platforms);
   return (
     <main id="main" className="lp" ref={landing}>
@@ -549,16 +560,7 @@ export function LandingPage({
               View source
             </a>
           </div>
-          <a
-            className="lp-try"
-            data-hero-end=""
-            href="#review"
-            onClick={(event) => {
-              // Sections on the way are sized by estimate until seen; lay them out first so
-              // the jump lands on the queue rather than where the estimates put it.
-              event.currentTarget.closest('.lp')?.setAttribute('data-whole', '');
-            }}
-          >
+          <a className="lp-try" data-hero-end="" href="#review">
             Or try the review queue
             <ArrowDown size={16} aria-hidden="true" />
           </a>
