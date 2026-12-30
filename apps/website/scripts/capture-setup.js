@@ -352,6 +352,22 @@ async function _captureSetup(page) {
             mergedRunIds: [],
           };
         if (command === 'integration_plans') return [];
+        if (command === 'integration_prepare')
+          return {
+            id: 'plan-review',
+            projectPath: 'C:/Fixture/Atlas',
+            masterHead: 'a1b2c3d',
+            targetBranch: 'main',
+            integrationHead: 'd4e5f6a',
+            runIds: args.runIds,
+            files: ['src/search.tsx'],
+            patch: '',
+            conflicts: [],
+            status: 'ready',
+            createdAt: new Date().toISOString(),
+            appliedAt: null,
+            commitMessage: args.commitMessage,
+          };
         if (command === 'task_review')
           return {
             files: ['src/search.tsx'],

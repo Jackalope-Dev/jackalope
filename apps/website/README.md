@@ -89,7 +89,13 @@ the same preview; set `JACKALOPE_CAPTURE_ORIGIN` to its URL and, without Edge,
 `JACKALOPE_CAPTURE_BROWSER` to a Chromium executable.
 
 Choose the desired appearance before capturing. The script writes `*-light.png`
-for light mode and the corresponding unsuffixed files for dark mode.
+for light mode and the corresponding unsuffixed files for dark mode. The home page shows
+WebP copies of the inbox, tasks (as `board`) and review stills in `public/media/home`,
+named `<still>-<dark|light>-<width>.webp` at widths 800, 1400 and 2200. Encode them from
+captures taken at a device scale factor of 2, for example
+`cwebp -q 80 -m 6 -resize 1400 0 review.png -o review-dark-1400.webp`, and keep
+`inbox*.png` out of `public/media`, which the home page alone uses through its WebP copies.
+`public/media/*.png` stay 1440 by 840.
 `record-tour.js` can capture raw frontend interactions into ignored output;
 it does not reproduce the edited film. Select reviewed runtime exports and update
 all fields in `tour` together when replacing the film.

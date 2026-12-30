@@ -3,7 +3,14 @@ import { Disclosure, DisclosureSummary, GitHubIcon } from '@jackalope/ui';
 import { ArrowDownToLine, ArrowRight, Check, CircleCheck } from 'lucide-react';
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react';
 import { GITHUB_URL } from './community';
-import { landingCommits, moreFeatures, providers, reviewTasks, roster } from './landing-content';
+import {
+  type LandingShot,
+  landingCommits,
+  moreFeatures,
+  providers,
+  reviewTasks,
+  roster,
+} from './landing-content';
 import { createLanes, type Lanes } from './landing-lanes';
 import {
   clamp,
@@ -443,6 +450,38 @@ function ReviewQueue() {
   );
 }
 
+const SHOT_WIDTHS = [800, 1400, 2200];
+
+/**
+ * A still of the app in both appearances. Only the one matching the page's appearance is
+ * displayed, and lazy images that are not displayed are never fetched.
+ */
+function AppShot({ shot }: { shot: LandingShot }) {
+  return (
+    <figure
+      className="lp-shot"
+      style={{ '--shot-x': shot.focus[0], '--shot-y': shot.focus[1] } as CSSProperties}
+    >
+      {(['light', 'dark'] as const).map((scheme) => (
+        <img
+          key={scheme}
+          className={`lp-shot-${scheme}`}
+          src={`/media/home/${shot.name}-${scheme}-1400.webp`}
+          srcSet={SHOT_WIDTHS.map(
+            (width) => `/media/home/${shot.name}-${scheme}-${width}.webp ${width}w`,
+          ).join(', ')}
+          sizes="(max-width: 720px) 92vw, (max-width: 1000px) 80vw, 1100px"
+          width={2880}
+          height={1680}
+          loading="lazy"
+          decoding="async"
+          alt={shot.alt}
+        />
+      ))}
+    </figure>
+  );
+}
+
 export function LandingPage({
   signup,
   faqs,
@@ -498,7 +537,8 @@ export function LandingPage({
           </h1>
           <p className="lp-lede">
             Jackalope is a desktop workspace for Codex, Claude Code, Gemini CLI and more. Every task
-            runs in its own Git worktree, and nothing lands until you approve it.
+            runs in its own Git worktree, questions wait for you in one Inbox, and you review each
+            change before it merges.
           </p>
           <div className="lp-actions" data-hero-actions="">
             <a className="lp-download" href="/download/">
@@ -548,6 +588,7 @@ export function LandingPage({
                   <strong>{commit.fact.value}</strong> {commit.fact.label}
                 </p>
               </div>
+              {commit.shot && <AppShot shot={commit.shot} />}
             </li>
           ))}
         </ol>
@@ -566,10 +607,14 @@ export function LandingPage({
           {moreFeatures.map((feature, index) => (
             <li key={feature.title}>
               <Node lane={(index + 5) % roster.length} kind="more" />
-              <a href={feature.href}>
-                {feature.title}
-                <ArrowRight className="lp-more-arrow" size={16} aria-hidden="true" />
-              </a>
+              {feature.href ? (
+                <a className="lp-more-name" href={feature.href}>
+                  {feature.title}
+                  <ArrowRight className="lp-more-arrow" size={16} aria-hidden="true" />
+                </a>
+              ) : (
+                <strong className="lp-more-name">{feature.title}</strong>
+              )}
               <span>{feature.detail}</span>
             </li>
           ))}
@@ -623,7 +668,7 @@ export function LandingPage({
           <span className="lp-main-top" data-main-top="" />
         </span>
         <div className="lp-review-head">
-          <h2 id="review-title">Seven agents finished. Nothing lands until you merge it.</h2>
+          <h2 id="review-title">Seven agents finished. You choose what lands.</h2>
           <p className="lp-detail">
             Bring the agents you already pay for, or connect models directly, including local ones:{' '}
             {providers.map((provider, index) => (

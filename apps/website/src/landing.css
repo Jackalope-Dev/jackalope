@@ -263,7 +263,8 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
   grid-template-areas:
     "kind ."
-    "name body";
+    "name body"
+    "shot shot";
   column-gap: 48px;
   row-gap: 8px;
   align-items: end;
@@ -311,6 +312,29 @@
 .lp-commit-fact strong {
   font-weight: 700;
 }
+/* A still of the app, in the appearance the page is in. */
+.lp-shot {
+  grid-area: shot;
+  margin: 48px 0 0;
+  overflow: hidden;
+  border: 1px solid var(--lp-line);
+  border-radius: 12px;
+  background: var(--color-bg);
+  box-shadow: 0 32px 80px -40px color-mix(in srgb, black 45%, transparent);
+}
+.lp-shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.lp-shot .lp-shot-dark,
+:root[style*="color-scheme: dark"] .lp-shot .lp-shot-light {
+  display: none;
+}
+:root[style*="color-scheme: dark"] .lp-shot .lp-shot-dark {
+  display: block;
+}
+
 /* With motion, a commit waits muted and hollow until it lands at the reading line. */
 .lp[data-motion] .lp-commit:not(.is-lit) .lp-commit-link {
   color: var(--color-text-muted);
@@ -363,7 +387,7 @@
   border-width: 2px;
   background: var(--lane);
 }
-.lp .lp-more a {
+.lp .lp-more-name {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -373,22 +397,22 @@
   line-height: 28px;
   color: var(--color-text-primary);
 }
-.lp-more a:hover {
+a.lp-more-name:hover {
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }
-.lp-more a:focus-visible {
+a.lp-more-name:focus-visible {
   outline: 2px solid var(--color-border-focus);
   outline-offset: 4px;
   border-radius: 4px;
 }
 .lp .lp-more span {
-  max-width: 62ch;
+  max-width: 54ch;
 }
 .lp-more-arrow {
   transition: translate 300ms var(--lp-ease);
 }
-.lp-more a:hover .lp-more-arrow {
+a.lp-more-name:hover .lp-more-arrow {
   translate: 4px 0;
 }
 
@@ -759,7 +783,8 @@
     grid-template-areas:
       "kind"
       "name"
-      "body";
+      "body"
+      "shot";
     padding-block: 48px;
     --node-y: calc(48px + 28px + 8px + var(--name-size) / 2);
   }
@@ -795,6 +820,18 @@
   }
 }
 @media (max-width: 720px) {
+  /*
+   * A whole window is too small to read here, so the still shows the part that matters,
+   * at about the app's own text size. The image is 2.5 times the frame's width.
+   */
+  .lp-shot {
+    aspect-ratio: 4 / 3;
+  }
+  .lp-shot img {
+    width: 250%;
+    max-width: none;
+    translate: calc(var(--shot-x) * -60%) calc(var(--shot-y) * -48.6%);
+  }
   .lp {
     --lp-h2: 36px;
     --lp-graph-w: 72px;

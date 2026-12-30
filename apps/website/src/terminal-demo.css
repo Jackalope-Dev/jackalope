@@ -429,6 +429,9 @@
     font-size: 7px;
   }
 }
+.td[data-waiting] * {
+  animation: none;
+}
 @media (prefers-reduced-motion: reduce) {
   .td-transcript > *,
   .td-menu,

@@ -33,7 +33,7 @@ const platforms = desktopDownloads.some((platform) => platform.id === 'windows' 
 const faqs = [
   [
     'What is Jackalope?',
-    'Jackalope is a desktop workspace for AI coding agents, including Codex, Claude Code, Gemini CLI, Grok, OpenCode, Kimi Code and Antigravity. Run tasks in parallel, each in its own Git worktree, keep their project context together, and review the changes in one place.',
+    'Jackalope is a desktop workspace for AI coding agents, including Codex, Claude Code, Gemini CLI, Grok, OpenCode, Kimi Code and Antigravity. Run tasks in parallel, each in its own Git worktree, answer their questions from one Inbox, keep their project context together, and review each change before it merges.',
   ],
   [
     'Who makes Jackalope?',
@@ -49,7 +49,11 @@ const faqs = [
   ],
   [
     'Why use it instead of more terminal tabs?',
-    'Each task keeps its brief, agent, account, worktree, questions and result together. You can see what needs attention and review related changes as one combined patch.',
+    'Each task keeps its brief, agent, account, worktree, questions and result together. Inbox shows what needs you across every project, and you can send one prompt to up to four agents and keep the best attempt.',
+  ],
+  [
+    'Does anything merge or push without me?',
+    'Not by default. A finished task waits on its Review tab until you merge it, and merging makes a local commit on your branch; nothing is pushed until you push or open a pull request. A project can opt into merging changes automatically, limited to the paths and change sizes its committed policy allows.',
   ],
   [
     'Do I need an AI subscription?',
