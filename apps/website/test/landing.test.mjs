@@ -1,16 +1,22 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { landingPanes, roster } from '../src/landing-content.ts';
-import { hexToRgb, laneOpen, laneX, scrollEnergy } from '../src/landing-motion.ts';
+import { landingCommits, reviewTasks, roster } from '../src/landing-content.ts';
+import {
+  easeToward,
+  hexToRgb,
+  laneOpen,
+  laneX,
+  mergedLaneX,
+  scrollEnergy,
+} from '../src/landing-motion.ts';
 
 const field = {
   center: 0.3,
   spread: 0.6,
   rootY: 0.1,
   forkEnd: 0.9,
-  mergeStart: 9,
-  mergeEnd: 9.5,
 };
+const main = { x: -0.5, bend: 0.1 };
 const lanes = roster.length;
 const positions = (y, time = 0) =>
   Array.from({ length: lanes }, (_, index) => laneX(index, lanes, y, time, field));
@@ -31,19 +37,37 @@ test('the lanes run parallel, in order and inside the bundle, once the fork ends
   }
 });
 
-test('the lanes are one line again after the merge', () => {
-  assert.equal(laneOpen(field, field.mergeEnd), 0);
-  assert.deepEqual(positions(field.mergeEnd + 0.1, 5), Array(lanes).fill(field.center));
+test('a waiting lane keeps to itself, and a merged one meets main at its row', () => {
+  const rowY = 6;
+  for (const index of [0, 3, lanes - 1]) {
+    const own = laneX(index, lanes, rowY, 2, field);
+    const waiting = { rowY, merged: 0 };
+    const merged = { rowY, merged: 1 };
+    assert.equal(mergedLaneX(index, lanes, rowY, 2, field, waiting, main), own);
+    assert.equal(mergedLaneX(index, lanes, rowY, 2, field, merged, main), main.x);
+    // Above the bend a merged lane still runs on its own lane.
+    const above = rowY - main.bend - 0.01;
+    assert.equal(
+      mergedLaneX(index, lanes, above, 2, field, merged, main),
+      laneX(index, lanes, above, 2, field),
+    );
+  }
 });
 
-test('platform tags list each platform once', () => {
-  assert.deepEqual(landingPanes('Windows, macOS and Linux').at(-1).tags, [
-    'Windows',
-    'macOS',
-    'Linux',
-    'Apache 2.0',
-  ]);
-  assert.deepEqual(landingPanes('macOS and Linux').at(-1).tags, ['macOS', 'Linux', 'Apache 2.0']);
+test('easing reaches its target and stops there', () => {
+  let value = 0;
+  for (let frame = 0; frame < 200; frame++) value = easeToward(value, 1, 0.09);
+  assert.equal(value, 1);
+});
+
+test('every agent has one sample task in the review queue', () => {
+  assert.equal(reviewTasks.length, roster.length);
+  assert.equal(new Set(reviewTasks.map((task) => task.branch)).size, reviewTasks.length);
+});
+
+test('the last commit names each platform once', () => {
+  const local = landingCommits('Windows, macOS and Linux').at(-1);
+  assert.match(local.summary, /For Windows, macOS and Linux,/);
 });
 
 test('colors convert to the 0..1 components the shader reads', () => {

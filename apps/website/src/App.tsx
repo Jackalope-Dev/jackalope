@@ -2,28 +2,16 @@ import { applyThemeTokens, type ThemePalette } from '@jackalope/brand/theme';
 import { GitHubIcon, IconButton, DropdownMenu as Menu } from '@jackalope/ui';
 import { ArrowDownToLine, ArrowRight, Menu as MenuIcon, Moon, Sun } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { AccessPage } from './Access';
-import { BenchmarksPage } from './Benchmarks';
 import { BrandMark } from './BrandMark';
 import { GITHUB_URL } from './community';
-import { DownloadPage } from './Download';
 import { desktopDownloads, downloadsAvailable } from './download-config';
-import { FeedbackPage } from './Feedback';
 import { Footer } from './Footer';
-import { JournalPage } from './Journal';
-import { KnowledgebasePage } from './Knowledgebase';
 import { LandingPage } from './LandingPage';
-import { LegalPage } from './Legal';
-import { MarketingPage } from './MarketingPage';
-import { marketingPages } from './marketing-content';
-import { RoadmapPage } from './Roadmap';
 import { waitlistReferral } from './referral';
 import { Newsletter, Signup, WaitlistButton } from './Signup';
-import { TourPage } from './TourPage';
+import { PagesSlot } from './slots';
 import { DEFAULT_WEBSITE_THEME, readWebsiteTheme, saveWebsiteTheme } from './theme';
-import { WaitlistPage } from './Waitlist';
 import { signupCampaign } from './WaitlistPreferences';
-import './knowledge.css';
 
 function DownloadButton({ compact = false }: { compact?: boolean }) {
   if (!downloadsAvailable) return <WaitlistButton compact={compact} />;
@@ -45,7 +33,7 @@ const platforms = desktopDownloads.some((platform) => platform.id === 'windows' 
 const faqs = [
   [
     'What is Jackalope?',
-    'Jackalope is a desktop workspace for AI coding agents, including Codex, Claude Code, Gemini CLI, Grok, OpenCode, Kimi Code and Antigravity. Run tasks in parallel, each in its own Git worktree, keep their project context together, and review the changes in one place.',
+    'Jackalope is a desktop workspace for AI coding agents, including Codex, Claude Code, Gemini CLI, Grok, OpenCode, Kimi Code and Antigravity. Run tasks in parallel, each in its own Git worktree, answer their questions from one Inbox, keep their project context together, and review each change before it merges.',
   ],
   [
     'Who makes Jackalope?',
@@ -61,7 +49,11 @@ const faqs = [
   ],
   [
     'Why use it instead of more terminal tabs?',
-    'Each task keeps its brief, agent, account, worktree, questions and result together. You can see what needs attention and review related changes as one combined patch.',
+    'Each task keeps its brief, agent, account, worktree, questions and result together. Inbox shows what needs you across every project, and you can send one prompt to up to four agents and keep the best attempt.',
+  ],
+  [
+    'Does anything merge or push without me?',
+    'Not by default. A finished task waits on its Review tab until you merge it, and merging makes a local commit on your branch; nothing is pushed until you push or open a pull request. A project can opt into merging changes automatically, limited to the paths and change sizes its committed policy allows.',
   ],
   [
     'Do I need an AI subscription?',
@@ -98,7 +90,6 @@ export function App({ path = '/' }: { path?: string }) {
     signupCampaign();
   }, []);
   const home = path === '/';
-  const marketingPage = marketingPages.find((page) => page.path === path);
   const [theme, setTheme] = useState<ThemePalette>(DEFAULT_WEBSITE_THEME);
   const dark = theme.isDark;
   const updateTheme = (next: ThemePalette) => {
@@ -216,28 +207,8 @@ export function App({ path = '/' }: { path?: string }) {
 
       {home ? (
         <LandingPage signup={<Signup />} platforms={platforms} faqs={faqs} />
-      ) : path === '/tour/' ? (
-        <TourPage dark={dark} />
-      ) : path === '/download/' ? (
-        <DownloadPage />
-      ) : path === '/feedback/' ? (
-        <FeedbackPage />
-      ) : path === '/waitlist/' ? (
-        <WaitlistPage />
-      ) : path === '/access/' ? (
-        <AccessPage />
-      ) : path.startsWith('/knowledge/') ? (
-        <KnowledgebasePage path={path} dark={dark} />
-      ) : path === '/privacy/' || path === '/terms/' ? (
-        <LegalPage kind={path === '/privacy/' ? 'privacy' : 'terms'} />
-      ) : path === '/roadmap/' ? (
-        <RoadmapPage />
-      ) : path === '/benchmarks/' ? (
-        <BenchmarksPage />
-      ) : marketingPage ? (
-        <MarketingPage page={marketingPage} dark={dark} />
       ) : (
-        <JournalPage path={path} />
+        <PagesSlot path={path} dark={dark} />
       )}
 
       {![

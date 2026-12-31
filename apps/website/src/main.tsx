@@ -3,10 +3,9 @@ import { MotionConfig } from 'motion/react';
 import { StrictMode } from 'react';
 import { createRoot, hydrateRoot } from 'react-dom/client';
 import { App } from './App';
-import { normalizePath } from './content';
+import { normalizePath } from './paths';
 import { readWebsiteTheme } from './theme';
 import { signupCampaign } from './WaitlistPreferences';
-import { registerWebMcpTools } from './webmcp';
 import '@jackalope/brand/fonts.css';
 import './styles.css';
 import './launch.css';
@@ -17,7 +16,10 @@ import './site.css';
 
 applyThemeTokens(readWebsiteTheme());
 signupCampaign();
-registerWebMcpTools();
+// The tools describe every page, so they load only in a browser that can take them.
+if ('modelContext' in document || 'modelContext' in navigator) {
+  void import('./webmcp').then((module) => module.registerWebMcpTools());
+}
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing website root');
@@ -28,5 +30,8 @@ const application = (
     </MotionConfig>
   </StrictMode>
 );
-if (root.hasChildNodes()) hydrateRoot(root, application);
-else createRoot(root).render(application);
+if (root.hasChildNodes()) {
+  // The prerendered page is complete. Let the browser paint it before hydration takes the
+  // main thread, which on a slow phone would otherwise hold back the first paint.
+  requestAnimationFrame(() => setTimeout(() => hydrateRoot(root, application), 0));
+} else createRoot(root).render(application);

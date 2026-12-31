@@ -1,4 +1,4 @@
-import { appendFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, resolve, sep } from 'node:path';
 import { createServer, loadEnv } from 'vite';
 import { verifySeo } from './verify-seo.mjs';
@@ -40,8 +40,43 @@ try {
       await new Promise((r) => setTimeout(r, 100));
     }
   }
+  // The entry stylesheet holds the shell and the home page. Inlining it lets the first
+  // paint happen with the HTML alone. Every other page loads in a lazy chunk, so its page
+  // links that chunk's stylesheet (shared and cached) and preloads its code.
+  const manifestPath = resolve('dist/.vite/manifest.json');
+  const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+  await rm(resolve('dist/.vite'), { recursive: true, force: true });
+  const chunkFiles = (key, seen = new Set()) => {
+    const chunk = manifest[key];
+    if (!chunk || seen.has(key)) return { js: [], css: [] };
+    seen.add(key);
+    const nested = (chunk.imports ?? []).map((name) => chunkFiles(name, seen));
+    return {
+      js: [chunk.file, ...nested.flatMap((files) => files.js)],
+      css: [...(chunk.css ?? []), ...nested.flatMap((files) => files.css)],
+    };
+  };
+  const entry = chunkFiles('index.html');
+  const lazyPages = chunkFiles('src/pages.tsx');
+  if (!entry.css.length || !lazyPages.js.length) throw new Error('Unexpected build manifest.');
+  let inlined = template;
+  for (const file of entry.css) {
+    const link = `<link rel="stylesheet" crossorigin href="/${file}">`;
+    if (!inlined.includes(link)) throw new Error(`The built page does not link ${file}.`);
+    const css = (await readFile(resolve('dist', file), 'utf8')).replaceAll('</style', '<\\/style');
+    inlined = inlined.replace(link, `<style>${css}</style>`);
+  }
+  const pageAssets = [
+    ...lazyPages.css
+      .filter((file) => !entry.css.includes(file))
+      .map((file) => `<link rel="stylesheet" crossorigin href="/${file}">`),
+    ...lazyPages.js
+      .filter((file) => !entry.js.includes(file))
+      .map((file) => `<link rel="modulepreload" crossorigin href="/${file}">`),
+  ].join('');
+  const otherTemplate = inlined.replace('</head>', `${pageAssets}</head>`);
   for (const path of [...routes, '/404/']) {
-    const html = pageHtml(template, path, origin, env)
+    const html = pageHtml(path === '/' ? inlined : otherTemplate, path, origin, env)
       .replace('</head>', `<style>:root{${themeStyle}}</style></head>`)
       .replace('<div id="root"></div>', `<div id="root">${render(path)}</div>`);
     const target = resolve('dist', path === '/404/' ? '404.html' : `${path.slice(1)}index.html`);

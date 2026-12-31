@@ -6,7 +6,6 @@ import {
   useRef,
   useState,
 } from 'react';
-import './terminal-demo.css';
 
 /*
  * A browser imitation of the `jackalope` terminal UI with scripted data. Layout, glyphs,
@@ -326,11 +325,14 @@ export function TerminalDemo() {
     const element = root.current;
     if (!element || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     if (element.getBoundingClientRect().top < window.innerHeight) return;
+    // The swap happens out of sight, so its lines appear without their entrance.
+    element.dataset.waiting = '';
     setSessions(fresh());
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (!entry.isIntersecting) return;
         observer.disconnect();
+        delete element.dataset.waiting;
         Array.from(INTRO).forEach((_, index) => {
           later(1200 + index * 38, () => setInput(INTRO.slice(0, index + 1)));
         });

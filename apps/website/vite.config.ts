@@ -148,6 +148,9 @@ export default defineConfig(({ mode, command }) => {
     server: { port: 5180, strictPort: true },
     preview: { port: 5180, strictPort: true },
     build: {
+      // Prerendering reads the manifest to link each lazily loaded page's stylesheet, so
+      // the styles are on the page before its code arrives; it removes the file after.
+      manifest: true,
       rollupOptions: {
         output: {
           manualChunks(id) {
@@ -157,16 +160,6 @@ export default defineConfig(({ mode, command }) => {
               if (id.includes('motion')) return 'vendor-motion';
               if (id.includes('lucide-react')) return 'vendor-icons';
               if (id.includes('@radix-ui')) return 'vendor-radix';
-            }
-
-            if (
-              id.includes('benchmark-summary.json') ||
-              id.includes('changelog.json') ||
-              id.includes('comparison-content.ts') ||
-              id.includes('marketing-content.ts') ||
-              id.includes('blog-content.ts')
-            ) {
-              return 'site-content';
             }
           },
         },

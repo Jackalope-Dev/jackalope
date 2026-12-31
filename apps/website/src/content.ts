@@ -514,7 +514,4 @@ export const pages: SitePage[] = [
   })),
 ];
 
-export function normalizePath(path: string) {
-  const trimmed = path.replace(/\/index\.html$/, '/').replace(/\/+$/, '');
-  return trimmed ? `${trimmed}/` : '/';
-}
+export { normalizePath } from './paths.ts';

@@ -1,4 +1,10 @@
-import { LANE_SWAY, type LaneField, type Rgb } from './landing-motion';
+import {
+  LANE_SWAY,
+  type LaneField,
+  type LaneMerge,
+  type MainLine,
+  type Rgb,
+} from './landing-motion';
 
 /** One triangle that covers the screen. */
 const VERTEX_SHADER = `
@@ -8,9 +14,10 @@ void main() {
 }`;
 
 /**
- * Draws every lane as a thin line with beads of work travelling down it. The lane
- * positions repeat `laneOpen` and `laneX` from ./landing-motion, which place the page's
- * own elements on the same lines; change them together.
+ * Draws every lane as a thin line with beads of work travelling down it, and main as one
+ * line the merged lanes bend into. The lane positions repeat `laneOpen`, `laneX` and
+ * `mergedLaneX` from ./landing-motion, which place the page's own elements on the same
+ * lines; change them together.
  */
 const fragmentShader = (lanes: number) => `
 precision highp float;
@@ -23,14 +30,18 @@ uniform float center;
 uniform float spread;
 uniform float rootY;
 uniform float forkEnd;
-uniform float mergeStart;
-uniform float mergeEnd;
+uniform float mainX;
+uniform float mainTop;
+uniform float mainEnd;
+uniform float bend;
 uniform float reveal;
 uniform float intensity;
 uniform float glow;
 uniform vec3 background;
 uniform vec3 trunk;
 uniform vec3 lanes[LANES];
+uniform float rowY[LANES];
+uniform float merged[LANES];
 
 float disc(vec2 offset, float radius, float pixel) {
   return 1.0 - smoothstep(radius, radius + 1.5 * pixel, length(offset));
@@ -40,11 +51,9 @@ void main() {
   float pixel = 1.0 / resolution.y;
   float x = (gl_FragCoord.x - 0.5 * resolution.x) * pixel;
   float y = scroll + 1.0 - gl_FragCoord.y * pixel;
-  float endY = mergeEnd + 0.12;
 
-  float open = smoothstep(rootY, forkEnd, y) * (1.0 - smoothstep(mergeStart, mergeEnd, y));
+  float open = smoothstep(rootY, forkEnd, y);
   float drawn = 1.0 - smoothstep(reveal - 0.08, reveal, y);
-  float alive = step(rootY, y) * step(y, endY) * drawn * intensity;
   float halfWidth = max(1.1 * pixel, 0.0016);
 
   vec3 color = background;
@@ -52,22 +61,33 @@ void main() {
     float lane = float(i);
     float gaps = float(LANES - 1);
     float sway = ${LANE_SWAY} / gaps * sin(y * 2.3 + lane * 1.7 + time * 0.4);
-    float away = abs(x - (center + (lane / gaps - 0.5 + sway) * spread * open));
+    float own = center + (lane / gaps - 0.5 + sway) * spread * open;
+    float bent = merged[i] * smoothstep(rowY[i] - bend, rowY[i], y);
+    float away = abs(x - mix(own, mainX, bent));
+    float alive = step(rootY, y) * step(y, rowY[i]) * drawn * intensity;
 
     float line = 1.0 - smoothstep(halfWidth, halfWidth + 1.5 * pixel, away);
     float along = fract(y * 1.4 - time * (0.07 + 0.013 * lane) + lane * 0.37) - 0.5;
-    float bead = disc(vec2(away, along / 1.4), 0.0055, pixel) * open;
+    float bead = disc(vec2(away, along / 1.4), 0.0055, pixel) * open * (1.0 - bent);
 
-    vec3 tint = mix(trunk, lanes[i], open);
+    vec3 tint = mix(trunk, lanes[i], open * (1.0 - bent));
     color = mix(color, tint, max(line, bead) * alive);
     color += tint * exp(-away * away * 9000.0) * glow * alive * mix(0.05, 0.3, open);
   }
 
-  // A ring where the line starts and another where the merged line ends.
+  // Main runs from its ring at the top of the review queue to its ring beside the last call.
+  float onMain = step(mainTop, y) * step(y, mainEnd) * drawn * intensity;
+  float mainAway = abs(x - mainX);
+  float mainLine = 1.0 - smoothstep(halfWidth * 1.4, halfWidth * 1.4 + 1.5 * pixel, mainAway);
+  color = mix(color, trunk, mainLine * onMain);
+  color += trunk * exp(-mainAway * mainAway * 9000.0) * glow * onMain * 0.2;
+
+  // A ring where the first line starts, and one at each end of main.
   vec2 root = vec2(x - center, y - rootY);
-  vec2 end = vec2(x - center, y - endY);
-  float rings = max(disc(root, 0.012, pixel), disc(end, 0.012, pixel) * drawn);
-  float holes = max(disc(root, 0.006, pixel), disc(end, 0.006, pixel) * drawn);
+  vec2 top = vec2(x - mainX, y - mainTop);
+  vec2 end = vec2(x - mainX, y - mainEnd);
+  float rings = max(disc(root, 0.012, pixel), max(disc(top, 0.009, pixel), disc(end, 0.012, pixel)) * drawn);
+  float holes = max(disc(root, 0.006, pixel), max(disc(top, 0.0045, pixel), disc(end, 0.006, pixel)) * drawn);
   color = mix(color, trunk, rings * intensity);
   color = mix(color, background, holes * intensity);
 
@@ -86,8 +106,11 @@ interface LanesFrame extends LaneField {
   /** Extra light around each lane. For dark pages only. */
   glow: number;
   background: Rgb;
-  /** Color of the line while the lanes are merged. */
+  /** Color of main, of the line before the fork and of a lane as it merges. */
   trunk: Rgb;
+  main: MainLine & { top: number; end: number };
+  /** One per lane, in lane order. */
+  merges: LaneMerge[];
 }
 
 export interface Lanes {
@@ -108,14 +131,18 @@ const UNIFORMS = [
   'spread',
   'rootY',
   'forkEnd',
-  'mergeStart',
-  'mergeEnd',
+  'mainX',
+  'mainTop',
+  'mainEnd',
+  'bend',
   'reveal',
   'intensity',
   'glow',
   'background',
   'trunk',
   'lanes',
+  'rowY',
+  'merged',
 ] as const;
 type UniformName = (typeof UNIFORMS)[number];
 
@@ -209,8 +236,12 @@ export function createLanes(canvas: HTMLCanvasElement, colors: Rgb[]): Lanes | n
       gl.uniform1f(uniform.spread, frame.spread);
       gl.uniform1f(uniform.rootY, frame.rootY);
       gl.uniform1f(uniform.forkEnd, frame.forkEnd);
-      gl.uniform1f(uniform.mergeStart, frame.mergeStart);
-      gl.uniform1f(uniform.mergeEnd, frame.mergeEnd);
+      gl.uniform1f(uniform.mainX, frame.main.x);
+      gl.uniform1f(uniform.mainTop, frame.main.top);
+      gl.uniform1f(uniform.mainEnd, frame.main.end);
+      gl.uniform1f(uniform.bend, frame.main.bend);
+      gl.uniform1fv(uniform.rowY, new Float32Array(frame.merges.map((merge) => merge.rowY)));
+      gl.uniform1fv(uniform.merged, new Float32Array(frame.merges.map((merge) => merge.merged)));
       gl.uniform1f(uniform.reveal, frame.reveal);
       gl.uniform1f(uniform.intensity, frame.intensity);
       gl.uniform1f(uniform.glow, frame.glow);

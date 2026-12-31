@@ -1,7 +1,9 @@
 /**
- * Pure math for the landing page's lanes: one line that forks into a lane per agent, runs
- * down the page and merges again. No DOM access, so it can be unit tested. The fragment
- * shader in ./landing-lanes repeats `laneOpen` and `laneX`; change them together.
+ * Pure math for the landing page's lanes: one line that forks into a lane per agent and
+ * runs down the page as a commit graph, until each lane reaches its row in the review queue
+ * and, once the visitor merges it, bends into main. No DOM access, so it can be unit tested.
+ * The fragment shader in ./landing-lanes repeats `laneOpen`, `laneX` and `mergedLaneX`;
+ * change them together.
  */
 
 export function clamp(value: number, min = 0, max = 1): number {
@@ -27,9 +29,20 @@ export interface LaneField {
   rootY: number;
   /** The lanes are fully parallel from here. */
   forkEnd: number;
-  /** The lanes begin to close here and are one line again at `mergeEnd`. */
-  mergeStart: number;
-  mergeEnd: number;
+}
+
+/** Where a lane meets main, in the same units as {@link LaneField}. */
+export interface LaneMerge {
+  /** Page height of the lane's row in the review queue, where it ends or joins main. */
+  rowY: number;
+  /** 0 while the lane waits for review, 1 once it has bent all the way into main. */
+  merged: number;
+}
+
+/** Main's horizontal position and how far above a row a merging lane starts to bend. */
+export interface MainLine {
+  x: number;
+  bend: number;
 }
 
 /** How far each lane sways, as a share of the gap between two lanes, so neighbors never cross. */
@@ -37,10 +50,7 @@ export const LANE_SWAY = 0.1;
 
 /** How far apart the lanes are at page height `y`: 0 is one line, 1 is fully parallel. */
 export function laneOpen(field: LaneField, y: number): number {
-  return (
-    smoothstep(field.rootY, field.forkEnd, y) *
-    (1 - smoothstep(field.mergeStart, field.mergeEnd, y))
-  );
+  return smoothstep(field.rootY, field.forkEnd, y);
 }
 
 /** Horizontal position of lane `index` of `count` at page height `y`. */
@@ -54,6 +64,30 @@ export function laneX(
   const gaps = Math.max(1, count - 1);
   const sway = (LANE_SWAY / gaps) * Math.sin(y * 2.3 + index * 1.7 + time * 0.4);
   return field.center + (index / gaps - 0.5 + sway) * field.spread * laneOpen(field, y);
+}
+
+/**
+ * Horizontal position of a lane that may be merging: it runs on its own lane, and while
+ * merged it bends over the last `main.bend` above its row so it meets main exactly there.
+ */
+export function mergedLaneX(
+  index: number,
+  count: number,
+  y: number,
+  time: number,
+  field: LaneField,
+  merge: LaneMerge,
+  main: MainLine,
+): number {
+  const own = laneX(index, count, y, time, field);
+  const bent = merge.merged * smoothstep(merge.rowY - main.bend, merge.rowY, y);
+  return own + (main.x - own) * bent;
+}
+
+/** One frame's step of `current` toward `target`, a fixed share of the way. */
+export function easeToward(current: number, target: number, share: number): number {
+  const next = current + (target - current) * share;
+  return Math.abs(target - next) < 0.001 ? target : next;
 }
 
 /**
